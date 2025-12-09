@@ -282,12 +282,7 @@ class PgEventMixin:
             "NumpadMultiply": 'numpad_*',
         }
 
-        # define cursor names to web names now--they will be reset
-        # in set_widget()
-        cursor_names = cursor_info.get_cursor_names()
-        for curname in cursor_names:
-            curinfo = cursor_info.get_cursor_info(curname)
-            self.define_cursor(curinfo.name, curinfo.web)
+        self._modifiers = frozenset([])
 
         for name in ['motion', 'button-press', 'button-release',
                      'key-press', 'key-release', 'drag-drop',
@@ -335,6 +330,9 @@ class PgEventMixin:
 
         canvas_w.set_cursor('pick')
 
+        g_event = events.MapEvent(state='mapped', viewer=self)
+        return self.make_callback('map', g_event)
+
     def build_cursor(self, canvas_w, curinfo):
         size_px = 16
         wd = int(curinfo.scale_width * size_px)
@@ -373,18 +371,28 @@ class PgEventMixin:
 
     def focus_event(self, event, has_focus):
         self.logger.debug("focus event: focus=%s" % (has_focus))
-        return self.make_callback('focus', has_focus)
+        g_event = events.FocusEvent(state='focus', mode=None,
+                                    focus=has_focus, viewer=self)
+        return self.make_callback('focus', g_event)
 
     def enter_notify_event(self, event):
         self.logger.debug("entering widget...")
-        enter_focus = self.t_.get('enter_focus', False)
-        if enter_focus:
-            self.pgcanvas.set_focus()
-        return self.make_callback('enter')
+        ## enter_focus = self.t_.get('enter_focus', False)
+        ## if enter_focus:
+        ##     self.pgcanvas.set_focus()
+        g_event = events.EnterLeaveEvent(state='enter', mode=None,
+                                         data_x=self.last_data_x,
+                                         data_y=self.last_data_y,
+                                         viewer=self)
+        return self.make_callback('enter', g_event)
 
     def leave_notify_event(self, event):
         self.logger.debug("leaving widget...")
-        return self.make_callback('leave')
+        g_event = events.EnterLeaveEvent(state='leave', mode=None,
+                                         data_x=self.last_data_x,
+                                         data_y=self.last_data_y,
+                                         viewer=self)
+        return self.make_callback('leave', g_event)
 
     def key_press_event(self, event):
         # For key_press_events, javascript reports the actual printable
@@ -395,7 +403,12 @@ class PgEventMixin:
         if keyname in self._keytbl3:
             keyname = self._keytbl3[keyname]
         self.logger.debug("making key-press cb, key=%s" % (keyname))
-        return self.make_ui_callback_viewer(self, 'key-press', keyname)
+        g_event = events.KeyEvent(key=keyname, state='down', mode=None,
+                                  modifiers=self._modifiers,
+                                  data_x=self.last_data_x,
+                                  data_y=self.last_data_y,
+                                  viewer=self)
+        return self.make_ui_callback_viewer(self, 'key-press', g_event)
 
     def key_down_event(self, event):
         # For key down events, javascript only validly reports a key code.
@@ -406,8 +419,17 @@ class PgEventMixin:
         keyname = self.transkey(event['key'], keycode)
         self.logger.debug("keyname=%s" % (keyname))
 
-        self.logger.debug("making key-press cb, key=%s" % (keyname))
-        return self.make_ui_callback_viewer(self, 'key-press', keyname)
+        if keyname in self._browser_problem_keys:
+            # JS doesn't report key press callbacks for certain keys
+            # so we synthesize one here for those
+            self.logger.debug("making key-press cb, key=%s" % (keyname))
+            g_event = events.KeyEvent(key=keyname, state='down', mode=None,
+                                      modifiers=self._modifiers,
+                                      data_x=self.last_data_x,
+                                      data_y=self.last_data_y,
+                                      viewer=self)
+            return self.make_ui_callback_viewer(self, 'key-press', g_event)
+        return False
 
     def key_up_event(self, event):
         keycode = event['keycode']
@@ -415,7 +437,12 @@ class PgEventMixin:
         keyname = self.transkey(event['key'], keycode)
 
         self.logger.debug("making key-release cb, key=%s" % (keyname))
-        return self.make_ui_callback_viewer(self, 'key-release', keyname)
+        g_event = events.KeyEvent(key=keyname, state='up', mode=None,
+                                  modifiers=self._modifiers,
+                                  data_x=self.last_data_x,
+                                  data_y=self.last_data_y,
+                                  viewer=self)
+        return self.make_ui_callback_viewer(self, 'key-release', g_event)
 
     def button_press_event(self, event):
         x, y = event['x'], event['y']
@@ -426,8 +453,11 @@ class PgEventMixin:
         self.logger.debug("button event at %dx%d, button=%x" % (x, y, button))
 
         data_x, data_y = self.check_cursor_location()
-        return self.make_ui_callback_viewer(self, 'button-press', button,
-                                            data_x, data_y)
+        g_event = events.PointEvent(button=button, state='down', mode=None,
+                                    modifiers=self._modifiers,
+                                    data_x=data_x, data_y=data_y,
+                                    viewer=self)
+        return self.make_ui_callback_viewer(self, 'button-press', g_event)
 
     def button_release_event(self, event):
         x, y = event['x'], event['y']
@@ -438,8 +468,11 @@ class PgEventMixin:
         self.logger.debug("button release at %dx%d button=%x" % (x, y, button))
 
         data_x, data_y = self.check_cursor_location()
-        return self.make_ui_callback_viewer(self, 'button-release', button,
-                                            data_x, data_y)
+        g_event = events.PointEvent(button=button, state='up', mode=None,
+                                    modifiers=self._modifiers,
+                                    data_x=data_x, data_y=data_y,
+                                    viewer=self)
+        return self.make_ui_callback_viewer(self, 'button-release', g_event)
 
     def motion_notify_event(self, event):
         #button = 0
@@ -451,8 +484,11 @@ class PgEventMixin:
 
         data_x, data_y = self.check_cursor_location()
 
-        return self.make_ui_callback_viewer(self, 'motion', button,
-                                            data_x, data_y)
+        g_event = events.PointEvent(button=button, state='move', mode=None,
+                                    modifiers=self._modifiers,
+                                    data_x=data_x, data_y=data_y,
+                                    viewer=self)
+        return self.make_ui_callback_viewer(self, 'motion', g_event)
 
     def scroll_event(self, event):
         x, y = event['x'], event['y']
@@ -471,9 +507,7 @@ class PgEventMixin:
             # Qt and Gtk backends do; deltas are in CSS pixels
             if dx == 0.0 and dy == 0.0:
                 return True
-            self.make_ui_callback_viewer(self, 'pan', 'start', 0, 0)
-            self.make_ui_callback_viewer(self, 'pan', 'move', dx, dy)
-            return self.make_ui_callback_viewer(self, 'pan', 'stop', 0, 0)
+            return self._synth_pan(dx, dy, data_x, data_y)
 
         # Count wheel clicks.  Browsers differ in the units of the deltas
         # (Chrome: ~100-120 pixels a click, Firefox: 3 or more lines), but
@@ -495,8 +529,39 @@ class PgEventMixin:
         self.logger.debug("scroll deg=%f direction=%f" % (
             num_degrees, direction))
 
-        return self.make_ui_callback_viewer(self, 'scroll', direction,
-                                            num_degrees, data_x, data_y)
+        return self._scroll_event(direction, num_degrees, data_x, data_y)
+
+    # Low-level gesture events (see ginga.events)
+
+    def _scroll_event(self, direction, amount, data_x, data_y):
+        g_event = events.ScrollEvent(button=0, state='scroll', mode=None,
+                                     modifiers=self._modifiers,
+                                     direction=direction, amount=amount,
+                                     data_x=data_x, data_y=data_y,
+                                     viewer=self)
+        return self.make_ui_callback_viewer(self, 'scroll', g_event)
+
+    def _synth_pan(self, dx, dy, data_x, data_y):
+        """Send a touchpad scroll as a pan gesture (start, move, stop)."""
+        res = False
+        for state, _dx, _dy in (('start', 0, 0), ('move', dx, dy),
+                                ('stop', 0, 0)):
+            g_event = events.PanEvent(button=0, state=state, mode=None,
+                                      modifiers=self._modifiers,
+                                      delta_x=_dx, delta_y=_dy,
+                                      data_x=data_x, data_y=data_y,
+                                      viewer=self)
+            res = self.make_ui_callback_viewer(self, 'pan', g_event)
+        return res
+
+    def _pinch_event(self, state, rot_deg, scale):
+        g_event = events.PinchEvent(button=0, state=state, mode=None,
+                                    modifiers=self._modifiers,
+                                    rot_deg=rot_deg, scale=scale,
+                                    data_x=self.last_data_x,
+                                    data_y=self.last_data_y,
+                                    viewer=self)
+        return self.make_ui_callback_viewer(self, 'pinch', g_event)
 
     def pinch_event(self, event):
         """A pinch gesture from the browser (pgwidgets 'pinch' callback).
@@ -514,7 +579,7 @@ class PgEventMixin:
         rot = event.get('rotation', 0.0)
         self.logger.debug("pinch state=%s scale=%f rot=%f" % (
             state, scale, rot))
-        return self.make_ui_callback_viewer(self, 'pinch', state, rot, scale)
+        return self._pinch_event(state, rot, scale)
 
     def drop_progress_event(self, event):
         pass
