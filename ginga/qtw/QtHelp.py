@@ -66,7 +66,8 @@ try:
                             QDrag, QPainterPath, QBrush, QFontDatabase,
                             QCursor, QFontMetrics, QSurfaceFormat,
                             QTextOption, QWheelEvent, QKeySequence,
-                            QPalette, QMovie, QFontInfo, QTextCharFormat)
+                            QPalette, QMovie, QFontInfo, QTextCharFormat,
+                            QMouseEvent, QWindow)
     # QShortcut is in QtGui under PyQt6/PySide6 and in QtWidgets
     # under PyQt5/PySide2; qtpy typically normalises to QtGui, but
     # we try both to stay robust across binding versions.
@@ -148,6 +149,166 @@ class TopLevel(QWidget):
 
     def setApp(self, app):
         self.app = app
+
+
+def _event_pos(event):
+    """Local position of a mouse or drop event as a QPoint."""
+    if hasattr(event, 'position'):
+        return event.position().toPoint()
+    return event.pos()
+
+
+class TabBar(QtGui.QTabBar):
+    """Tab bar that can start a drag-and-drop of one of its tabs.
+
+    `drag_cb(index)` is called when a drag of the tab at `index` should
+    start.  When the bar is movable (tabs reorderable within the bar) the
+    drag starts only once the pointer leaves the bar; otherwise it starts
+    as soon as the pointer has moved the platform's drag distance.
+    """
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.drag_cb = None
+        self._press_pos = None
+        self._press_idx = -1
+
+    def mousePressEvent(self, event):
+        if event.button() == QtCore.Qt.MouseButton.LeftButton:
+            self._press_pos = _event_pos(event)
+            self._press_idx = self.tabAt(self._press_pos)
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event):
+        if (self.drag_cb is not None and self._press_idx >= 0 and
+                (event.buttons() & QtCore.Qt.MouseButton.LeftButton)):
+            pos = _event_pos(event)
+            dist = QApplication.startDragDistance()
+            if self.isMovable():
+                rect = self.rect().adjusted(-dist, -dist, dist, dist)
+                start = not rect.contains(pos)
+            else:
+                start = (pos - self._press_pos).manhattanLength() >= dist
+            if start:
+                idx = self._press_idx
+                self._press_idx = -1
+                if self.isMovable():
+                    # end the bar's own reordering of the tab, so that
+                    # it snaps back before the page leaves us
+                    self._fake_release(event)
+                self.drag_cb(idx)
+                return
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        self._press_idx = -1
+        super().mouseReleaseEvent(event)
+
+    def _fake_release(self, event):
+        if hasattr(event, 'position'):
+            pos, gpos = event.position(), event.globalPosition()
+        else:
+            pos, gpos = QtCore.QPointF(event.pos()), QtCore.QPointF(
+                event.globalPos())
+        ev = QMouseEvent(QEvent.Type.MouseButtonRelease, pos, gpos,
+                         QtCore.Qt.MouseButton.LeftButton,
+                         QtCore.Qt.MouseButton.NoButton, event.modifiers())
+        super().mouseReleaseEvent(ev)
+
+
+class DragWatcher(QtCore.QObject):
+    """Application event filter that tracks whether a drag in progress is
+    over one of this application's windows.
+
+    Works from the drag events the windowing system delivers to our
+    windows, so it needs no knowledge of window or pointer positions
+    (which are not available under Wayland).
+
+    If `catch_mime_type` is given, a drag carrying that type is accepted
+    anywhere in our windows, after the widgets there have had their say.
+    This is needed under Wayland: when the button is released over a
+    place that did not accept the drag, the compositor sends our window
+    a drag leave rather than a drop, which looks exactly like the
+    pointer leaving the window.  Catching the drag makes such a release
+    arrive as a drop (which nobody acts on, so the drag is cancelled).
+    """
+
+    _enter_types = (QEvent.Type.DragEnter, QEvent.Type.DragMove,
+                    QEvent.Type.Drop)
+
+    def __init__(self, *args, catch_mime_type=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.catch_mime_type = catch_mime_type
+        self._dispatching = False
+        # a drag starts inside one of our windows
+        self.in_app = True
+        # set once a drop arrives in one of our windows
+        self.dropped = False
+
+    def eventFilter(self, obj, event):
+        if (self._dispatching or self.dropped or
+                not isinstance(obj, QWindow)):
+            # NOTE: a drop ends the drag; under Wayland it is followed
+            # by a drag leave to the same window, which must not count
+            # as the pointer leaving the application
+            return False
+        etype = event.type()
+        if etype == QEvent.Type.DragLeave:
+            self.in_app = False
+            return False
+        if etype not in self._enter_types:
+            return False
+        self.in_app = True
+        if etype == QEvent.Type.Drop:
+            self.dropped = True
+
+        if (self.catch_mime_type is None or
+                not event.mimeData().hasFormat(self.catch_mime_type)):
+            return False
+        # deliver the event to the window's widgets ourselves, so that
+        # we can see whether any of them accepted it.  NOTE: PyQt does
+        # not allow calling obj.event() on a window Qt created, so send
+        # it again, stepping aside while it is delivered
+        self._dispatching = True
+        try:
+            QApplication.sendEvent(obj, event)
+        finally:
+            self._dispatching = False
+        if etype != QEvent.Type.Drop and not event.isAccepted():
+            event.setDropAction(QtCore.Qt.DropAction.MoveAction)
+            event.accept()
+        return True
+
+
+class TabWidget(QtGui.QTabWidget):
+    """QTabWidget that hands drag-and-drop events to a handler object.
+
+    `dnd_handler` (if set) must have methods `drag_enter(event)`,
+    `drag_move(event)` and `drop(event)`.
+    """
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.dnd_handler = None
+        self.setTabBar(TabBar(self))
+
+    def dragEnterEvent(self, event):
+        if self.dnd_handler is not None:
+            self.dnd_handler.drag_enter(event)
+        else:
+            event.ignore()
+
+    def dragMoveEvent(self, event):
+        if self.dnd_handler is not None:
+            self.dnd_handler.drag_move(event)
+        else:
+            event.ignore()
+
+    def dropEvent(self, event):
+        if self.dnd_handler is not None:
+            self.dnd_handler.drop(event)
+        else:
+            event.ignore()
 
 
 class QGrowingTextEdit(QtGui.QTextEdit):

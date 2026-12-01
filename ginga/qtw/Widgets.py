@@ -31,6 +31,8 @@ from ginga.misc import Callback, Bunch, Settings, LineHistory
 from ginga.util.paths import icondir, app_icon_path
 from ginga.fonts import font_asst
 from ginga.gw.widget_helpers import DIALOG_FLAGS_ONTOP
+from ginga.gw import tab_dnd
+from ginga.gw.tab_dnd import TabDnDMixin
 from ginga.locale.localize import translate_caption, _tr
 
 __all__ = ['WidgetError', 'Widget', 'WidgetBase', 'TextEntry', 'TextEntrySet',
@@ -3136,28 +3138,158 @@ class FixedLayout(ContainerBase):
         self.make_callback('widget-removed', child)
 
 
-class TabWidget(ContainerBase):
-    def __init__(self, tabpos='top', reorderable=False, detachable=False,
-                 group=0):
+class TabWidget(TabDnDMixin, ContainerBase):
+    """Tabbed container.
+
+    Parameters
+    ----------
+    tabpos : str
+        Position of the tabs: 'top', 'bottom', 'left' or 'right'
+    reorderable : bool
+        Tabs can be dragged to a new position within this widget
+    movable : bool
+        Tabs can be dragged to another TabWidget of the same `group`
+    detachable : bool
+        Tabs can be dragged out of the application to a new window
+    group : int
+        Tabs move only between TabWidgets of the same group
+
+    See `ginga.gw.tab_dnd` for the callbacks and how detached tabs are
+    handled.
+    """
+
+    def __init__(self, tabpos='top', reorderable=False, movable=False,
+                 detachable=False, group=0):
         super(TabWidget, self).__init__()
 
-        self.reorderable = reorderable
-        self.detachable = detachable
-
-        w = QtGui.QTabWidget()
+        w = QtHelp.TabWidget()
         w.currentChanged.connect(self._cb_redirect)
         w.tabCloseRequested.connect(self._tab_close)
         w.setUsesScrollButtons(True)
         # w.setTabsClosable(True)
-        if self.reorderable:
+        if reorderable:
             w.setMovable(True)
-        # w.tabInserted = self._tab_insert_cb
-        # w.tabRemoved = self._tab_remove_cb
         self.widget = w
+
+        self.enable_callback('page-switch')
+        self.enable_callback('page-close')
+        self._init_tab_dnd(tabpos=tabpos, reorderable=reorderable,
+                           movable=movable, detachable=detachable,
+                           group=group)
+        # result of a drop, recorded by the drop target while our
+        # drag is in progress
+        self._drop_result = None
+        if movable or detachable:
+            w.tabBar().drag_cb = self._start_tab_drag
+        if movable:
+            w.setAcceptDrops(True)
+            w.dnd_handler = self
         self.set_tab_position(tabpos)
 
-        for name in ('page-switch', 'page-close', 'page-move', 'page-detach'):
-            self.enable_callback(name)
+    # --- drag and drop of tabs ---
+
+    def _start_tab_drag(self, idx):
+        child = self.index_to_widget(idx)
+        if child is None:
+            return
+        tabbar = self.widget.tabBar()
+        drag = QtHelp.QDrag(tabbar)
+        data = QtCore.QMimeData()
+        data.setData(tab_dnd.MIME_TYPE, self.make_payload(child))
+        drag.setMimeData(data)
+        rect = tabbar.tabRect(idx)
+        drag.setPixmap(tabbar.grab(rect))
+        drag.setHotSpot(QtCore.QPoint(rect.width() // 2,
+                                      rect.height() // 2))
+
+        self._drop_result = None
+        # NOTE: drag.target() can't tell us whether the drop was outside
+        # of the application: it is None also for a drop inside it that
+        # nobody accepted, so watch the drag events our windows get.
+        # Under Wayland the watcher must also catch drags nobody accepts
+        # (see QtHelp.DragWatcher)
+        qapp = QtGui.QApplication.instance()
+        catch = None
+        if qapp.platformName().startswith('wayland'):
+            catch = tab_dnd.MIME_TYPE
+        watcher = QtHelp.DragWatcher(catch_mime_type=catch)
+        qapp.installEventFilter(watcher)
+        try:
+            action = drag.exec(QtCore.Qt.DropAction.MoveAction)
+        finally:
+            qapp.removeEventFilter(watcher)
+
+        result, self._drop_result = self._drop_result, None
+        if result is not None and action == QtCore.Qt.DropAction.MoveAction:
+            # dropped on a compatible tab widget
+            dst, index = result
+            dst.move_tab_from(self, child, index=index)
+
+        elif self.detachable and not watcher.in_app:
+            # dropped outside of any of our windows
+            x = y = None
+            if QtGui.QApplication.platformName() != 'wayland':
+                pos = QCursor.pos()
+                x, y = pos.x(), pos.y()
+            self.detach_tab(child, x=x, y=y)
+
+    def _get_drop_payload(self, event):
+        mimedata = event.mimeData()
+        if not mimedata.hasFormat(tab_dnd.MIME_TYPE):
+            return None
+        return tab_dnd.decode_payload(mimedata.data(tab_dnd.MIME_TYPE).data())
+
+    def _drop_index(self, event):
+        """Index at which a drop at the event position would insert a tab.
+        """
+        w = self.widget
+        tabbar = w.tabBar()
+        pos = tabbar.mapFrom(w, QtHelp._event_pos(event))
+        idx = tabbar.tabAt(pos)
+        if idx < 0:
+            return w.count()
+        # insert after the tab if past its midpoint
+        rect = tabbar.tabRect(idx)
+        if tabbar.shape() in (QtGui.QTabBar.Shape.RoundedWest,
+                              QtGui.QTabBar.Shape.RoundedEast,
+                              QtGui.QTabBar.Shape.TriangularWest,
+                              QtGui.QTabBar.Shape.TriangularEast):
+            past = pos.y() > rect.center().y()
+        else:
+            past = pos.x() > rect.center().x()
+        return idx + 1 if past else idx
+
+    def drag_enter(self, event):
+        payload = self._get_drop_payload(event)
+        if self.accepts_payload(payload):
+            event.setDropAction(QtCore.Qt.DropAction.MoveAction)
+            event.accept()
+        else:
+            event.ignore()
+
+    drag_move = drag_enter
+
+    def drop(self, event):
+        payload = self._get_drop_payload(event)
+        if not self.accepts_payload(payload):
+            event.ignore()
+            return
+        src = tab_dnd.lookup_tabwidget(payload)
+        # the source completes the move once its drag has finished
+        src._drop_result = (self, self._drop_index(event))
+        event.setDropAction(QtCore.Qt.DropAction.MoveAction)
+        event.accept()
+
+    def _make_toplevel(self, title):
+        return TopLevel(title=title)
+
+    def insert_widget(self, idx, child, title=''):
+        self.add_ref(child)
+        child_w = child.get_widget()
+        self.widget.insertTab(idx, child_w, title)
+        # attach title to child
+        child.extdata.tab_title = title
+        self.make_callback('widget-added', child)
 
     def set_tab_position(self, tabpos):
         w = self.widget
