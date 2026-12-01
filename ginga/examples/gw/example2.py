@@ -26,11 +26,16 @@ class FitsViewer:
 
         from ginga.gw import Widgets, Viewers
 
-        self.app = Widgets.Application(logger=logger)
+        kwargs = {}
+        if ginga_toolkit.get_family() == 'pg':
+            # serve the page, so the application can be viewed at its URL
+            kwargs['http_server'] = True
+        self.app = Widgets.Application(logger=logger, **kwargs)
         self.app.add_callback('shutdown', self.quit)
         base_url = self.app.get_url()
         if base_url is not None:
             self.logger.info(f"view application at: {base_url}")
+            print(f"visit {base_url} to view the application")
         self.top = Widgets.TopLevel(title=_tr("Ginga example2"))
         self.app.add_window(self.top)
         self.top.add_callback('close', self.closed)

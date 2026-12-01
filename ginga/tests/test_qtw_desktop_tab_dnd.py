@@ -3,6 +3,7 @@ workspaces (qt backend).
 """
 
 import os
+import sys
 
 import pytest
 
@@ -12,6 +13,14 @@ try:
     import qtpy                              # noqa: F401
 except Exception:                            # pragma: no cover
     pytest.skip("no usable qt binding", allow_module_level=True)
+
+# ginga.gw.Widgets binds to a toolkit when first imported, and stays bound:
+# if another test module in this process got there first, these tests
+# can't run here (run this file on its own)
+_gw = sys.modules.get('ginga.gw.Widgets')
+if _gw is not None and getattr(_gw, 'tkname', None) != 'qt':
+    pytest.skip("ginga.gw.Widgets is already bound to another toolkit "
+                "in this process", allow_module_level=True)
 
 import ginga.toolkit  # noqa: E402
 ginga.toolkit.use('qt')

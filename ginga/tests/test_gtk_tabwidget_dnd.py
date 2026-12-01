@@ -11,6 +11,7 @@ for it ("create-window") -- and check that our records follow.
 
 import importlib
 import os
+import sys
 
 import pytest
 
@@ -30,6 +31,14 @@ for _name in ('gtk3', 'gtk4'):
 if toolkit is None:                                    # pragma: no cover
     pytest.skip("no gtk backend importable", allow_module_level=True)
 
+# ginga.gw.Widgets binds to a toolkit when first imported, and stays bound:
+# if another test module in this process got there first, these tests
+# can't run here (run this file on its own)
+_gw = sys.modules.get('ginga.gw.Widgets')
+if _gw is not None and getattr(_gw, 'tkname', None) != toolkit:
+    pytest.skip("ginga.gw.Widgets is already bound to another toolkit "
+                "in this process", allow_module_level=True)
+
 import ginga.toolkit  # noqa: E402
 ginga.toolkit.use(toolkit)
 
@@ -41,7 +50,15 @@ from ginga.gw import Widgets, Desktop  # noqa: E402
 
 @pytest.fixture(scope='module')
 def app():
-    return Widgets.Application(logger=log.get_logger('test', null=True))
+    app = Widgets.Application(logger=log.get_logger('test', null=True))
+    yield app
+    # empty the notebooks while everything is still alive: under gtk4, one
+    # torn down at interpreter exit emits signals for its pages into
+    # half-finalized wrappers, and crashes
+    for tw in _keep:
+        for child in list(tw.get_children()):
+            tw.remove(child)
+    _flush()
 
 
 def _flush():

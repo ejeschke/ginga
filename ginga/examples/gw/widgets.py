@@ -628,7 +628,15 @@ def main(options, args):
     from ginga.gw import Widgets
 
     #app = Widgets.Application(host='', logger=logger)
-    app = Widgets.Application(logger=logger)
+    kwargs = {}
+    if ginga_toolkit.get_family() == 'pg':
+        # serve the page, so the application can be viewed at its URL
+        kwargs['http_server'] = True
+    app = Widgets.Application(logger=logger, **kwargs)
+    base_url = app.get_url()
+    if base_url is not None:
+        logger.info(f"view application at: {base_url}")
+        print(f"visit {base_url} to view the application")
     app.add_callback('shutdown', quit)
 
     top = app.make_window("Ginga Wrapped Widgets")

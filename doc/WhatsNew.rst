@@ -21,6 +21,14 @@ since 7.6.0 (unreleased)
 - ``Desktop.create_toplevel_ws()`` no longer fails when adding its
   workspace to the new window.
 - The pg ``TopLevel`` has ``move()``, like the other backends.
+- The standalone pg-capable examples serve their page and report its URL
+  under pg.  Fixed the ``shared_canvas`` and ``plot_time_series`` examples,
+  which failed to start under any toolkit.
+- Importing the canvas types no longer binds ``ginga.gw.Widgets`` before
+  a toolkit has been chosen (``ParamSet`` imported it at module level),
+  which left ``ginga.gw.Widgets`` without any widgets.
+- The GTK3 ``Application`` no longer uses the deprecated ``Gdk.Screen``
+  monitor calls to find the screen size; it uses the primary monitor.
 - ``IQCalc.find_bright_peaks()`` works with SciPy 2.0, which no longer
   accepts numpy masked arrays.  A masked array is now handed to SciPy as a
   plain array with its masked pixels filled with ``-inf`` and then kept out

@@ -73,7 +73,15 @@ class GingaVision:
         self.pimage = RGBImage.RGBImage()
         self.pdata = None
 
-        self.app = Widgets.Application(logger=logger)
+        kwargs = {}
+        if ginga_toolkit.get_family() == 'pg':
+            # serve the page, so the application can be viewed at its URL
+            kwargs['http_server'] = True
+        self.app = Widgets.Application(logger=logger, **kwargs)
+        base_url = self.app.get_url()
+        if base_url is not None:
+            self.logger.info(f"view application at: {base_url}")
+            print(f"visit {base_url} to view the application")
         self.app.add_callback('shutdown', self.quit)
         self.top = self.app.make_window("Ginga example2")
         self.top.add_callback('close', lambda *args: self.quit())

@@ -261,11 +261,15 @@ def main(options, args):
     logger = log.get_logger("example2", options=options)
 
     # establish our widget application
+    # (http_server: serve the page, so the application can be viewed
+    # at its URL)
     app = Widgets.Application(logger=logger,
-                              host=options.host, port=options.port)
+                              host=options.host, port=options.port,
+                              http_server=True)
 
     base_url = app.get_url()
-    logger.info(f"visit {base_url} to view the application")
+    logger.info(f"view application at: {base_url}")
+    print(f"visit {base_url} to view the application")
 
     #  create top level window
     window = app.make_window("Ginga web example2")

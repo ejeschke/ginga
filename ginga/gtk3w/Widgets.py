@@ -5545,12 +5545,17 @@ class Application(Callback.Callbacks):
         self.wincnt = 0
 
         try:
+            # NOTE: avoid the deprecated Gdk.Screen monitor calls: besides
+            # the warnings, with warnings turned into errors (as in our
+            # tests) the error raised inside gi leaves the Gdk module unable
+            # to look up any attribute it hasn't already
             display = Gdk.Display.get_default()
             screen = display.get_default_screen()
-            window = screen.get_active_window()
-            monitor = screen.get_monitor_at_window(window)
+            monitor = display.get_primary_monitor()
+            if monitor is None:
+                monitor = display.get_monitor(0)
 
-            g = screen.get_monitor_geometry(monitor)
+            g = monitor.get_geometry()
             self.screen_ht = g.height
             self.screen_wd = g.width
 

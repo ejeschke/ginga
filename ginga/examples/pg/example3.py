@@ -341,6 +341,12 @@ def main(options, args):
 
     app.start()
 
+    # each browser that connects gets a session of its own
+    base_url = app.url
+    if base_url is not None:
+        logger.info(f"view application at: {base_url}")
+        print(f"visit {base_url} to view the application")
+
     logger.info("entering event loop...")
     try:
         app.run()

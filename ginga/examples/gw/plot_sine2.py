@@ -28,7 +28,15 @@ def main(options, args):
     from ginga.gw import Widgets
     from ginga.plot import PlotView
 
-    app = Widgets.Application(logger=logger)
+    kwargs = {}
+    if ginga_toolkit.get_family() == 'pg':
+        # serve the page, so the application can be viewed at its URL
+        kwargs['http_server'] = True
+    app = Widgets.Application(logger=logger, **kwargs)
+    base_url = app.get_url()
+    if base_url is not None:
+        logger.info(f"view application at: {base_url}")
+        print(f"visit {base_url} to view the application")
 
     def quit(*args):
         logger.info("Top window closed.")

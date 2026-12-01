@@ -5,7 +5,6 @@
 # Please see the file LICENSE.txt for details.
 #
 from ginga.misc import Callback, Bunch
-from ginga.gw import Widgets
 
 
 class Param(Bunch.Bunch):
@@ -61,6 +60,10 @@ class ParamSet(Callback.Callbacks):
 
             captions.append((title + ':', 'label', param.name, wtype))
 
+        # NOTE: imported here, not at the top: this module is imported by
+        # the canvas types, which must not bind ginga.gw.Widgets to a
+        # toolkit before the application has chosen one
+        from ginga.gw import Widgets
         w, b = Widgets.build_info(captions, orientation=orientation)
 
         # fill with default values and tool tips

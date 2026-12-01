@@ -42,7 +42,6 @@ import numpy as np
 
 import ginga.toolkit as ginga_toolkit
 from ginga.misc import log, Bunch
-from ginga.plot.plotaide import PlotAide
 import ginga.plot.data_source as dsp
 
 win_wd, win_ht = 800, 280
@@ -126,7 +125,10 @@ def make_plot(logger, dims, sources, y_rng, y_acc=np.mean,
               title='', warn_y=None, alert_y=None,
               show_x_axis=True, show_y_axis=True):
 
+    # NOTE: these import ginga.gw, so they can only be imported once the
+    # toolkit has been chosen
     from ginga.gw import Viewers
+    from ginga.plot.plotaide import PlotAide
     from ginga.canvas.types import plots as gplots
     import ginga.plot.time_series as tsp
 
@@ -228,7 +230,15 @@ def main(options, args):
 
     ev_quit = threading.Event()
 
-    app = Widgets.Application(logger=logger)
+    kwargs = {}
+    if ginga_toolkit.get_family() == 'pg':
+        # serve the page, so the application can be viewed at its URL
+        kwargs['http_server'] = True
+    app = Widgets.Application(logger=logger, **kwargs)
+    base_url = app.get_url()
+    if base_url is not None:
+        logger.info(f"view application at: {base_url}")
+        print(f"visit {base_url} to view the application")
     app.add_callback('shutdown', quit)
 
     w = app.make_window("EnvMon")
