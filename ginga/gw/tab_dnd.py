@@ -47,6 +47,11 @@ A handler should give the tab a new home of its own (a new window or
 workspace), not move it into some existing tab widget: the user dropped
 the tab outside of the application, not on that widget.
 
+Not every toolkit can tell that a tab was dropped outside of the
+application.  GTK under Wayland reports it as a cancelled drag, so with
+the gtk3 and gtk4 backends tabs can't be detached under Wayland (they can
+under X11); the drag is just cancelled.
+
 A ``page-detach`` handler that just wants the tab in a window of its own
 can call :meth:`TabDnDMixin.make_detached_window`, which creates a new
 top-level window holding a new tab widget configured like the source one.
@@ -62,11 +67,13 @@ leaves room for supporting drags between applications in the future.
 """
 import json
 import itertools
+import os
+import sys
 import uuid
 import weakref
 
 __all__ = ['MIME_TYPE', 'APP_ID', 'TabDnDMixin', 'decode_payload',
-           'lookup_tabwidget']
+           'lookup_tabwidget', 'debug']
 
 MIME_TYPE = 'application/x-ginga-tab'
 
@@ -76,6 +83,16 @@ APP_ID = uuid.uuid4().hex
 # tab widgets in this process that take part in tab drag and drop
 _registry = weakref.WeakValueDictionary()
 _id_counter = itertools.count(1)
+
+# set GINGA_TABDND_DEBUG in the environment to trace tab drags; this
+# helps when working out what a toolkit does during a drag
+_debug = bool(os.environ.get('GINGA_TABDND_DEBUG', ''))
+
+
+def debug(msg):
+    """Print a tab drag trace message, if tracing is enabled."""
+    if _debug:
+        print(f"tab_dnd: {msg}", file=sys.stderr, flush=True)
 
 
 def decode_payload(data):
@@ -176,6 +193,17 @@ class TabDnDMixin:
         """
         return False
 
+    def group_name(self):
+        """Name for the toolkit's own notion of a tab group, for toolkits
+        that move tabs natively (GTK): tab widgets with the same name
+        accept each other's tabs.
+        """
+        if self.movable:
+            return f"ginga-tabs-{self.group}"
+        # can't move, but a group name is needed to detach a tab: make
+        # it one that no other tab widget has
+        return f"ginga-tabs-solo-{self._dnd_id}"
+
     # --- completing a drag ---
 
     def move_tab_from(self, src, child, index=None):
@@ -191,6 +219,18 @@ class TabDnDMixin:
         self.make_callback('page-move', src, child)
         src._check_auto_close()
 
+    def adopt_tab(self, src, child):
+        """Record that `child` was moved here from tab widget `src` by
+        the toolkit itself (its native page has already moved).
+        """
+        debug(f"adopt {child} from {src._dnd_id} into {self._dnd_id}")
+        src.children.remove(child)
+        src.make_callback('widget-removed', child)
+        self.add_ref(child)
+        self.make_callback('widget-added', child)
+        self.make_callback('page-move', src, child)
+        src._check_auto_close()
+
     def detach_tab(self, child, x=None, y=None):
         """Remove `child` from this widget and hand it to whoever handles
         ``page-detach``.  If nobody does, nothing is done.
@@ -200,7 +240,9 @@ class TabDnDMixin:
         handler.  Returns True if the tab was detached.
         """
         if not self.will_callback('page-detach'):
+            debug("detach: nobody handles page-detach, cancelled")
             return False
+        debug(f"detach {child} from {self._dnd_id} at {x}, {y}")
         child.extdata.detach_size = child.get_size()
         child.extdata.detach_pos = (None if x is None or y is None
                                     else (x, y))

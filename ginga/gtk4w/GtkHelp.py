@@ -72,9 +72,37 @@ class WidgetMask:
         return self.cb_fn(*newargs, **kwdargs)
 
 
+def _tab_dnd_debug():
+    return bool(os.environ.get('GINGA_TABDND_DEBUG', ''))
+
+
+def _tab_catch_drop(target, value, x, y):
+    # NOTE: report success, so that the notebook the tab came from
+    # just puts it back
+    if _tab_dnd_debug():
+        print("tab_dnd: tab dropped on a window, not taken: cancelled",
+              file=sys.stderr, flush=True)
+    return True
+
+
+def install_tab_drop_catcher(window):
+    """Make `window` take a notebook tab dropped anywhere in it that
+    nothing else took, which cancels the drag.
+
+    Without this, Gtk treats a tab dropped in our own window on a place
+    that doesn't take it as dropped outside of the application, and
+    asks for a new window for it ("create-window").
+    """
+    target = Gtk.DropTarget.new(Gtk.NotebookPage.__gtype__,
+                                Gdk.DragAction.MOVE)
+    target.connect('drop', _tab_catch_drop)
+    window.add_controller(target)
+
+
 class TopLevel(Gtk.Window):
     def __init__(self):
         Gtk.Window.__init__(self)
+        install_tab_drop_catcher(self)
 
 
 class CheckButton(WidgetMask, Gtk.CheckButton):

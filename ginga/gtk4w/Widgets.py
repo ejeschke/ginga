@@ -22,6 +22,8 @@ from ginga.misc import Callback, Bunch, Settings, LineHistory
 from ginga.util.paths import icondir, app_icon_path
 from ginga.fonts import font_asst
 from ginga.gw.widget_helpers import DIALOG_FLAGS_ONTOP
+from ginga.gw import tab_dnd
+from ginga.gw.tab_dnd import TabDnDMixin
 from ginga.locale.localize import translate_caption, _tr
 
 from gi.repository import Gtk
@@ -2208,33 +2210,54 @@ class Expander(ContainerBase):
         # (see Label.set_font)
 
 
-class TabWidget(ContainerBase):
-    def __init__(self, tabpos='top', reorderable=False, detachable=True,
-                 group=0):
+class TabWidget(TabDnDMixin, ContainerBase):
+    """Tabbed container.
+
+    Parameters
+    ----------
+    tabpos : str
+        Position of the tabs: 'top', 'bottom', 'left' or 'right'
+    reorderable : bool
+        Tabs can be dragged to a new position within this widget
+    movable : bool
+        Tabs can be dragged to another TabWidget of the same `group`
+    detachable : bool
+        Tabs can be dragged out of the application to a new window
+    group : int
+        Tabs move only between TabWidgets of the same group
+
+    See `ginga.gw.tab_dnd` for the callbacks and how detached tabs are
+    handled.  Dragging tabs is done by Gtk.Notebook itself; we keep our
+    records in step with what it did.
+
+    Under Wayland, `detachable` has no effect: GTK reports a tab dropped
+    outside of the application as a cancelled drag, so the drag is simply
+    cancelled.  Detaching works under X11 (e.g. ``GDK_BACKEND=x11``).
+    """
+
+    def __init__(self, tabpos='top', reorderable=False, movable=False,
+                 detachable=False, group=0):
         super(TabWidget, self).__init__()
 
-        self.reorderable = reorderable
-        self.detachable = detachable
-
         nb = GtkHelp.Notebook()
-        # nb = Gtk.Notebook()
         nb.set_show_border(False)
         nb.set_scrollable(True)
-        # Allows drag-and-drop between notebooks
-        # nb.set_group_id(group)  # in gtk3?
-        if self.detachable:
-            nb.connect("create-window", self._tab_detach_cb)
+        nb.connect("create-window", self._tab_detach_cb)
         nb.connect("page-added", self._tab_insert_cb)
         nb.connect("page-removed", self._tab_remove_cb)
         # contrary to some other widgets, we want the "tab changed" event
         # when the index is switched programmatically as well as by user
-        ## nb.sconnect("switch-page", self._cb_redirect)
         nb.connect("switch-page", self._cb_redirect)
         self.widget = nb
-        self.set_tab_position(tabpos)
 
-        for name in ('page-switch', 'page-close', 'page-move', 'page-detach'):
-            self.enable_callback(name)
+        self.enable_callback('page-switch')
+        self.enable_callback('page-close')
+        self._init_tab_dnd(tabpos=tabpos, reorderable=reorderable,
+                           movable=movable, detachable=detachable,
+                           group=group)
+        # notebooks with the same group name accept each other's tabs
+        nb.set_group_name(self.group_name())
+        self.set_tab_position(tabpos)
 
     def set_tab_position(self, tabpos):
         nb = self.widget
@@ -2247,14 +2270,24 @@ class TabWidget(ContainerBase):
         elif tabpos == 'right':
             nb.set_tab_pos(Gtk.PositionType.RIGHT)
 
-    def _tab_detach_cb(self, source, nchild_w, x, y):
-        child = self._native_to_child(nchild_w)
-        # remove child
-        # (native widget already has been removed by gtk)
-        self.children.remove(child)
+    def _tab_detach_cb(self, source, nchild_w):
+        # Gtk calls this when a tab is dropped where nothing took it.
+        # NOTE: we never return a notebook for Gtk to move the page to;
+        # we detach the tab ourselves once the drag is over
+        try:
+            child = self._native_to_child(nchild_w)
+        except ValueError:
+            return None
+        tab_dnd.debug(f"create-window from {self._dnd_id}")
+        if self.detachable:
+            # NOTE: Gtk4 doesn't tell us where the tab was dropped
+            GLib.idle_add(self._detach_after_drag, child)
+        return None
 
-        # nchild_w.unparent()
-        self.make_callback('page-detach', child)
+    def _detach_after_drag(self, child):
+        if child in self.children:
+            self.detach_tab(child)
+        return False
 
     def _tab_insert_cb(self, nbw, nchild_w, page_num):
         global _widget_move_event
@@ -2262,19 +2295,16 @@ class TabWidget(ContainerBase):
             event, _widget_move_event = _widget_move_event, None
             already_here = nchild_w in self._get_native_children()
             if not already_here and event.child.get_widget() == nchild_w:
+                # Gtk moved a page here from another of our notebooks
                 child = event.child
-                # remove child from src tab
-                # (native widget already has been removed by gtk)
-                event.src_widget.children.remove(child)
-                # add child to us
-                # (native widget already has been added by gtk)
-                self.add_ref(child)
-                self.make_callback('page-move', event.src_widget, child)
+                self._setup_tab(child)
+                self.adopt_tab(event.src_widget, child)
 
     def _tab_remove_cb(self, nbw, nchild_w, page_num):
         global _widget_move_event
         try:
             child = self._native_to_child(nchild_w)
+            # a page we still list as ours was removed: Gtk is moving it
             _widget_move_event = WidgetMoveEvent(self, child)
         except ValueError:
             # we were triggered by a removal that is not a move
@@ -2282,24 +2312,40 @@ class TabWidget(ContainerBase):
 
     def _cb_redirect(self, nbw, gptr, index):
         child = self.index_to_widget(index)
-        self.make_callback('page-switch', child)
+        if child is not None:
+            self.make_callback('page-switch', child)
 
     def _cb_select(self, widget, event, child):
         self.make_callback('page-switch', child)
 
+    def _setup_tab(self, child):
+        """Give the page of `child` our drag settings."""
+        child_w = child.get_widget()
+        self.widget.set_tab_reorderable(child_w, self.reorderable)
+        self.widget.set_tab_detachable(child_w, self.can_start_drag())
+
     def add_widget(self, child, title=''):
+        self.insert_widget(-1, child, title=title)
+
+    def insert_widget(self, idx, child, title=''):
         self.add_ref(child)
         child_w = child.get_widget()
         label = Gtk.Label(label=title)
-        #label.connect("button-press-event", self._cb_select, child)
-        self.widget.append_page(child_w, label)
-        if self.reorderable:
-            self.widget.set_tab_reorderable(child_w, True)
-        if self.detachable:
-            self.widget.set_tab_detachable(child_w, True)
+        self.widget.insert_page(child_w, label, idx)
+        self._setup_tab(child)
         # attach title to child
         child.extdata.tab_title = title
         self.make_callback('widget-added', child)
+
+    def _make_toplevel(self, title):
+        return TopLevel(title=title)
+
+    def is_inside(self, widget):
+        widget_w = widget.get_widget()
+        if widget_w is None:
+            return False
+        # NOTE: unlike Qt, Gtk does not count a widget as its own ancestor
+        return widget_w is self.widget or self.widget.is_ancestor(widget_w)
 
     def get_index(self):
         return self.widget.get_current_page()
@@ -2327,7 +2373,12 @@ class TabWidget(ContainerBase):
     def index_to_widget(self, idx):
         """Returns child corresponding to `idx`"""
         nchild = self.widget.get_nth_page(idx)
-        return self._native_to_child(nchild)
+        if nchild is None:
+            return None
+        try:
+            return self._native_to_child(nchild)
+        except ValueError:
+            return None
 
     def highlight_tab(self, idx, tf):
         nchild = self.widget.get_nth_page(idx)
