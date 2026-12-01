@@ -110,7 +110,7 @@ if __name__ == "__main__":
                         help="Enter the pdb debugger on main()")
     argprs.add_argument("-t", "--toolkit", dest="toolkit", metavar="NAME",
                         default='qt',
-                        help="Choose GUI toolkit (gtk|qt)")
+                        help="Choose GUI toolkit (gtk|qt|pg)")
     argprs.add_argument("--profile", dest="profile", action="store_true",
                         default=False,
                         help="Run the profiler on main()")

@@ -134,3 +134,25 @@ class TestCanvas:
         data = self._setup_cutout_test(self.dc.Ellipse(49.5, 49.5, 12.0, 30.0))
         assert data.shape == (61, 25)
         assert np.ma.count_masked(data) == 389
+
+
+def test_pil_draws_fractional_line_widths():
+    """PIL only takes whole-pixel line widths; canvas objects with a
+    float linewidth (as plots use) must still draw."""
+    viewer = CanvasView(logger=logging.getLogger("TestCanvas"))
+    # configure() (not just set_window_size()) so a redraw composites
+    viewer.configure(100, 100)
+    dc = get_canvas_types()
+    canvas = viewer.get_canvas()
+    for obj in (dc.Line(10, 10, 90, 90, color='red', linewidth=2.0),
+                dc.Path([(10, 90), (50, 10), (90, 90)], color='green',
+                        linewidth=1.6),
+                dc.Circle(50, 50, 20, color='blue', linewidth=2.5),
+                dc.Polygon([(20, 20), (80, 20), (50, 80)], color='yellow',
+                           linewidth=1.5)):
+        obj.coord = 'window'
+        canvas.add(obj, redraw=False)
+    viewer.redraw_now(whence=0)
+    arr = viewer.renderer.get_surface_as_array('RGB')
+    # the red line got drawn
+    assert np.any(np.all(arr == (255, 0, 0), axis=-1))

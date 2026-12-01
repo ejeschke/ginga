@@ -355,7 +355,7 @@ if __name__ == "__main__":
                         help="Run the profiler on main()")
     argprs.add_argument("-t", "--toolkit", dest="toolkit", metavar="NAME",
                         default='qt',
-                        help="Choose GUI toolkit (gtk|qt)")
+                        help="Choose GUI toolkit (gtk|qt|pg)")
     argprs.add_argument("--update", dest="update_interval", default=5.0,
                         type=float,
                         help="Number of seconds between plot updates")

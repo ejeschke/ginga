@@ -185,6 +185,11 @@ def get_color(color, alpha=1.0):
     return (int(r * 255), int(g * 255), int(b * 255), int(alpha * 255))
 
 
+def _line_width(line):
+    """The width of `line` for PIL, which only takes whole pixels."""
+    return int(np.round(line.linewidth))
+
+
 class PilContext:
 
     def __init__(self, surface):
@@ -282,7 +287,7 @@ class PilContext:
             x1, y1 = int(np.round(pt1[0])), int(np.round(pt1[1]))
             x2, y2 = int(np.round(pt2[0])), int(np.round(pt2[1]))
             self.ctx.line(((x1, y1), (x2, y2)), fill=line.render.color,
-                          width=line.linewidth)
+                          width=_line_width(line))
 
     def circle(self, pt, radius, line, fill):
         x, y = pt
@@ -291,7 +296,7 @@ class PilContext:
         if fill is not None:
             kwargs['fill'] = fill.render.color
         if line is not None:
-            kwargs['width'] = line.linewidth
+            kwargs['width'] = _line_width(line)
             kwargs['outline'] = line.render.color
         self.ctx.ellipse(((x - radius, y - radius), (x + radius, y + radius)),
                          **kwargs)
@@ -303,7 +308,7 @@ class PilContext:
         if fill is not None:
             kwargs['fill'] = fill.render.color
         if line is not None:
-            kwargs['width'] = line.linewidth
+            kwargs['width'] = _line_width(line)
             kwargs['outline'] = line.render.color
         self.ctx.polygon(points, **kwargs)
 

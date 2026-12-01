@@ -71,6 +71,13 @@ class ImageViewPg(ImageView.ImageViewBase):
         for name in ['map']:
             self.enable_callback(name)
 
+    def make_timer(self):
+        # NOTE: called from ImageView's constructor (for the refresh timer
+        # used to play video), before there is a canvas widget, so the
+        # timer goes with the default session
+        from ginga.web.pgw.Widgets import Timer as GingaTimer
+        return GingaTimer()
+
     def set_widget(self, canvas_w):
         """Call this method with the widget that will be used
         for the display.

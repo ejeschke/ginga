@@ -761,6 +761,37 @@ def _at(pb, x, y):
     return tuple(data[off:off + 3])
 
 
+def _row_middles(view, win):
+    """The y of the middle of each row of `view` shown in `win`.
+
+    Measured from the widgets, as where the rows land depends on the
+    desktop: e.g. a window that draws its own title bar (as under
+    Wayland) puts everything below it.
+    """
+    def find(widget, css_name):
+        if widget.get_css_name() == css_name:
+            return widget
+        child = widget.get_first_child()
+        while child is not None:
+            found = find(child, css_name)
+            if found is not None:
+                return found
+            child = child.get_next_sibling()
+        return None
+
+    listview = find(view.widget, 'listview')
+    assert listview is not None
+    ys = []
+    row = listview.get_first_child()
+    while row is not None:
+        if row.get_css_name() == 'row' and row.get_mapped():
+            ok, bounds = row.compute_bounds(win)
+            if ok:
+                ys.append(int(bounds.origin.y + bounds.size.height / 2))
+        row = row.get_next_sibling()
+    return sorted(ys)
+
+
 @needs_gtk4
 def test_alternating_shade_goes_on_the_cells(app):
     # cells are painted over the row, so a shade on the row never shows
@@ -772,9 +803,10 @@ def test_alternating_shade_goes_on_the_cells(app):
     win = _shown(table, size=(400, 220))
     _settle()
     pb = _pixels(win)
-    # sample a clear patch of two adjacent rows
-    bands = [_at(pb, int(pb.get_width() * 0.45), y)
-             for y in (36, 56, 76, 96)]
+    # sample a clear patch of four adjacent rows
+    rows = _row_middles(table, win)
+    assert len(rows) >= 4, rows
+    bands = [_at(pb, int(pb.get_width() * 0.45), y) for y in rows[:4]]
     assert bands[0] != bands[1], "no alternating shade: %r" % (bands,)
     assert bands[0] == bands[2] and bands[1] == bands[3], \
         "shade does not alternate every other row: %r" % (bands,)
@@ -792,8 +824,8 @@ def test_selected_column_is_actually_visible(app):
     _settle()
     after = _pixels(win)
 
-    width, height = after.get_width(), after.get_height()
-    row_y = int(height * 0.25)
+    width = after.get_width()
+    row_y = _row_middles(table, win)[0]
     changed = [x for x in range(10, width - 10, 5)
                if _at(before, x, row_y) != _at(after, x, row_y)]
     assert changed, "selecting a column changed nothing on screen"

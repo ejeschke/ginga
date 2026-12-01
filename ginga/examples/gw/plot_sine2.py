@@ -105,7 +105,7 @@ if __name__ == "__main__":
 
     argprs.add_argument("-t", "--toolkit", dest="toolkit", metavar="NAME",
                         default='qt',
-                        help="Choose GUI toolkit (gtk|qt)")
+                        help="Choose GUI toolkit (gtk|qt|pg)")
     argprs.add_argument("-r", "--renderer", dest="renderer", metavar="NAME",
                         default=None,
                         help="Choose renderer (pil|agg|opencv|cairo|qt)")

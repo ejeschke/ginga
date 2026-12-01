@@ -29,6 +29,14 @@ since 7.6.0 (unreleased)
   which left ``ginga.gw.Widgets`` without any widgets.
 - The GTK3 ``Application`` no longer uses the deprecated ``Gdk.Screen``
   monitor calls to find the screen size; it uses the primary monitor.
+- The PIL renderer draws lines, paths, circles and polygons with a
+  fractional ``linewidth`` (as plots use) instead of failing; PIL takes
+  whole pixels, so the width is rounded.  This fixes plots under pg.
+- The pg viewer has a refresh timer, so video plays under pg.
+- The ``-t`` help of the ``examples/gw`` examples lists ``pg``.
+- The ``docs`` extra requires ``astropy-sphinx-theme>=3``: the
+  ``sphinx-astropy`` configuration fails with older versions of the
+  theme, which ``sphinx-astropy`` does not rule out.
 - ``IQCalc.find_bright_peaks()`` works with SciPy 2.0, which no longer
   accepts numpy masked arrays.  A masked array is now handed to SciPy as a
   plain array with its masked pixels filled with ``-inf`` and then kept out

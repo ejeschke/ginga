@@ -411,7 +411,7 @@ if __name__ == "__main__":
                         help="Show a list of valid time zones and exit")
     argprs.add_argument("-t", "--toolkit", dest="toolkit", metavar="NAME",
                         default='qt5',
-                        help="Choose GUI toolkit (gtk|qt)")
+                        help="Choose GUI toolkit (gtk|qt|pg)")
     log.addlogopts(argprs)
 
     options = argprs.parse_args()

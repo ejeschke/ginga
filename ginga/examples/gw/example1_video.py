@@ -290,7 +290,7 @@ if __name__ == '__main__':
                         help="Perform some optimizations to improve FPS")
     argprs.add_argument("-t", "--toolkit", dest="toolkit", metavar="NAME",
                         default='qt',
-                        help="Choose GUI toolkit (gtk|qt)")
+                        help="Choose GUI toolkit (gtk|qt|pg)")
     argprs.add_argument("-r", "--render", dest="render", default='widget',
                         help="Set render type {widget|opengl}")
     log.addlogopts(argprs)
