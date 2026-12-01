@@ -23,6 +23,8 @@ except ImportError:
     from pgwidgets.extras.file_browser import FileBrowser
 
 from ginga.misc.Callback import Callbacks
+from ginga.gw import tab_dnd
+from ginga.gw.tab_dnd import TabDnDMixin
 from ginga.misc import Bunch, Settings
 from ginga.web.pgw import PgHelp
 from ginga.util import treehelper
@@ -1775,24 +1777,105 @@ class Expander(ContainerWidgetMixin, PGW.Expander):
         self.set_collapsed(not tf)
 
 
-class TabWidget(ContainerWidgetMixin, PGW.TabWidget):
+class TabWidget(TabDnDMixin, ContainerWidgetMixin, PGW.TabWidget):
+    """Tabbed container.
+
+    Parameters
+    ----------
+    tabpos : str
+        Position of the tabs: 'top', 'bottom', 'left' or 'right'
+    reorderable : bool
+        Tabs can be dragged to a new position within this widget
+    movable : bool
+        Tabs can be dragged to another TabWidget of the same `group`
+    detachable : bool
+        Tabs can be dragged to the page background, to a new window
+    closable : bool
+        Tabs have a close button
+    group : int
+        Tabs move only between TabWidgets of the same group
+
+    See `ginga.gw.tab_dnd` for the callbacks and how detached tabs are
+    handled.  Dragging tabs is done in the browser; we keep our records
+    in step with what it did.  In the browser, the "desktop" a tab is
+    detached to is the page background, outside of any window.
+    """
+
     def __init__(self, *args, tabpos='top', reorderable=False,
-                 detachable=False, closable=False, group=0):
+                 movable=False, detachable=False, closable=False, group=0):
         ContainerWidgetMixin.__init__(self)
         PGW.TabWidget.__init__(self, *get_args(args), closable=closable,
-                               reorderable=reorderable, tab_position=tabpos)
+                               reorderable=reorderable, movable=movable,
+                               detachable=detachable, group=group,
+                               tab_position=tabpos)
+        self._init_tab_dnd(tabpos=tabpos, reorderable=reorderable,
+                           movable=movable, detachable=detachable,
+                           group=group)
+        self._enable_callback('widget-added')
 
         # remapping 'page_switch'
         self.on('page-switch', self._cb_redirect)
         self._enable_callback('page-switch')
 
+        # tabs dragged in the browser
+        self.on('page-move', self._page_move_cb)
+        self.on('page-reorder', self._page_reorder_cb)
+        # NOTE: the browser lets a tab be dropped on the page background
+        # only if someone listens for 'page-detach'; we listen once
+        # someone has registered for our 'page-detach'
+        self._detach_listening = False
+
+    def add_callback(self, name, cb_fn, *args, **kwargs):
+        super().add_callback(name, cb_fn, *args, **kwargs)
+        if name == 'page-detach' and not self._detach_listening:
+            self._detach_listening = True
+            self.on('page-detach', self._page_detach_cb)
+
     def add_widget(self, child, title=''):
-        # pgwidgets' add_widget takes (child, options); pack the tab
-        # title into the options object it expects
-        return super().add_widget(child, dict(title=title))
+        self.insert_widget(-1, child, title=title)
+
+    def insert_widget(self, idx, child, title=''):
+        if idx < 0 or idx > len(self.children):
+            idx = len(self.children)
+        self.children.insert(idx, child)
+        child.extdata.tab_title = title
+        # pgwidgets' insert_widget takes (index, child, options); pack
+        # the tab title into the options object it expects
+        PGW.TabWidget.insert_widget(self, idx, child, dict(title=title))
+        self.make_callback('widget-added', child)
 
     def _cb_redirect(self, child, index):
         self._make_callback('page-switch', child)
+
+    def _page_move_cb(self, src, child, index):
+        tab_dnd.debug(f"page-move {child} from {src} at {index}")
+        if not isinstance(src, TabWidget) or child not in src.children:
+            return
+        self.adopt_tab(src, child, index=index)
+
+    def _page_reorder_cb(self, child, index):
+        if child in self.children:
+            self.children.remove(child)
+            self.children.insert(index, child)
+
+    def _page_detach_cb(self, child, x, y):
+        tab_dnd.debug(f"page-detach {child} at {x}, {y}")
+        if self.detachable and child in self.children:
+            self.detach_tab(child, x, y)
+
+    def _make_toplevel(self, title):
+        app = self.get_app()
+        if app is not None:
+            return app.make_window(title=title)
+        return TopLevel(title=title, moveable=True, resizable=True)
+
+    def is_inside(self, widget):
+        parent = self
+        while parent is not None:
+            if parent is widget:
+                return True
+            parent = getattr(parent, '_parent', None)
+        return False
 
 
 class StackWidget(ContainerWidgetMixin, PGW.StackWidget):
@@ -2009,6 +2092,10 @@ class TopLevel(ContainerWidgetMixin, PGW.TopLevel):
     def __init__(self, *args, **kwargs):
         ContainerWidgetMixin.__init__(self)
         PGW.TopLevel.__init__(self, *get_args(args), **kwargs)
+
+    def move(self, x, y):
+        # move() => set_position() in pgwidgets
+        self.set_position(x, y)
 
 
 class Dialog(ContainerWidgetMixin, PGW.Dialog):

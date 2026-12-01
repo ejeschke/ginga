@@ -219,14 +219,18 @@ class TabDnDMixin:
         self.make_callback('page-move', src, child)
         src._check_auto_close()
 
-    def adopt_tab(self, src, child):
+    def adopt_tab(self, src, child, index=None):
         """Record that `child` was moved here from tab widget `src` by
-        the toolkit itself (its native page has already moved).
+        the toolkit itself (its native page has already moved), to
+        position `index` (if known).
         """
         debug(f"adopt {child} from {src._dnd_id} into {self._dnd_id}")
         src.children.remove(child)
         src.make_callback('widget-removed', child)
-        self.add_ref(child)
+        if index is None or index < 0 or index > len(self.children):
+            self.add_ref(child)
+        else:
+            self.children.insert(index, child)
         self.make_callback('widget-added', child)
         self.make_callback('page-move', src, child)
         src._check_auto_close()

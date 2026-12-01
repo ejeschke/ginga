@@ -4,6 +4,23 @@ What's New
 
 since 7.6.0 (unreleased)
 ========================
+- Tabs can be dragged between ``TabWidget``\ s and detached into new
+  windows in the Qt, GTK and pg backends.  New ``TabWidget`` parameters:
+  ``movable`` (tabs move between tab widgets of the same ``group``) and
+  ``detachable`` (a tab dropped outside of the application gets a window
+  of its own), alongside ``reorderable``.  Callbacks: ``page-move`` and
+  ``page-detach``.  A tab is detached only if something handles
+  ``page-detach``; ``make_detached_window()`` gives tab widgets used
+  outside of a ``Desktop`` an easy handler.  A drop anywhere else cancels
+  the drag.  GTK under Wayland can't detach tabs; in a browser (pg), a tab
+  is detached by dropping it on the page background.
+- The reference viewer's ``Desktop`` handles moved and detached tabs: the
+  plugin panels and the channel tabs can be dragged between workspaces
+  of the same kind, or out into a window of their own; closing that
+  window returns its tabs.  ``add_workspace()`` workspaces take part too.
+- ``Desktop.create_toplevel_ws()`` no longer fails when adding its
+  workspace to the new window.
+- The pg ``TopLevel`` has ``move()``, like the other backends.
 - ``IQCalc.find_bright_peaks()`` works with SciPy 2.0, which no longer
   accepts numpy masked arrays.  A masked array is now handed to SciPy as a
   plain array with its masked pixels filled with ``-inf`` and then kept out

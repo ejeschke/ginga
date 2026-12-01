@@ -17,6 +17,9 @@ Usage:
 
 Without --window-detach, dropping a tab outside of the application cancels
 the drag.
+
+With the pg toolkit (in a browser), "outside of the application's windows"
+is the page background.  With gtk under Wayland, tabs can't be detached.
 """
 import sys
 
@@ -48,7 +51,11 @@ def main(options, args):
     ginga_toolkit.use(options.toolkit)
     from ginga.gw import Widgets, Viewers
 
-    app = Widgets.Application(logger=logger)
+    kwargs = {}
+    if ginga_toolkit.get_family() == 'pg':
+        # serve the page, so the application can be viewed at its URL
+        kwargs['http_server'] = True
+    app = Widgets.Application(logger=logger, **kwargs)
     app.add_callback('shutdown', lambda *args: sys.exit())
 
     def report(name):
@@ -87,8 +94,18 @@ def main(options, args):
             vbox.add_widget(tw, stretch=1)
         top.set_widget(vbox)
         top.resize(500, 600)
+        if ginga_toolkit.get_family() == 'pg':
+            # windows in a browser page all start at the same place;
+            # leave some of the page (the "desktop") free to detach to
+            top.move(20 + n * 540, 20)
         top.show()
         windows.append(top)
+
+    if hasattr(app, 'get_url'):
+        base_url = app.get_url()
+        if base_url is not None:
+            logger.info(f"view application at: {base_url}")
+            print(f"visit {base_url} to view the application")
 
     try:
         app.mainloop()
