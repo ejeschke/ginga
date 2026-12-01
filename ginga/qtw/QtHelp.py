@@ -196,6 +196,11 @@ class TabBar(QtGui.QTabBar):
                     # end the bar's own reordering of the tab, so that
                     # it snaps back before the page leaves us
                     self._fake_release(event)
+                    # NOTE: the tab may have been reordered before the
+                    # pointer left the bar, so the press index can be
+                    # stale; pressing a tab makes it current, and the
+                    # current index follows the tab as it is moved
+                    idx = self.currentIndex()
                 self.drag_cb(idx)
                 return
         super().mouseMoveEvent(event)

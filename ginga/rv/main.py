@@ -50,7 +50,8 @@ default_layout = ['seq', {},
                          stretch=0),
                     dict(row=['hpanel', dict(name='hpnl'),
                               ['ws', dict(name='left', wstype='tabs',  # noqa
-                                          width=300, height=-1, group=2),
+                                          width=300, height=-1, group=2,
+                                          movable=True, detachable=True),
                                # (tabname, layout), ...
                                [("Info", ['vpanel', {},
                                           ['ws', dict(name='uleft',
@@ -65,6 +66,8 @@ default_layout = ['seq', {},
                                dict(row=['ws', dict(name='channels',
                                                     wstype='tabs',
                                                     group=1, use_toolbar=True,
+                                                    movable=True,
+                                                    detachable=True,
                                                     default=True)],
                                     stretch=1),
                                dict(row=['ws', dict(name='cbar', wstype='stack',
@@ -77,11 +80,14 @@ default_layout = ['seq', {},
                                                     group=99)], stretch=0),
                                ],
                               ['ws', dict(name='right', wstype='tabs',
-                                          width=400, height=-1, group=2),
+                                          width=400, height=-1, group=2,
+                                          movable=True, detachable=True),
                                # (tabname, layout), ...
                                [("Dialogs", ['ws', dict(name='dialogs',
                                                         wstype='tabs',
-                                                        group=2)
+                                                        group=2,
+                                                        movable=True,
+                                                        detachable=True)
                                              ]
                                  )]
                                ],

@@ -3283,6 +3283,10 @@ class TabWidget(TabDnDMixin, ContainerBase):
     def _make_toplevel(self, title):
         return TopLevel(title=title)
 
+    def is_inside(self, widget):
+        widget_w = widget.get_widget()
+        return widget_w is not None and widget_w.isAncestorOf(self.widget)
+
     def insert_widget(self, idx, child, title=''):
         self.add_ref(child)
         child_w = child.get_widget()

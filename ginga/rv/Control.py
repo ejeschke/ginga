@@ -1048,7 +1048,8 @@ class GingaShell(GenericShell):
             raise ValueError("Tab name already in use: '%s'" % (wsname))
 
         ws = self.ds.make_ws(name=wsname, group=1, wstype=wstype,
-                             use_toolbar=use_toolbar)
+                             use_toolbar=use_toolbar, movable=True,
+                             detachable=True)
         if inSpace != 'top level':
             self.ds.add_tab(inSpace, ws, 1, ws.name)
         else:
@@ -2459,6 +2460,12 @@ class GingaShell(GenericShell):
                 ws.extdata.w_next_tab.set_enabled(False)
                 if num_pages <= 0:
                     ws.extdata.w_del_channel.set_enabled(False)
+
+    def page_move_cb(self, ds, name, data, src_wsname, dst_wsname):
+        super().page_move_cb(ds, name, data, src_wsname, dst_wsname)
+        # a channel's tab is named after the channel
+        if self.has_channel(name):
+            self.get_channel(name).workspace = dst_wsname
 
     def page_close_cb(self, ws, child):
         # user is attempting to close the page

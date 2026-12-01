@@ -4,7 +4,6 @@
 # This is open-source software licensed under a BSD license.
 # Please see the file LICENSE.txt for details.
 #
-import time
 import math
 import os.path
 import uuid
@@ -32,24 +31,26 @@ class Desktop(Callback.Callbacks):
         self.node_idx = 0
         self._cur_dialogs = []
 
-        for name in ('page-switch', 'page-close', 'all-closed'):
+        for name in ('page-switch', 'page-close', 'page-move',
+                     'all-closed'):
             self.enable_callback(name)
 
     # --- Workspace Handling ---
 
     def make_ws(self, name, group=1, show_tabs=True, show_border=False,
-                detachable=False, tabpos=None, scrollable=True,
-                closeable=False, wstype='tabs', use_toolbar=False,
-                child_catalog={}):
+                detachable=False, movable=False, tabpos=None,
+                scrollable=True, closeable=False, wstype='tabs',
+                use_toolbar=False, child_catalog={}):
 
         if (wstype in ('nb', 'ws', 'tabs')) and (not show_tabs):
             wstype = 'stack'
 
         ws = Workspace(name=name, wstype=wstype,
-                       group=group, detachable=detachable,
+                       group=group, detachable=detachable, movable=movable,
                        use_toolbar=use_toolbar, child_catalog=child_catalog)
         ws.add_callback('page-switch', self.switch_page_cb)
         ws.add_callback('page-detach', self.page_detach_cb)
+        ws.add_callback('page-move', self.page_move_cb)
         ws.add_callback('page-close', self.page_close_cb)
 
         nb = ws.nb
@@ -324,18 +325,22 @@ class Desktop(Callback.Callbacks):
         widget.delete()
 
     def create_toplevel_ws(self, wsname, width, height,
-                           group=2, x=None, y=None):
+                           group=2, x=None, y=None, movable=False,
+                           detachable=False):
         # create main frame
         root = self.app.make_window()
 
         # TODO: this needs to be more sophisticated
         # root.set_title(wsname)
-        ws = self.make_ws(wsname, wstype='tabs', use_toolbar=True)
+        ws = self.make_ws(wsname, group=group, wstype='tabs',
+                          use_toolbar=True, movable=movable,
+                          detachable=detachable)
+        ws.extdata.top_w = root
 
         vbox = Widgets.VBox()
         vbox.set_border_width(0)
 
-        vbox.add_widget(ws.widget)
+        vbox.add_widget(ws, stretch=1)
         root.set_widget(vbox)
 
         root.resize(width, height)
@@ -357,31 +362,107 @@ class Desktop(Callback.Callbacks):
 
         return _foo
 
-    def _close_page(self, ws):
-        num_children = ws.widget.num_children()
-        if num_children == 0:
-            del self.workspace[ws.name]
-            root = ws.root
-            ws.root = None
-            root.delete()
-        return True
+    def _tab_moved(self, child, src_ws, dst_ws):
+        """Update our records after `child` has moved from workspace
+        `src_ws` to `dst_ws`, and tell anyone interested.
+        """
+        bnch = self._find_tab(child)
+        if bnch is not None:
+            bnch.workspace = dst_ws
+            bnch.wsname = dst_ws.name
+            # NOTE: src_ws is None if the tab came from a tab widget
+            # that is not in one of our workspaces
+            src_wsname = None if src_ws is None else src_ws.name
+            self.make_callback('page-move', bnch.name, bnch.data,
+                               src_wsname, dst_ws.name)
+        if src_ws is not None:
+            self._close_if_detached_and_empty(src_ws)
+
+    def page_move_cb(self, ws, src_ws, child):
+        self.logger.debug(f"page move: {child} to {ws.name}")
+        self._tab_moved(child, src_ws, ws)
 
     def page_detach_cb(self, ws, child):
+        """A tab was dragged out of workspace `ws` onto the desktop:
+        give it a new top-level workspace of its own.
+        """
         try:
-            width, height = child.get_size()
+            width, height = child.extdata.get('detach_size',
+                                              child.get_size())
+            pos = child.extdata.get('detach_pos', None)
+            x, y = (None, None) if pos is None else pos
+            title = child.extdata.get('tab_title', 'No Title')
 
-            wsname = str(time.time())
-            ws = self.create_toplevel_ws(wsname, width, height + 100)
+            wsname = self._get_unique_ws_name(title)
+            new_ws = self.create_toplevel_ws(wsname, width, height + 100,
+                                             group=ws.group, x=x, y=y,
+                                             movable=ws.movable,
+                                             detachable=ws.detachable)
+            # this workspace exists only to hold detached tabs: it goes
+            # away when emptied, and when closed its tabs go back
+            new_ws.extdata.detached = True
+            root = new_ws.extdata.top_w
+            root.set_title(title)
+            root.add_callback('close',
+                              lambda w: self._close_detached_ws(new_ws))
+            child.extdata.detached_from = ws.name
 
-            # get title of child
-            try:
-                title = child.extdata['tab_title']
-            except KeyError:
-                title = 'No Title'
+            new_ws.add_tab(child, title=title)
+            self._tab_moved(child, ws, new_ws)
 
-            ws.add_tab(child, title=title)
         except Exception as e:
-            self.logger.error(f"error detaching page: {e}")
+            self.logger.error(f"error detaching page: {e}", exc_info=True)
+
+    def _get_unique_ws_name(self, title):
+        name = f"{title} (detached)"
+        i = 1
+        while self.has_ws(name):
+            i += 1
+            name = f"{title} (detached {i})"
+        return name
+
+    def _close_if_detached_and_empty(self, ws):
+        if ws.extdata.get('detached', False) and ws.num_pages() == 0:
+            self._remove_detached_ws(ws)
+
+    def _remove_detached_ws(self, ws):
+        if not ws.extdata.get('detached', False):
+            # already removed
+            return
+        top_w = ws.extdata.get('top_w', None)
+        ws.extdata.detached = False
+        if self.has_ws(ws.name):
+            self.delete_ws(ws.name)
+        if top_w is not None:
+            self.remove_toplevel(top_w)
+
+    def _close_detached_ws(self, ws):
+        """The user closed a window holding detached tabs: put each tab
+        back in the workspace it was detached from (or another workspace
+        of the same group, if that one is gone) rather than destroy it.
+        """
+        for child in list(ws.nb.get_children()):
+            dst_ws = self._find_home_ws(child, ws)
+            if dst_ws is None:
+                self.logger.warning(f"no workspace to return {child} to")
+                continue
+            title = child.extdata.get('tab_title', '')
+            ws.remove_tab(child)
+            dst_ws.add_tab(child, title=title)
+            self._tab_moved(child, ws, dst_ws)
+        if ws.num_pages() == 0:
+            self._remove_detached_ws(ws)
+
+    def _find_home_ws(self, child, from_ws):
+        name = child.extdata.get('detached_from', None)
+        if name is not None and self.has_ws(name):
+            return self.get_ws(name)
+        for ws in self.workspace.values():
+            if (ws is not from_ws and ws.group == from_ws.group and
+                    not ws.extdata.get('detached', False) and
+                    ws.wstype == 'tabs'):
+                return ws
+        return None
 
     def switch_page_cb(self, ws, child):
         self.logger.debug("page switch: %s" % str(child))
@@ -452,7 +533,8 @@ class Desktop(Callback.Callbacks):
             param_dict = Bunch.Bunch(name=None, title=None, height=-1,
                                      width=-1, group=1, show_tabs=True,
                                      show_border=False, scrollable=True,
-                                     detachable=False, wstype='tabs',
+                                     detachable=False, movable=False,
+                                     wstype='tabs',
                                      tabpos='top', use_toolbar=False)
             param_dict.update(params)
             params.update(param_dict)
@@ -467,6 +549,7 @@ class Desktop(Callback.Callbacks):
                                   show_tabs=params.show_tabs,
                                   show_border=params.show_border,
                                   detachable=params.detachable,
+                                  movable=params.movable,
                                   tabpos=params.tabpos,
                                   wstype=params.wstype,
                                   scrollable=params.scrollable,
@@ -832,6 +915,14 @@ class Desktop(Callback.Callbacks):
             alt_layout = layout
             try:
                 layout = self.read_layout_conf(lo_file)
+                # how tabs can be dragged is up to the application, not
+                # the saved layout (which records the flags as they were
+                # when it was saved)
+                ws_params = _get_ws_params(alt_layout)
+                for name, params in _get_ws_params(layout).items():
+                    if name in ws_params:
+                        for key in _APP_WS_PARAMS:
+                            params[key] = ws_params[name].get(key, False)
 
             except Exception as e:
                 self.logger.warning("Error reading saved layout: %s" % (str(e)))
@@ -841,12 +932,41 @@ class Desktop(Callback.Callbacks):
         return self.make_desktop(layout, widget_dict=widget_dict)
 
 
+# workspace parameters in a layout that are always taken from the
+# application's layout, not a saved one
+_APP_WS_PARAMS = ('movable', 'detachable')
+
+
+def _get_ws_params(layout):
+    """Return a dict mapping the name of each workspace in `layout` to
+    its parameters.
+    """
+    res = {}
+
+    # NOTE: a layout read from a file has Bunch, not dict, parameters
+    mappings = (dict, Bunch.Bunch)
+
+    def _walk(item):
+        if isinstance(item, (list, tuple)):
+            if (len(item) >= 2 and item[0] == 'ws' and
+                    isinstance(item[1], mappings) and 'name' in item[1]):
+                res[item[1]['name']] = item[1]
+            for elt in item:
+                _walk(elt)
+        elif isinstance(item, mappings):
+            for elt in item.values():
+                _walk(elt)
+
+    _walk(layout)
+    return res
+
+
 # WORKSPACES #####
 
 class Workspace(Widgets.VBox):
 
     def __init__(self, name, wstype='tab', group=0, detachable=False,
-                 use_toolbar=False, child_catalog={}):
+                 movable=False, use_toolbar=False, child_catalog={}):
         Widgets.VBox.__init__(self)
 
         self.name = name
@@ -858,6 +978,7 @@ class Workspace(Widgets.VBox):
         self.nb = None
         self.group = group
         self.detachable = detachable
+        self.movable = movable
         self.mdi_menu = None
         # display labels (marked for translation, rendered with _tr() below);
         # wstypes_l holds the canonical values used by index in callbacks
@@ -905,8 +1026,9 @@ class Workspace(Widgets.VBox):
             self.extdata.mdi_menu = mdi_menu
             self._update_mdi_menu()
 
-        for name in ('page-switch', 'page-detach', 'page-close',
-                     'page-removed', 'page-added', 'ws-close'):
+        for name in ('page-switch', 'page-detach', 'page-move',
+                     'page-close', 'page-removed', 'page-added',
+                     'ws-close'):
             self.enable_callback(name)
 
     def _set_wstype(self, wstype):
@@ -915,6 +1037,7 @@ class Workspace(Widgets.VBox):
             nb = self.nb_cache.get(wstype, None)
             if nb is None:
                 nb = Widgets.TabWidget(detachable=self.detachable,
+                                       movable=self.movable,
                                        reorderable=True, group=self.group)
             self.nb = nb
 
@@ -939,8 +1062,12 @@ class Workspace(Widgets.VBox):
         self._update_mdi_menu()
         if self.nb.has_callback('page-switch'):
             self.nb.add_callback('page-switch', self._switch_page_cb)
+        # so that a tab widget can be traced back to its workspace
+        self.nb.extdata.workspace = self
         if self.nb.has_callback('page-detach'):
             self.nb.add_callback('page-detach', self._detach_page_cb)
+        if self.nb.has_callback('page-move'):
+            self.nb.add_callback('page-move', self._move_page_cb)
         if self.nb.has_callback('page-close'):
             self.nb.add_callback('page-close', self._close_page_cb)
         if self.nb.has_callback('child-added'):
@@ -986,6 +1113,12 @@ class Workspace(Widgets.VBox):
     def _detach_page_cb(self, nb, child):
         # redirect widget callback into workspace callback
         self.make_callback('page-detach', child)
+
+    def _move_page_cb(self, nb, src_nb, child):
+        # redirect widget callback into workspace callback, naming the
+        # workspace the page came from
+        src_ws = src_nb.extdata.get('workspace', None)
+        self.make_callback('page-move', src_ws, child)
 
     def _page_added_cb(self, nb, child):
         # redirect widget callback into workspace callback

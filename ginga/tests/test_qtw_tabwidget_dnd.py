@@ -322,3 +322,24 @@ class TestDragWatcher:
             assert not ev.isAccepted()
         finally:
             qapp.removeEventFilter(watcher)
+
+
+class TestNesting:
+
+    def test_not_into_itself(self, app):
+        # a tab holding a tab widget can't be dropped into that widget
+        outer, _ = _tabs(app, prefix='o', group=1)
+        inner, _ = _tabs(app, prefix='i', group=1)
+        outer.add_widget(inner, title='inner')
+        assert not inner.accepts_payload(_payload(outer, inner))
+
+    def test_not_into_a_descendant(self, app):
+        outer, _ = _tabs(app, prefix='o', group=1)
+        inner, _ = _tabs(app, prefix='i', group=1)
+        box = Widgets.VBox()
+        box.add_widget(inner)
+        outer.add_widget(box, title='box')
+        assert not inner.accepts_payload(_payload(outer, box))
+        # other tabs of the outer widget can still go there
+        assert inner.accepts_payload(_payload(outer,
+                                              outer.index_to_widget(0)))

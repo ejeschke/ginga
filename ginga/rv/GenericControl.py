@@ -473,6 +473,7 @@ class GenericShell(GwMain.GwMain, Widgets.Application):
             win.set_title(self.settings.get('title', "Ginga"))
             root = win
         self.ds.add_callback('all-closed', self.quit)
+        self.ds.add_callback('page-move', self.page_move_cb)
 
         self.w.root = root
 
@@ -642,3 +643,13 @@ class GenericShell(GwMain.GwMain, Widgets.Application):
     def init_workspace(self, ws):
         # subclass should override as necessary
         pass
+
+    def page_move_cb(self, ds, name, data, src_wsname, dst_wsname):
+        """A tab was moved between workspaces by the user."""
+        ws = self.ds.get_ws(dst_wsname)
+        # a workspace made by the desktop for a detached tab needs the
+        # same setup as the ones we made
+        if ws.extdata.get('detached', False) and \
+           not ws.extdata.get('initialized', False):
+            ws.extdata.initialized = True
+            self.init_workspace(ws)

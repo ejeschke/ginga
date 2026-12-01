@@ -162,7 +162,19 @@ class TabDnDMixin:
         src = lookup_tabwidget(payload)
         if src is None or src is self:
             return False
-        return src.movable and src.group == self.group
+        if not (src.movable and src.group == self.group):
+            return False
+        child = src.index_to_widget(payload.get('index', -1))
+        if child is None:
+            return False
+        # a tab can't be dropped into a widget inside of itself
+        return not self.is_inside(child)
+
+    def is_inside(self, widget):
+        """True if this tab widget is contained in `widget`.
+        The backend should override this.
+        """
+        return False
 
     # --- completing a drag ---
 
