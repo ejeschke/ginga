@@ -34,6 +34,9 @@ since 7.6.0 (unreleased)
   whole pixels, so the width is rounded.  This fixes plots under pg.
 - The pg viewer has a refresh timer, so video plays under pg.
 - The ``-t`` help of the ``examples/gw`` examples lists ``pg``.
+- ``Splitter.set_minimum_size(child, min_px)`` sets the smallest size of
+  the pane holding ``child`` on every backend (pg had it already); with 0
+  the pane can be dragged closed, whatever size its contents ask for.
 - The ``docs`` extra requires ``astropy-sphinx-theme>=3``: the
   ``sphinx-astropy`` configuration fails with older versions of the
   theme, which ``sphinx-astropy`` does not rule out.

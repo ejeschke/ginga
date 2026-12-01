@@ -463,3 +463,17 @@ def test_treeview_flattens_mapping_nodes_for_the_browser(app, sent):
                              'e2': {'name': 'e2', 'seeing': '0.9'}}}]
     # a Star used to reach the encoder intact, which raised a TypeError
     json.dumps(args)
+
+
+# ----- Splitter minimum pane sizes ------------------------------------
+
+def test_splitter_set_minimum_size_reaches_the_browser(app, sent):
+    """The same call the qt and gtk Splitters have."""
+    sp = Widgets.Splitter(orientation='horizontal')
+    kids = [Widgets.VBox() for i in range(3)]
+    for kid in kids:
+        sp.add_widget(kid)
+    del sent[:]
+    sp.set_minimum_size(kids[1], 0)
+    args = _calls(sent, 'set_minimum_size')[-1]
+    assert args[1] == 0

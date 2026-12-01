@@ -3616,6 +3616,25 @@ class Splitter(ContainerBase):
     def set_sizes(self, sizes):
         return self.widget.setSizes(sizes)
 
+    def set_minimum_size(self, child, min_px):
+        """Set the minimum size, in pixels, of the pane holding `child`
+        along the splitter's orientation.  0 lets the pane be dragged
+        closed, whatever size its contents ask for.
+        """
+        idx = self.widget.indexOf(child.get_widget())
+        if idx < 0:
+            raise KeyError("Widget is not a child of this splitter")
+        child_w = child.get_widget()
+        # NOTE: Qt reads a minimum of 0 as "use the contents' minimum",
+        # so the smallest explicit minimum is 1 px
+        min_px = max(1, int(min_px))
+        if self.orientation == 'horizontal':
+            child_w.setMinimumWidth(min_px)
+        else:
+            child_w.setMinimumHeight(min_px)
+        # a collapsible pane can be dragged below its minimum, to 0
+        self.widget.setCollapsible(idx, min_px <= 1)
+
 
 class GridBox(ContainerBase):
     def __init__(self, rows=1, columns=1):

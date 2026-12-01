@@ -2623,6 +2623,8 @@ class Splitter(ContainerBase):
         self.orientation = orientation
         self.widget = self._get_pane()
         self.panes = [self.widget]
+        # child -> (pane, frame) holding it
+        self._child_pane = {}
 
     def _get_pane(self):
         # ``background-color: transparent`` on the separator keeps
@@ -2665,6 +2667,7 @@ class Splitter(ContainerBase):
 
         if len(self.children) == 1:
             self.widget.set_start_child(frame_w)
+            self._child_pane[child] = (self.widget, frame_w)
 
         else:
             last = self.widget
@@ -2676,6 +2679,10 @@ class Splitter(ContainerBase):
 
             w.set_start_child(frame_w)
             last.set_end_child(w)
+            # don't let an earlier handle squeeze later panes below
+            # their minimum sizes (see set_minimum_size)
+            last.set_shrink_end_child(False)
+            self._child_pane[child] = (w, frame_w)
 
         self.make_callback('widget-added', child)
 
@@ -2703,6 +2710,39 @@ class Splitter(ContainerBase):
         for i, pos in enumerate(sizes):
             pane = self.panes[i]
             pane.set_position(pos)
+
+    def set_minimum_size(self, child, min_px):
+        """Set the minimum size, in pixels, of the pane holding `child`
+        along the splitter's orientation.  0 lets the pane be dragged
+        closed, whatever size its contents ask for.
+        """
+        if child not in self._child_pane:
+            raise KeyError("Widget is not a child of this splitter")
+        pane, frame_w = self._child_pane[child]
+        min_px = max(0, int(min_px))
+        horizontal = (self.orientation == 'horizontal')
+        if min_px > 0 and not isinstance(frame_w.get_child(),
+                                         Gtk.ScrolledWindow):
+            # a pane can't be made smaller than its contents' minimum;
+            # this holder (with no scrollbars) clips them instead, so
+            # that the minimum is the one given here
+            child_w = frame_w.get_child()
+            frame_w.set_child(None)
+            sw = Gtk.ScrolledWindow()
+            ext, never = Gtk.PolicyType.EXTERNAL, Gtk.PolicyType.NEVER
+            if horizontal:
+                sw.set_policy(ext, never)
+            else:
+                sw.set_policy(never, ext)
+            sw.set_child(child_w)
+            frame_w.set_child(sw)
+        req = min_px if min_px > 0 else -1
+        if horizontal:
+            frame_w.set_size_request(req, -1)
+        else:
+            frame_w.set_size_request(-1, req)
+        # a pane that may shrink can go below its minimum, to 0
+        pane.set_shrink_start_child(min_px == 0)
 
 
 class Splitter2(ContainerBase):
