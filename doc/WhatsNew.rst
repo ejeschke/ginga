@@ -2,8 +2,8 @@
 What's New
 ++++++++++
 
-since 7.6.0 (unreleased)
-========================
+ver 7.7.0 (2026.12.01)
+======================
 - Tabs can be dragged between ``TabWidget``\ s and detached into new
   windows in the Qt, GTK and pg backends.  New ``TabWidget`` parameters:
   ``movable`` (tabs move between tab widgets of the same ``group``) and
