@@ -20,15 +20,15 @@ jobs:
       matrix:
         include:
           # Basic tests but with RC
-          - name: Test with Python 3.11 on Linux
+          - name: Test with Python 3.15 on Linux
             os: ubuntu-latest
-            python: '3.11'
-            toxenv: py311-test-predeps
+            python: '3.15'
+            toxenv: py315-test-predeps
             toxposargs: -sv
-          - name: Test with Python 3.12 on OSX
+          - name: Test with Python 3.14 on OSX
             os: macos-latest
-            python: '3.12'
-            toxenv: py312-test-predeps
+            python: '3.14'
+            toxenv: py314-test-predeps
             toxposargs: -sv
           - name: Test with Python 3.13 on Windows
             os: windows-latest
