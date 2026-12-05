@@ -9,6 +9,9 @@ since 7.7.0 (unreleased)
   coming from a touchpad and gives them pixel deltas, so they were taken
   for a touchpad pan.  Wheel and touchpad are now told apart by the scroll
   phase, which only a touchpad scroll has.
+- Pinch to zoom on a touchpad now works in the Qt viewer under Wayland
+  (and X11 with XInput 2.4), where Qt delivers the pinch as native
+  gesture events rather than as a ``QPinchGesture``.
 
 ver 7.7.0 (2026.12.01)
 ======================

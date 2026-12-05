@@ -5,6 +5,7 @@
 # Please see the file LICENSE.txt for details.
 #
 import os
+import sys
 import time
 import tempfile
 from functools import partial
@@ -481,6 +482,9 @@ class RenderMixin:
         # explicitly for gesture events.
         if event.type() == QtCore.QEvent.Gesture:
             return self.viewer.gesture_event(self, event)
+        if event.type() == QtCore.QEvent.NativeGesture:
+            if self.viewer.native_gesture_event(self, event):
+                return True
         return super(RenderMixin, self).event(event)
 
     def dragEnterEvent(self, event):
@@ -533,6 +537,15 @@ class QtEventMixin:
         #imgwin.grabGesture(QtCore.Qt.SwipeGesture)
         #imgwin.grabGesture(QtCore.Qt.TapGesture)
         #imgwin.grabGesture(QtCore.Qt.TapAndHoldGesture)
+
+        # A touchpad pinch under Wayland (and X11 with XInput 2.4) does not
+        # produce a QPinchGesture; it arrives as native gesture events,
+        # which we turn into pinch callbacks.  On macOS Qt makes a
+        # QPinchGesture out of those same native events, so handling them
+        # there as well would apply every pinch twice.
+        self._use_native_gestures = (sys.platform != 'darwin')
+        # cumulative rotation (deg) of a native pinch, None if not pinching
+        self._native_pinch_rot = None
 
         # Define cursors
         cursor_names = cursor_info.get_cursor_names()
@@ -839,6 +852,56 @@ class QtEventMixin:
             rot, scale, gstate))
 
         return self.make_ui_callback_viewer(self, 'pinch', gstate, rot, scale)
+
+    def native_gesture_event(self, widget, event):
+        """Turn a touchpad's native zoom/rotate gesture into pinch callbacks.
+
+        Each ZoomNativeGesture carries the change in scale since the last
+        one, each RotateNativeGesture the change in angle (deg); the pinch
+        callback takes an incremental scale factor and a rotation measured
+        from the start of the gesture, as QPinchGesture reports them.
+        Native pan gestures (the drift of the fingers during a pinch) are
+        ignored: a two-finger scroll arrives as wheel events.
+        Returns True if the event was handled.
+        """
+        if not self._use_native_gestures:
+            return False
+
+        gtype = event.gestureType()
+        Qt = QtCore.Qt
+
+        if gtype == Qt.BeginNativeGesture:
+            self._native_pinch_rot = None
+            return True
+
+        if gtype == Qt.EndNativeGesture:
+            if self._native_pinch_rot is None:
+                return True
+            rot, self._native_pinch_rot = self._native_pinch_rot, None
+            self.logger.debug("native pinch stop rot=%f" % (rot))
+            return self.make_ui_callback_viewer(self, 'pinch', 'stop',
+                                                rot, 1.0)
+
+        if gtype not in (Qt.ZoomNativeGesture, Qt.RotateNativeGesture):
+            return False
+
+        if self._native_pinch_rot is None:
+            # a Begin is not always delivered to us, so start here
+            self._native_pinch_rot = 0.0
+            self.make_ui_callback_viewer(self, 'pinch', 'start', 0.0, 1.0)
+
+        value = event.value()
+        if gtype == Qt.ZoomNativeGesture:
+            scale = 1.0 + value
+        else:
+            scale = 1.0
+            self._native_pinch_rot += value
+        rot = self._native_pinch_rot
+
+        self.logger.debug("native pinch rot=%f scale=%f" % (rot, scale))
+        self.make_ui_callback_viewer(self, 'pinch', 'move', rot, scale)
+        event.accept()
+        return True
 
     def gs_panning(self, event, gesture, gstate):
         d = gesture.delta()
