@@ -14,9 +14,10 @@ channel.  An instance can be opened for each channel.
 
 This plugin is used to automatically build a mosaic image in the channel
 using images provided by the user (e.g., using ``FBrowser``).
-The position of an image on the mosaic is determined by its WCS without
-distortion correction. This is meant as a quick-look tool, not a
-replacement for image drizzling that takes account of image distortion, etc.
+The position of an image on the mosaic is determined by its WCS (see
+"Method" below for how distortion is handled).  This is meant as a
+quick-look tool, not a replacement for image drizzling that resamples and
+combines the images properly.
 The mosaic only exists in memory but you can save it out to a
 FITS file using ``SaveImage``.
 
@@ -31,16 +32,19 @@ the other tiles.
 **Controls**
 
 The "Method" control is used to choose a method for mosaicing the images in
-the collage.  It has two values: 'simple' and 'warp':
+the mosaic.  It has two values: 'simple' and 'warp':
 
 - 'simple' will attempt to rotate and flip the images according to the WCS.
   It is a fast method, at the expense of accuracy.  It will not handle
   distortions near the edge of the field that should skew the image.
-- 'warp' will use the WCS to completely move each pixel in the image
-  according to the reference image's WCS.  This may leave empty pixels in
-  the image that are filled in by sampling from surrounding pixels.
-  This will be slower than the simple method, and the time increases
-  linearly with the size of the images.
+- 'warp' will use the WCS of each image to map every pixel into the frame
+  of the reference image's WCS (taking the nearest pixel), which corrects
+  for differences in scale and rotation, and for distortion described by
+  the WCS.  It is usually somewhat slower than the simple method.
+
+The "Num Threads" box sets how many threads are used to load the files and
+to transform the tiles.  The "Stop" button stops the loading or mosaicing;
+the tiles mosaiced until then are kept.
 
 **Difference from `Collage` plugin**
 
@@ -84,7 +88,7 @@ class Mosaic(GingaPlugin.LocalPlugin):
                                    allow_expand=True, expand_pad_deg=0.01,
                                    max_center_deg_delta=2.0,
                                    make_thumbs=True, reuse_image=False,
-                                   warp_by_wcs=False, ann_fits_kwd=None)
+                                   mosaic_method='simple', ann_fits_kwd=None)
         self.settings.load(onError='silent')
 
         self.mosaicer = ImageMosaicer(self.logger, settings=self.settings)
@@ -179,8 +183,7 @@ class Mosaic(GingaPlugin.LocalPlugin):
 
         labelem = self.settings.get('annotate_images', False)
         b.label_images.set_state(labelem)
-        b.label_images.set_tooltip(
-            _tr("Label tiles with their names (only if allow_expand=False)"))
+        b.label_images.set_tooltip(_tr("Label tiles with their names"))
         b.label_images.add_callback('activated', self.annotate_cb)
 
         mosaic_hdus = self.settings.get('mosaic_hdus', False)

@@ -12,9 +12,10 @@ channel.  An instance can be opened for each channel.
 
 This plugin is used to automatically create a mosaic collage in the
 channel viewer using images provided by the user. The position of an image
-on the collage is determined by its WCS without distortion correction.
-This is meant as a quick-look tool, not a replacement for image drizzling
-that takes account of image distortion, etc.
+on the collage is determined by its WCS (see "Method" below for how
+distortion is handled).  This is meant as a quick-look tool, not a
+replacement for image drizzling that resamples and combines the images
+properly.
 
 The collage only exists as a plot on the Ginga canvas.  No new single image
 is actually built (if you want that, see the "Mosaic" plugin).  Some plugins
@@ -35,11 +36,10 @@ the collage.  It has two values: 'simple' and 'warp':
 - 'simple' will attempt to rotate and flip the images according to the WCS.
   It is a fast method, at the expense of accuracy.  It will not handle
   distortions near the edge of the field that should skew the image.
-- 'warp' will use the WCS to completely move each pixel in the image
-  according to the reference image's WCS.  This may leave empty pixels in
-  the image that are filled in by sampling from surrounding pixels.
-  This will be slower than the simple method, and the time increases
-  linearly with the size of the images.
+- 'warp' will use the WCS of each image to map every pixel into the frame
+  of the reference image's WCS (taking the nearest pixel), which corrects
+  for differences in scale and rotation, and for distortion described by
+  the WCS.  It is usually somewhat slower than the simple method.
 
 Check the "Collage HDUs" button to have `Collage` attempt to plot all the
 image HDUs in a dragged file instead of just the first found one.
@@ -50,9 +50,10 @@ plotted tile.
 If "Match bg" is checked, the background of each tile is adjusted relative
 to the median of the first tile plotted (a kind of rough smoothing).
 
-The "Num Threads" box assigns how many threads will be used from the thread
-pool to load the data.  Using several threads will usually speed up loading
-of many files.
+The "Num Threads" box sets how many threads are used to load the files and
+to transform the tiles.  Using several threads will usually speed up making
+a collage of many files.  The "Stop" button stops the loading or
+transforming; the tiles done until then are plotted.
 
 **Difference from `Mosaic` plugin**
 
@@ -156,7 +157,7 @@ class Collage(GingaPlugin.LocalPlugin):
         method = self.settings.get('collage_method', 'simple')
         combobox.set_text(method)
         combobox.add_callback('activated', self.set_collage_method_cb)
-        combobox.set_tooltip("Choose collage method: %s" % ','.join(options))
+        combobox.set_tooltip(_tr("Choose collage method: %s") % ','.join(options))
 
         collage_hdus = self.settings.get('collage_hdus', False)
         b.collage_hdus.set_tooltip(_tr("Collage data HDUs in each file"))
