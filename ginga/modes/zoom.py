@@ -4,6 +4,8 @@
 # This is open-source software licensed under a BSD license.
 # Please see the file LICENSE.txt for details.
 #
+import math
+
 from ginga.modes.pan import PanMode
 
 
@@ -61,7 +63,13 @@ class ZoomMode(PanMode):
             ms_zoom_out=['zoom+right', 'zoom+ctrl+left'],
 
             pa_zoom=['zoom+pan'],
-            pa_zoom_origin=['zoom+shift+pan'])
+            pa_zoom_origin=['zoom+shift+pan'],
+
+            # speed of zooming by a pan gesture (e.g. a two-finger scroll
+            # on a touchpad): the scale changes by a factor of
+            # exp(0.0025 * pan_zoom_acceleration) per pixel of movement,
+            # so with 1.0 a 280 pixel swipe doubles or halves the scale
+            pan_zoom_acceleration=1.0)
 
     def __str__(self):
         return 'zoom'
@@ -166,9 +174,8 @@ class ZoomMode(PanMode):
         if not self.canzoom:
             return False
         event.accept()
-        event = self._pa_synth_scroll_event(event)
         if event.state == 'move':
-            self._sc_zoom(viewer, event, msg=msg, origin=None)
+            self._pa_zoom(viewer, event, msg=msg, origin=None)
 
     def pa_zoom_origin(self, viewer, event, msg=True):
         """Like pa_zoom(), but pans the image as well to keep the
@@ -178,7 +185,39 @@ class ZoomMode(PanMode):
         if not self.canzoom:
             return False
         event.accept()
-        event = self._pa_synth_scroll_event(event)
         if event.state == 'move':
             origin = (event.data_x, event.data_y)
-            self._sc_zoom(viewer, event, msg=msg, origin=origin)
+            self._pa_zoom(viewer, event, msg=msg, origin=origin)
+
+    def _pa_zoom(self, viewer, event, msg=True, origin=None):
+        """Zoom in proportion to the vertical movement of a pan gesture.
+
+        A touchpad sends a stream of small pan events for one swipe, so a
+        fixed zoom step per event (as for a mouse wheel click) makes the
+        zoom far too fast; here the scale follows the distance moved.
+        """
+        dy = float(event.delta_y)
+        if dy == 0.0:
+            return
+        accel = self.settings.get('pan_zoom_acceleration', 1.0)
+        factor = math.exp(0.0025 * accel * abs(dy))
+        # same sense as a scroll: 0 deg (up) zooms in, 180 (down) out;
+        # _scale_image() applies 'zoom_scroll_reverse'
+        direction = 0.0 if dy > 0 else 180.0
+        msg = self.settings.get('msg_zoom', msg)
+
+        with viewer.suppress_redraw:
+            if origin is not None:
+                # get cartesian canvas coords of data item under cursor
+                data_x, data_y = origin[:2]
+                off_x, off_y = viewer.data_to_offset(data_x, data_y)
+                # set the pan position to the data item
+                viewer.set_pan(data_x, data_y)
+
+            self._scale_image(viewer, direction, factor, msg=msg)
+
+            if origin is not None:
+                # now adjust the pan position to keep the offset
+                data_x2, data_y2 = viewer.offset_to_data(off_x, off_y)
+                dx, dy = data_x2 - data_x, data_y2 - data_y
+                viewer.panset_xy(data_x - dx, data_y - dy)

@@ -12,6 +12,11 @@ since 7.7.0 (unreleased)
 - Pinch to zoom on a touchpad now works in the Qt viewer under Wayland
   (and X11 with XInput 2.4), where Qt delivers the pinch as native
   gesture events rather than as a ``QPinchGesture``.
+- In zoom mode, zooming by a pan gesture (e.g. a two-finger scroll on a
+  touchpad) now changes the scale in proportion to the distance moved,
+  instead of by a whole zoom level per event, which was far too fast.
+  The new ``pan_zoom_acceleration`` setting (default 1.0) controls the
+  speed.  A diagonal swipe no longer always zooms in.
 
 ver 7.7.0 (2026.12.01)
 ======================
