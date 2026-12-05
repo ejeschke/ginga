@@ -854,9 +854,26 @@ def get_painter(surface):
 def get_scroll_event_source(event):
     """Return the source of the scroll event: 'wheel' or 'touchpad'."""
 
-    # A touchpad scroll carries pixel deltas.  A mouse wheel may have none
-    # (pixelDelta() is null), even if Qt labels its device as a touchpad,
-    # as the Wayland platform plugin does (QTBUG-112432).
+    # Under Wayland, Qt labels every scroll as coming from a touchpad, the
+    # mouse wheel included (QTBUG-112432), and both may carry pixel deltas,
+    # so neither the device type nor the pixel deltas can be trusted there.
+    # What does differ is the scroll phase: a touchpad scroll is a sequence
+    # of ScrollBegin, ScrollUpdate..., ScrollEnd (and ScrollMomentum on
+    # macOS), while a wheel event has no phase.
+    if hasattr(event, 'phase'):
+        if event.phase() != QtCore.Qt.NoScrollPhase:
+            return 'touchpad'
+
+        # No phase, but a touchpad without phases (e.g. under X11) may
+        # still come through here.  A wheel notch is a whole multiple of
+        # 120 eighths of a degree; a touchpad's angle deltas are arbitrary.
+        angle = event.angleDelta()
+        dx, dy = angle.x(), angle.y()
+        if (dx != 0 or dy != 0) and dx % 120 == 0 and dy % 120 == 0:
+            return 'wheel'
+
+    # A mouse wheel may have no pixel deltas (pixelDelta() is null), even
+    # if Qt labels its device as a touchpad
     if event.pixelDelta().isNull():
         return 'wheel'
 

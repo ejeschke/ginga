@@ -2,6 +2,14 @@
 What's New
 ++++++++++
 
+since 7.7.0 (unreleased)
+========================
+- Fixed the mouse wheel panning instead of zooming under Qt with Wayland
+  (seen with PyQt6 6.12).  Qt's Wayland plugin labels wheel events as
+  coming from a touchpad and gives them pixel deltas, so they were taken
+  for a touchpad pan.  Wheel and touchpad are now told apart by the scroll
+  phase, which only a touchpad scroll has.
+
 ver 7.7.0 (2026.12.01)
 ======================
 - Tabs can be dragged between ``TabWidget``\ s and detached into new
