@@ -11,6 +11,7 @@ from matplotlib.backends.backend_gtk4cairo import (FigureCanvasGTK4Cairo
 # NOTE: imported here so available when importing ginga.gw.Plot
 from ginga.mplw.EventMixin import PlotEventMixin as MplPlotMixin
 from ginga.gtk4w import Widgets  # noqa
+from ginga import events
 
 
 class PlotWidget(Widgets.WidgetBase):
@@ -50,6 +51,9 @@ class PlotEventMixin(MplPlotMixin):
         self.set_last_data_xy(data_x, data_y)
 
         num_degrees = amount  # ???
-        self.make_ui_callback_viewer(self, 'scroll',
-                                     direction, num_degrees,
-                                     data_x, data_y)
+        g_event = events.ScrollEvent(button=0, state='scroll', mode=None,
+                                     modifiers=modifiers,
+                                     direction=direction, amount=num_degrees,
+                                     data_x=data_x, data_y=data_y,
+                                     viewer=self)
+        return self.make_ui_callback_viewer(self, 'scroll', g_event)
