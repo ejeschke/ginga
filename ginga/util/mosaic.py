@@ -6,7 +6,6 @@
 #
 import math
 import time
-import warnings
 
 import numpy as np
 
@@ -52,13 +51,32 @@ def get_warp_indexes(shape_in, wcs_in, wcs_out):
     return (old_pts, coords, new_pts)
 
 
-def warp_image(data_in, wcs_in, wcs_out, fill=None, pixel_radius=1):
-    """Warp image in 2D numpy array ``data`` to a new array.
+def _interp_grid(grid, step, ht, wd):
+    """Bilinearly interpolate ``grid``, sampled every ``step`` pixels on
+    both axes, to a full (ht, wd) array (float32)."""
+    gh, gw = grid.shape
+    gx = np.arange(wd, dtype=np.float64) / step
+    i0 = np.minimum(np.floor(gx).astype(np.intp), gw - 2)
+    fx = (gx - i0).astype(np.float32)
+    gy = np.arange(ht, dtype=np.float64) / step
+    j0 = np.minimum(np.floor(gy).astype(np.intp), gh - 2)
+    fy = (gy - j0).astype(np.float32)[:, np.newaxis]
+    grid = grid.astype(np.float32)
+    # interpolate along x for every grid row, then along y
+    rows = grid[:, i0] * (1.0 - fx) + grid[:, i0 + 1] * fx
+    return rows[j0] * (1.0 - fy) + rows[j0 + 1] * fy
+
+
+def warp_image(data_in, wcs_in, wcs_out, fill=None, step=16):
+    """Warp image in 2D numpy array ``data_in`` to a new array.
 
     Warps ``data_in`` using ``wcs_in`` and projecting into ``wcs_out``.
-    The resulting array may have empty pixels which are initially filled
-    with ``fill`` and then computed from the median value of surrounding
-    pixels at a radius of ``pixel_radius``.
+    Each pixel of the output is sampled from the nearest pixel of the
+    input (inverse mapping), so the output has no holes.  The mapping is
+    computed exactly with the WCS on a grid every ``step`` pixels and
+    interpolated in between; distortions vary slowly enough over a
+    detector that this is far more accurate than the nearest pixel
+    sampling.
 
     Parameters
     ----------
@@ -72,34 +90,53 @@ def warp_image(data_in, wcs_in, wcs_out, fill=None, pixel_radius=1):
         Ginga WCS wrapper that is associated with the output
 
     fill : scalar value or `None` (optional, defaults to `None`)
-        The value to initially fill the new output image array
+        The value for output pixels outside of the input image
+        (`None` selects NaN for float types and 0 for integer types)
 
-    pixel_radius : `int` (optional, defaults to 1)
-        The pixel radius to use for collecting values to fill empty pixels
+    step : `int` (optional, defaults to 16)
+        The spacing, in output pixels, of the grid on which the WCS
+        mapping is computed exactly (1 computes it for every pixel)
 
     Returns
     -------
-    Returns a 5-tuple (data_out, old_pts, coords, new_pts, out_pts).
-    ``data_out`` is the warped image, with an alpha mask layer attached.
-    ``out_pts`` is a Nx2 array describing the relocated pixels in data_out.
-
-    See ``get_warp_indexes`` for discussion of the ``old_pts``, ``coords``
-    and ``new_pts`` return values.
+    Returns a 2-tuple (data_out, (x0, y0)).  ``data_out`` is the warped
+    image, with an alpha mask layer attached, which is 0 for pixels outside
+    of the input image.  ``(x0, y0)`` is the integer position of
+    ``data_out[0, 0]`` in the pixel coordinates of ``wcs_out``.
     """
-    old_pts, coords, new_pts = get_warp_indexes(data_in.shape, wcs_in, wcs_out)
+    ht, wd = data_in.shape[:2]
+    step = max(int(step), 1)
 
-    # round to nearest int
-    new_pts = np.rint(new_pts).astype(int)
+    # footprint of the input in the output: map the edges of the input
+    xs = np.unique(np.append(np.arange(0, wd, step), wd - 1))
+    ys = np.unique(np.append(np.arange(0, ht, step), ht - 1))
+    edge = np.concatenate([np.array((xs, np.full_like(xs, 0))).T,
+                           np.array((xs, np.full_like(xs, ht - 1))).T,
+                           np.array((np.full_like(ys, 0), ys)).T,
+                           np.array((np.full_like(ys, wd - 1), ys)).T])
+    out_edge = wcs_out.wcspt_to_datapt(wcs_in.datapt_to_wcspt(edge))
+    (x0, y0) = np.floor(np.nanmin(out_edge, axis=0)).astype(int)
+    (x1, y1) = np.ceil(np.nanmax(out_edge, axis=0)).astype(int)
+    new_wd, new_ht = x1 - x0 + 1, y1 - y0 + 1
 
-    # get bounds of array values
-    mn, mx = trcalc.get_bounds(new_pts)
+    # exact inverse mapping (output -> input pixel) on a coarse grid
+    gw = max(2, int(math.ceil((new_wd - 1) / step)) + 1)
+    gh = max(2, int(math.ceil((new_ht - 1) / step)) + 1)
+    gyi, gxi = np.mgrid[0:gh, 0:gw]
+    grid_pts = np.array(((gxi.ravel() * step) + x0,
+                         (gyi.ravel() * step) + y0)).T
+    in_pts = wcs_in.wcspt_to_datapt(wcs_out.datapt_to_wcspt(grid_pts))
+    in_x = _interp_grid(in_pts[:, 0].reshape(gh, gw), step, new_ht, new_wd)
+    in_y = _interp_grid(in_pts[:, 1].reshape(gh, gw), step, new_ht, new_wd)
 
-    # subtract minimums to turn pixel coordinates into offsets
-    out_pts = new_pts - mn
-
-    # np fancy indexing to warp array as necessary
-    x, y = old_pts.T
-    nx, ny = out_pts.T
+    # nearest input pixel for each output pixel
+    with np.errstate(invalid='ignore'):
+        xi = np.rint(in_x)
+        yi = np.rint(in_y)
+        valid = (xi >= 0) & (xi <= wd - 1) & (yi >= 0) & (yi <= ht - 1)
+    in_x = in_y = None
+    xi = xi[valid].astype(np.intp)
+    yi = yi[valid].astype(np.intp)
 
     if fill is None:
         # select a suitable fill value if one is not provided
@@ -108,49 +145,14 @@ def warp_image(data_in, wcs_in, wcs_out, fill=None, pixel_radius=1):
         else:
             fill = 0
 
-    # allocate new array
-    new_wd, new_ht = mx - mn + np.array((1, 1))
     data_out = np.full((new_ht, new_wd, 2), fill, dtype=data_in.dtype)
+    data_out[..., 0][valid] = data_in[yi, xi]
 
-    # prepare mask, will be True where there are empty pixels in the image
-    mask = np.full(data_out.shape[:2], True, dtype=bool)
-    mask[ny, nx] = False
-
-    # fill alpha layer with zeros where we have empty pixels and ones
-    # otherwise
-    data_out[..., 1][mask] = 0
-    data_out[..., 1][~mask] = 1
-
-    # warp the data into the destination image
-    data_out[ny, nx, 0] = data_in[y, x]
-
-    if pixel_radius > 0:
-        # fill in holes in output image with median values of surrounding
-        # pixels  NOTE: this also fills in alpha layer values
-        y, x = np.where(mask)
-        pr = pixel_radius
-        offsets = [(x, y)
-                   for x in range(-pr, pr + 1) for y in range(-pr, pr + 1)]
-        offsets.remove((0, 0))
-        _arrs = [data_out[_y, _x]
-                 for _x, _y in [((x + offsets[i][0]).clip(0, new_wd - 1),
-                                 (y + offsets[i][1]).clip(0, new_ht - 1))
-                                for i in range(len(offsets))]]
-
-        with warnings.catch_warnings():
-            # we can get a "RuntimeWarning: All-NaN slice encountered"
-            # which is ok as we simply let this resolve to NaN
-            warnings.simplefilter("ignore")
-            vals = np.nanmedian(np.dstack(_arrs), axis=2)
-        _arrs = None   # deref arrays
-        data_out[y, x] = vals
-
-    # finally multipy alpha layer by mx_v to achieve full opacity where it
-    # is wanted
+    # alpha layer: full opacity where we have data and 0 elsewhere
     mn_v, mx_v = trcalc.get_minmax_dtype(data_out.dtype)
-    data_out[..., 1] *= mx_v
+    data_out[..., 1] = np.where(valid, mx_v, 0)
 
-    return (data_out, old_pts, coords, new_pts, out_pts)
+    return (data_out, (x0, y0))
 
 
 def mosaic_inline(baseimage, imagelist, bg_ref=None, trim_px=None,
@@ -707,14 +709,8 @@ class ImageMosaicer(Callback.Callbacks):
 
             self.logger.debug("plotting by warping image according to WCS")
             # CASE 2: user wants precise transformation of image using WCS
-            dst, old_pts, coords, new_pts, dst_pts = warp_image(data_np,
-                                                                image.wcs,
-                                                                self.baseimage.wcs)
-
-            # Merge piece as closely as possible into our array
-            # Unfortunately we lose a little precision rounding to the
-            # nearest pixel--can't be helped with this approach
-            xlo, ylo = np.rint(new_pts[0] - dst_pts[0]).astype(int)
+            dst, (xlo, ylo) = warp_image(data_np, image.wcs,
+                                         self.baseimage.wcs)
             self.logger.debug("Fitting image '%s' into mosaic at %f,%f" % (
                 name, xlo, ylo))
 
@@ -1082,16 +1078,14 @@ class CanvasMosaicer(Callback.Callbacks):
 
             self.logger.debug("plotting by warping image according to WCS")
             # CASE 2: user wants precise transformation of image using WCS
-            dst, old_pts, coords, new_pts, dst_pts = warp_image(data_np,
-                                                                image.wcs,
-                                                                self.ref_image.wcs)
+            dst, (xlo, ylo) = warp_image(data_np, image.wcs,
+                                         self.ref_image.wcs)
 
             # new wrapper for transformed image
             metadata = dict(header=header, ignore_alpha=True)
             new_image = AstroImage.AstroImage(data_np=dst, metadata=metadata)
 
-            # find x, y at which to plot image
-            xlo, ylo = new_pts[0] - dst_pts[0]
+            # x, y at which to plot image
             self.logger.debug("Fitting image '%s' into mosaic at %f,%f" % (
                 name, xlo, ylo))
 
