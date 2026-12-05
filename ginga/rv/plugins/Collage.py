@@ -69,7 +69,7 @@ import threading
 from ginga.AstroImage import AstroImage
 from ginga.util import dp
 from ginga.util.io import io_fits
-from ginga.util.mosaic import CanvasMosaicer
+from ginga.util.mosaic import CanvasMosaicer, MosaicInterrupted
 from ginga import GingaPlugin
 from ginga.gw import Widgets
 
@@ -395,10 +395,42 @@ class Collage(GingaPlugin.LocalPlugin):
             return
 
         self.w.eval_pgs.set_value(0.0)
+        # transform the tiles (the slow part) off the GUI thread; the Stop
+        # button stays enabled meanwhile
+        self.fv.nongui_do(self._transform_images, images)
 
-        self.mosaicer.mosaic(self.fitsimage, images, canvas=self.canvas,
-                             ev_intr=self.ev_intr)
-        self.w.btn_intr_eval.set_enabled(False)
+    def _transform_images(self, images):
+        """Transform ``images`` for the collage (in a non-GUI thread), and
+        then plot them (in the GUI thread)."""
+        self.fv.assert_nongui_thread()
+        try:
+            new_images = self.mosaicer.transform_images(images,
+                                                        ev_intr=self.ev_intr)
+
+        except MosaicInterrupted as e:
+            # plot what we have
+            self.fv.gui_do(self._plot_images, e.images,
+                           status="collage stopped!")
+            return
+
+        except Exception as e:
+            self.logger.error("error making collage: {}".format(e),
+                              exc_info=True)
+            self.update_status("error making collage: {}".format(e))
+            self.end_progress()
+            return
+
+        self.fv.gui_do(self._plot_images, new_images)
+
+    def _plot_images(self, new_images, status=None):
+        self.fv.assert_gui_thread()
+        try:
+            self.mosaicer.plot_images(self.fitsimage, new_images,
+                                      canvas=self.canvas)
+            if status is not None:
+                self.update_status(status)
+        finally:
+            self.end_progress()
 
     def collage(self, paths, image_loader=None, preprocess=None,
                 new_collage=False):
@@ -456,9 +488,12 @@ class Collage(GingaPlugin.LocalPlugin):
             self.fv.gui_do(self.fv.update_pending)
 
     def _plot_progress_cb(self, mosaicer, category, pct):
-        if self.gui_up:
-            self.w.eval_status.set_text(category + '...')
-            self.w.eval_pgs.set_value(pct)
+        # may be called from a non-GUI thread
+        def _update():
+            if self.gui_up:
+                self.w.eval_status.set_text(category + '...')
+                self.w.eval_pgs.set_value(pct)
+        self.fv.gui_do(_update)
 
     def _plot_finished_cb(self, mosaicer, t_sec):
         total = self.load_time + t_sec
