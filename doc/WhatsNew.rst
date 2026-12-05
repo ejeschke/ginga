@@ -17,6 +17,11 @@ since 7.7.0 (unreleased)
   instead of by a whole zoom level per event, which was far too fast.
   The new ``pan_zoom_acceleration`` setting (default 1.0) controls the
   speed.  A diagonal swipe no longer always zooms in.
+- The GTK3 and GTK4 viewers support touchpad gestures like the Qt viewer:
+  a two-finger scroll pans (and zooms in zoom mode), and a pinch zooms
+  (and rotates, if ``rotate`` is in ``pinch_actions``).  The mouse wheel
+  still zooms.  GTK3 now requests smooth scroll events, to tell the
+  touchpad from the wheel.
 
 ver 7.7.0 (2026.12.01)
 ======================

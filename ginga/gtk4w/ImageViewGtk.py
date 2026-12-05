@@ -4,6 +4,7 @@
 # This is open-source software licensed under a BSD license.
 # Please see the file LICENSE.txt for details.
 
+import math
 import sys
 import time
 import numpy as np
@@ -341,6 +342,18 @@ class GtkEventMixin:
             Gtk.EventControllerScrollFlags.KINETIC)
         event.connect("scroll", self.scroll_event, imgwin)
         imgwin.add_controller(event)
+        # touchpad pinch (zoom and twist)
+        event = Gtk.GestureZoom.new()
+        event.connect("begin", self.gs_pinch_begin)
+        event.connect("end", self.gs_pinch_end)
+        event.connect("scale-changed", self.gs_pinch_scale)
+        imgwin.add_controller(event)
+        event = Gtk.GestureRotate.new()
+        event.connect("begin", self.gs_pinch_begin)
+        event.connect("end", self.gs_pinch_end)
+        event.connect("angle-changed", self.gs_pinch_rotate)
+        imgwin.add_controller(event)
+        self._pinch = None
 
         # Set up widget as a drag and drop destination
         drop_tgt = Gtk.DropTarget.new(Gdk.FileList, Gdk.DragAction.COPY)
@@ -438,6 +451,7 @@ class GtkEventMixin:
         for name in ('motion', 'button-press', 'button-release',
                      'key-press', 'key-release', 'drag-drop',
                      'scroll', 'map', 'focus', 'enter', 'leave',
+                     'pinch', 'pan',
                      ):
             self.enable_callback(name)
 
@@ -534,16 +548,69 @@ class GtkEventMixin:
                                             data_x, data_y)
 
     def scroll_event(self, controller, dx, dy, widget):
-        event = controller.get_current_event()
-        degrees, direction = GtkHelp.get_scroll_info(event)
-        self.logger.debug("scroll deg=%f direction=%f" % (
-            degrees, direction))
-
         # pointer location should have been recorded by motion_notify_event
         data_x, data_y = self.check_cursor_location()
 
-        return self.make_ui_callback_viewer(self, 'scroll', direction, degrees,
-                                            data_x, data_y)
+        # NOTE: GTK's deltas are positive for down/right; Ginga (following
+        # Qt) takes up/left as positive, so flip them
+        dx, dy = -dx, -dy
+
+        if controller.get_unit() == Gdk.ScrollUnit.SURFACE:
+            # a touchpad (or other device that scrolls by pixels):
+            # synthesize a pan gesture, as the Qt backend does
+            if dx == 0.0 and dy == 0.0:
+                return True
+            self.make_ui_callback_viewer(self, 'pan', 'start', 0, 0)
+            self.make_ui_callback_viewer(self, 'pan', 'move', dx, dy)
+            return self.make_ui_callback_viewer(self, 'pan', 'stop', 0, 0)
+
+        # mouse wheel: deltas are in clicks (fractions of one for a
+        # high resolution wheel), and a click is 15 degrees of rotation
+        num_degrees = 15.0 * math.sqrt(dx ** 2 + dy ** 2)
+        if num_degrees == 0.0:
+            return True
+        direction = math.degrees(math.atan2(dy, dx)) - 90.0
+        direction = math.fmod(direction + 360.0, 360.0)
+        self.logger.debug("scroll deg=%f direction=%f" % (
+            num_degrees, direction))
+
+        return self.make_ui_callback_viewer(self, 'scroll', direction,
+                                            num_degrees, data_x, data_y)
+
+    # GTK reports a touchpad pinch as separate zoom and rotate gestures,
+    # each with its value measured from the start of the pinch.  Ginga's
+    # pinch callback takes an incremental scale factor and a rotation (deg)
+    # from the start, as Qt's QPinchGesture reports them.
+
+    def gs_pinch_begin(self, gesture, sequence):
+        if self._pinch is None:
+            self._pinch = dict(scale=1.0, rot=0.0)
+            self.make_ui_callback_viewer(self, 'pinch', 'start', 0.0, 1.0)
+
+    def gs_pinch_end(self, gesture, sequence):
+        if self._pinch is not None:
+            rot = self._pinch['rot']
+            self._pinch = None
+            self.make_ui_callback_viewer(self, 'pinch', 'stop', rot, 1.0)
+
+    def gs_pinch_scale(self, gesture, scale):
+        if self._pinch is None or scale <= 0.0:
+            return
+        factor = scale / self._pinch['scale']
+        self._pinch['scale'] = scale
+        self.logger.debug("pinch scale=%f" % (factor))
+        self.make_ui_callback_viewer(self, 'pinch', 'move',
+                                     self._pinch['rot'], factor)
+
+    def gs_pinch_rotate(self, gesture, angle, angle_delta):
+        if self._pinch is None:
+            return
+        # angle (radians) is from the start of the gesture; keep it
+        # within +/- 180 deg
+        rot = math.degrees(math.remainder(angle, 2.0 * math.pi))
+        self._pinch['rot'] = rot
+        self.logger.debug("pinch rot=%f" % (rot))
+        self.make_ui_callback_viewer(self, 'pinch', 'move', rot, 1.0)
 
     def on_dnd_drop(self, drop_target, value, x, y):
         # common elements for a drop

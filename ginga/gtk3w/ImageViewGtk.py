@@ -4,6 +4,7 @@
 # This is open-source software licensed under a BSD license.
 # Please see the file LICENSE.txt for details.
 
+import math
 import sys
 import time
 import numpy as np
@@ -351,6 +352,18 @@ class GtkEventMixin:
         imgwin.connect("key_press_event", self.key_press_event)
         imgwin.connect("key_release_event", self.key_release_event)
         imgwin.connect("scroll_event", self.scroll_event)
+        # touchpad pinch (zoom and twist); GTK3 needs these kept referenced
+        self._gs_zoom = Gtk.GestureZoom.new(imgwin)
+        self._gs_zoom.set_propagation_phase(Gtk.PropagationPhase.BUBBLE)
+        self._gs_zoom.connect("begin", self.gs_pinch_begin)
+        self._gs_zoom.connect("end", self.gs_pinch_end)
+        self._gs_zoom.connect("scale-changed", self.gs_pinch_scale)
+        self._gs_rotate = Gtk.GestureRotate.new(imgwin)
+        self._gs_rotate.set_propagation_phase(Gtk.PropagationPhase.BUBBLE)
+        self._gs_rotate.connect("begin", self.gs_pinch_begin)
+        self._gs_rotate.connect("end", self.gs_pinch_end)
+        self._gs_rotate.connect("angle-changed", self.gs_pinch_rotate)
+        self._pinch = None
         mask = imgwin.get_events()
         imgwin.set_events(mask |
                           Gdk.EventMask.ENTER_NOTIFY_MASK |
@@ -363,7 +376,9 @@ class GtkEventMixin:
                           Gdk.EventMask.KEY_RELEASE_MASK |
                           Gdk.EventMask.POINTER_MOTION_MASK |
                           Gdk.EventMask.POINTER_MOTION_HINT_MASK |
-                          Gdk.EventMask.SCROLL_MASK)
+                          Gdk.EventMask.SCROLL_MASK |
+                          Gdk.EventMask.SMOOTH_SCROLL_MASK |
+                          Gdk.EventMask.TOUCHPAD_GESTURE_MASK)
 
         # Set up widget as a drag and drop destination
         targets = Gtk.TargetList.new([])
@@ -464,6 +479,7 @@ class GtkEventMixin:
         for name in ('motion', 'button-press', 'button-release',
                      'key-press', 'key-release', 'drag-drop',
                      'scroll', 'map', 'focus', 'enter', 'leave',
+                     'pinch', 'pan',
                      ):
             self.enable_callback(name)
 
@@ -580,23 +596,79 @@ class GtkEventMixin:
         y = event.y
         self.last_win_x, self.last_win_y = x, y
 
-        # NOTE: for future use in distinguishing mouse wheel vs.
-        # trackpad events
-        dev = event.get_source_device()
-        src = 'mouse'
-        if dev is not None:
-            _src = dev.get_source()
-            if _src == Gdk.InputSource.TOUCHPAD:
-                src == 'touchpad'
-
-        degrees, direction = GtkHelp.get_scroll_info(event)
-        self.logger.debug("scroll deg=%f direction=%f" % (
-            degrees, direction))
-
         data_x, data_y = self.check_cursor_location()
 
-        return self.make_ui_callback_viewer(self, 'scroll', direction, degrees,
-                                            data_x, data_y)
+        valid, dx, dy = event.get_scroll_deltas()
+        if not valid:
+            # discrete scroll (no smooth scrolling from this device)
+            degrees, direction = GtkHelp.get_scroll_info(event)
+            self.logger.debug("scroll deg=%f direction=%f" % (
+                degrees, direction))
+            return self.make_ui_callback_viewer(self, 'scroll', direction,
+                                                degrees, data_x, data_y)
+
+        # NOTE: GTK's smooth deltas are positive for down/right; Ginga
+        # (following Qt) takes up/left as positive, so flip them
+        dx, dy = -dx, -dy
+
+        dev = event.get_source_device()
+        if dev is not None and dev.get_source() == Gdk.InputSource.TOUCHPAD:
+            # two-finger touchpad scroll: synthesize a pan gesture.
+            # GTK reports a touchpad scroll in scroll units, of which a
+            # wheel click is 1.0; Qt gives about 10 pixels for that much
+            if event.is_scroll_stop_event() or (dx == 0.0 and dy == 0.0):
+                return True
+            dx, dy = dx * 10.0, dy * 10.0
+            self.make_ui_callback_viewer(self, 'pan', 'start', 0, 0)
+            self.make_ui_callback_viewer(self, 'pan', 'move', dx, dy)
+            return self.make_ui_callback_viewer(self, 'pan', 'stop', 0, 0)
+
+        # mouse wheel: 1.0 per click, which is 15 degrees of rotation
+        num_degrees = 15.0 * math.sqrt(dx ** 2 + dy ** 2)
+        if num_degrees == 0.0:
+            return True
+        direction = math.degrees(math.atan2(dy, dx)) - 90.0
+        direction = math.fmod(direction + 360.0, 360.0)
+        self.logger.debug("scroll deg=%f direction=%f" % (
+            num_degrees, direction))
+
+        return self.make_ui_callback_viewer(self, 'scroll', direction,
+                                            num_degrees, data_x, data_y)
+
+    # GTK reports a touchpad pinch as separate zoom and rotate gestures,
+    # each with its value measured from the start of the pinch.  Ginga's
+    # pinch callback takes an incremental scale factor and a rotation (deg)
+    # from the start, as Qt's QPinchGesture reports them.
+
+    def gs_pinch_begin(self, gesture, sequence):
+        if self._pinch is None:
+            self._pinch = dict(scale=1.0, rot=0.0)
+            self.make_ui_callback_viewer(self, 'pinch', 'start', 0.0, 1.0)
+
+    def gs_pinch_end(self, gesture, sequence):
+        if self._pinch is not None:
+            rot = self._pinch['rot']
+            self._pinch = None
+            self.make_ui_callback_viewer(self, 'pinch', 'stop', rot, 1.0)
+
+    def gs_pinch_scale(self, gesture, scale):
+        if self._pinch is None or scale <= 0.0:
+            return
+        factor = scale / self._pinch['scale']
+        self._pinch['scale'] = scale
+        self.logger.debug("pinch scale=%f" % (factor))
+        self.make_ui_callback_viewer(self, 'pinch', 'move',
+                                     self._pinch['rot'], factor)
+
+    def gs_pinch_rotate(self, gesture, angle, angle_delta):
+        if self._pinch is None:
+            return
+        # angle (radians) is from the start of the gesture; keep it
+        # within +/- 180 deg
+        rot = math.degrees(math.remainder(angle, 2.0 * math.pi))
+        self._pinch['rot'] = rot
+        self.logger.debug("pinch rot=%f" % (rot))
+        self.make_ui_callback_viewer(self, 'pinch', 'move', rot, 1.0)
 
     def drag_drop_cb(self, widget, context, x, y, time):
         self.logger.debug("drag_drop_cb initiated")
