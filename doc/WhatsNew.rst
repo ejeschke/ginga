@@ -22,6 +22,15 @@ since 7.7.0 (unreleased)
   (and rotates, if ``rotate`` is in ``pinch_actions``).  The mouse wheel
   still zooms.  GTK3 now requests smooth scroll events, to tell the
   touchpad from the wheel.
+- The pg (web browser) viewer: a two-finger touchpad scroll pans (and
+  zooms in zoom mode) instead of zooming at every event, and a touchpad
+  pinch zooms the viewer instead of the page (Chrome, Edge, Safari;
+  Firefox on Linux doesn't pass a pinch on to the page, but no longer
+  zooms it either).  Mouse wheel zoom steps are now the same in every
+  browser.  Browsers don't report the scrolling device, so touchpad
+  scrolls are recognized by their deltas; set ``scroll_touchpad_pan`` to
+  False to treat all scrolling as from a mouse wheel.  Needs pgwidgets
+  with the ``pinch`` canvas callback.
 
 ver 7.7.0 (2026.12.01)
 ======================

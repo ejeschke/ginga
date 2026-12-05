@@ -5,6 +5,7 @@
 # This is open-source software licensed under a BSD license.
 # Please see the file LICENSE.txt for details.
 #
+import math
 import threading
 import base64
 
@@ -306,6 +307,8 @@ class PgEventMixin:
                               lambda w, e: self.button_release_event(e))
         canvas_w.add_callback('scroll',
                               lambda w, e: self.scroll_event(e))
+        canvas_w.add_callback('pinch',
+                              lambda w, e: self.pinch_event(e))
         canvas_w.add_callback('focus-in',
                               lambda w, e: self.focus_event(e, True))
         canvas_w.add_callback('focus-out',
@@ -453,36 +456,65 @@ class PgEventMixin:
 
     def scroll_event(self, event):
         x, y = event['x'], event['y']
-        delta = event['delta_y']
-        dx, dy = event['delta_x'], event['delta_y']
         self.last_win_x, self.last_win_y = x, y
+        data_x, data_y = self.check_cursor_location()
 
-        # if (dx != 0 or dy != 0):
-        #     # <= This browser gives us deltas for x and y
-        #     # Synthesize this as a pan gesture event
-        #     self.make_ui_callback_viewer(self, 'pan', 'start', 0, 0)
-        #     self.make_ui_callback_viewer(self, 'pan', 'move', dx, dy)
-        #     return self.make_ui_callback_viewer(self, 'pan', 'stop', 0, 0)
+        # NOTE: browser deltas are positive for down/right; Ginga (following
+        # Qt) takes up/left as positive, so flip them
+        dx, dy = -event.get('delta_x', 0.0), -event.get('delta_y', 0.0)
+
+        # pgwidgets guesses whether a scroll came from a touchpad or a
+        # mouse wheel (browsers don't say); older versions don't
+        source = event.get('source', 'wheel')
+        if source == 'touchpad' and self.t_.get('scroll_touchpad_pan', True):
+            # two-finger touchpad scroll: synthesize a pan gesture, as the
+            # Qt and Gtk backends do; deltas are in CSS pixels
+            if dx == 0.0 and dy == 0.0:
+                return True
+            self.make_ui_callback_viewer(self, 'pan', 'start', 0, 0)
+            self.make_ui_callback_viewer(self, 'pan', 'move', dx, dy)
+            return self.make_ui_callback_viewer(self, 'pan', 'stop', 0, 0)
+
+        # Count wheel clicks.  Browsers differ in the units of the deltas
+        # (Chrome: ~100-120 pixels a click, Firefox: 3 or more lines), but
+        # the legacy wheelDelta is 120 a click in all of them.
+        wdx, wdy = event.get('wheel_delta_x'), event.get('wheel_delta_y')
+        if wdx is not None and wdy is not None and (wdx != 0 or wdy != 0):
+            clicks_x, clicks_y = wdx / 120.0, wdy / 120.0
+        else:
+            mode = event.get('delta_mode', 0)
+            per_click = {0: 100.0, 1: 3.0}.get(mode, 1.0)
+            clicks_x, clicks_y = dx / per_click, dy / per_click
 
         # 15 deg is standard 1-click turn for a wheel mouse
-        # delta usually returns +/- 1.0
-        #num_degrees = abs(delta) * 15.0
-        num_degrees = abs(delta)
-        # NOTE: reverse direction for mouse wheel
-        delta = - delta
-
-        direction = 0.0
-        if delta > 0:
-            direction = 0.0
-        elif delta < 0:
-            direction = 180.0
+        num_degrees = 15.0 * math.sqrt(clicks_x ** 2 + clicks_y ** 2)
+        if num_degrees == 0.0:
+            return True
+        direction = math.degrees(math.atan2(clicks_y, clicks_x)) - 90.0
+        direction = math.fmod(direction + 360.0, 360.0)
         self.logger.debug("scroll deg=%f direction=%f" % (
             num_degrees, direction))
 
-        data_x, data_y = self.check_cursor_location()
-
         return self.make_ui_callback_viewer(self, 'scroll', direction,
                                             num_degrees, data_x, data_y)
+
+    def pinch_event(self, event):
+        """A pinch gesture from the browser (pgwidgets 'pinch' callback).
+
+        `scale` is the change in scale since the last update of the
+        gesture and `rotation` (deg) the rotation since it started,
+        which is what Ginga's pinch callback takes.
+        """
+        if 'x' in event:
+            self.last_win_x, self.last_win_y = event['x'], event['y']
+            self.check_cursor_location()
+        state = dict(start='start', move='move', end='stop').get(
+            event.get('state'), 'move')
+        scale = event.get('scale', 1.0)
+        rot = event.get('rotation', 0.0)
+        self.logger.debug("pinch state=%s scale=%f rot=%f" % (
+            state, scale, rot))
+        return self.make_ui_callback_viewer(self, 'pinch', state, rot, scale)
 
     def drop_progress_event(self, event):
         pass
