@@ -292,6 +292,8 @@ class PgEventMixin:
         }
 
         self._modifiers = frozenset([])
+        # cursor asked for before set_widget(), when the cursors are built
+        self._pending_cursor = None
 
         for name in ['motion', 'button-press', 'button-release',
                      'key-press', 'key-release', 'drag-drop',
@@ -337,13 +339,29 @@ class PgEventMixin:
             self.build_cursor(canvas_w, curinfo)
             self.define_cursor(curinfo.name, curinfo.name)
 
-        canvas_w.set_cursor('pick')
+        # a mode may have asked for its cursor before we had a widget
+        cname = self._pending_cursor or 'pick'
+        self._pending_cursor = None
+        self.switch_cursor(cname)
 
         # see event binding setup in Viewers.py
         wd, ht = canvas_w.get_size()
         g_event = events.MapEvent(state='mapped', width=wd, height=ht,
                                   viewer=self)
         return self.make_callback('map', g_event)
+
+    def switch_cursor(self, cname):
+        """Switch the viewer's cursor to the one defined under a name.
+
+        The cursors are built on the canvas widget in set_widget(), since
+        it isn't known before then.  A cursor asked for before that (e.g.
+        by a mode started while setting up the viewer) is remembered and
+        set when the widget is.
+        """
+        if cname not in self.cursor:
+            self._pending_cursor = cname
+            return
+        super().switch_cursor(cname)
 
     def build_cursor(self, canvas_w, curinfo):
         size_px = 16
