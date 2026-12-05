@@ -4,6 +4,8 @@
 # This is open-source software licensed under a BSD license.
 # Please see the file LICENSE.txt for details.
 #
+import collections
+import concurrent.futures
 import math
 import time
 
@@ -13,6 +15,11 @@ from ginga import AstroImage, trcalc
 from ginga.util import wcs, loader, dp, iqcalc
 from ginga.util.io import io_fits
 from ginga.misc import Callback, Settings
+
+
+class MosaicInterrupted(Exception):
+    """Raised by a mosaicer when it is stopped by the caller."""
+    pass
 
 
 def get_warp_indexes(shape_in, wcs_in, wcs_out):
@@ -478,7 +485,7 @@ class ImageMosaicer(Callback.Callbacks):
                              update_minmax=True, max_expand_pct=None,
                              annotate_images=False, annotate_color='pink',
                              annotate_fontsize=10.0, ann_fits_kwd=None,
-                             ann_tag_pfx='ann_')
+                             ann_tag_pfx='ann_', num_threads=1)
 
         # these are updated in prepare_mosaic() and represent measurements
         # on the reference image
@@ -564,26 +571,40 @@ class ImageMosaicer(Callback.Callbacks):
 
         return self.baseimage
 
-    def ingest_image(self, image):
-        """Ingest an image, transform it and merge it in the right place in
-        the image array.
+    def _snapshot_wcs(self):
+        """Return a copy of the mosaic image's WCS header, the class of
+        its WCS and its reference pixel.
 
-        This method is typically called internally.
+        Tiles are positioned against a WCS made from this copy (so it can
+        be done in several threads while the mosaic grows) and then shifted
+        by any change of the reference pixel when they are placed.
         """
-        self.ingest_count += 1
-        count = self.ingest_count
-        tag = 'image{}'.format(count)
-        name = image.get('name', tag)
+        header = dict(self.baseimage.get_header().items())
+        crpix = (header['CRPIX1'], header['CRPIX2'])
+        return (self.baseimage.wcs.__class__, header), crpix
+
+    def _transform_tile(self, image, ref, dtype):
+        """Transform an image into the orientation and scale of the mosaic
+        described by ``ref`` (from ``_snapshot_wcs``) and find where it goes.
+
+        Only reads the state of the mosaicer, so it can be called from
+        several threads.  Returns a dict, or `None` if there is nothing
+        to place.
+        """
+        # a WCS of our own: astropy's is not safe to share between threads
+        wcs_class, header = ref
+        ref_wcs = wcs_class(logger=self.logger)
+        ref_wcs.load_header(header)
 
         data_np = image._get_data()
         if 0 in data_np.shape:
             self.logger.info("Skipping image with zero length axis")
-            return
+            return None
+        name = image.get('name', None)
 
         # Calculate sky position at the center of the piece
         ctr_x, ctr_y = trcalc.get_center(data_np)
         ra, dec = image.pixtoradec(ctr_x, ctr_y, coords='data')
-        self.image_list.append((name, tag, ra, dec))
 
         # User specified a trim?  If so, trim edge pixels from each
         # side of the array
@@ -602,11 +623,10 @@ class ImageMosaicer(Callback.Callbacks):
             data_np = data_np + bg_inc
 
         # Determine max/min to update our values
+        minval = maxval = None
         if self.t_['update_minmax']:
             maxval = np.nanmax(data_np)
             minval = np.nanmin(data_np)
-            self.baseimage.maxval = max(self.baseimage.maxval, maxval)
-            self.baseimage.minval = min(self.baseimage.minval, minval)
 
         # Get rotation and scale of piece
         header = image.get_header()
@@ -615,22 +635,20 @@ class ImageMosaicer(Callback.Callbacks):
         self.logger.debug("image(%s) xrot=%f yrot=%f cdelt1=%f "
                           "cdelt2=%f" % (name, xrot, yrot, cdelt1, cdelt2))
 
-        # scale if necessary to scale of reference image
-        if (not np.isclose(math.fabs(cdelt1), self.scale_x) or
-            not np.isclose(math.fabs(cdelt2), self.scale_y)):
-            nscale_x = math.fabs(cdelt1) / self.scale_x
-            nscale_y = math.fabs(cdelt2) / self.scale_y
-            self.logger.debug("scaling piece by x(%f), y(%f)" % (
-                nscale_x, nscale_y))
-            data_np, (ascale_x, ascale_y) = trcalc.get_scaled_cutout_basic(
-                #data_np, 0, 0, wd - 1, ht - 1, nscale_x, nscale_y,
-                data_np, 0, 0, wd, ht, nscale_x, nscale_y,
-                logger=self.logger)
-
-        mydata = self.baseimage._get_data()
         method = self.t_['mosaic_method']
 
         if method == 'simple':
+            # scale if necessary to scale of reference image
+            if (not np.isclose(math.fabs(cdelt1), self.scale_x) or
+                not np.isclose(math.fabs(cdelt2), self.scale_y)):
+                nscale_x = math.fabs(cdelt1) / self.scale_x
+                nscale_y = math.fabs(cdelt2) / self.scale_y
+                self.logger.debug("scaling piece by x(%f), y(%f)" % (
+                    nscale_x, nscale_y))
+                data_np, (ascale_x, ascale_y) = trcalc.get_scaled_cutout_basic(
+                    data_np, 0, 0, wd, ht, nscale_x, nscale_y,
+                    logger=self.logger)
+
             self.logger.debug("plotting by rotating/flipping image by WCS")
             # CASE 1: simple rotation and flips
             # Rotate piece into our orientation, according to wcs
@@ -650,7 +668,7 @@ class ImageMosaicer(Callback.Callbacks):
                 rotdata = data_np
 
             # convert to same type as basedata
-            rotdata = rotdata.astype(mydata.dtype)
+            rotdata = rotdata.astype(dtype)
 
             # add an alpha layer
             minv, maxv = trcalc.get_minmax_dtype(rotdata.dtype)
@@ -661,7 +679,6 @@ class ImageMosaicer(Callback.Callbacks):
                 rot_deg = rot_dy
                 self.logger.debug("rotating %s by %f deg" % (name, rot_deg))
                 rotdata = trcalc.rotate(rotdata, rot_deg,
-                                        #rotctr_x=ctr_x, rotctr_y=ctr_y,
                                         logger=self.logger, pad=0)
 
             # Flip X due to negative CDELT1
@@ -681,112 +698,68 @@ class ImageMosaicer(Callback.Callbacks):
             ctr_x, ctr_y = trcalc.get_center(rotdata)
 
             # Find location of image piece (center) in our array
-            x0, y0 = self.baseimage.radectopix(ra, dec, coords='data')
+            x0, y0 = ref_wcs.radectopix(ra, dec, coords='data')
 
-            # Merge piece as closely as possible into our array
             # Unfortunately we lose a little precision rounding to the
             # nearest pixel--can't be helped with this approach
             x0, y0 = int(np.rint(x0)), int(np.rint(y0))
-            self.logger.debug("Fitting image '%s' into mosaic at %f,%f" % (
-                name, x0, y0))
-
-            # This is for useful debugging info only
-            my_ctr_x, my_ctr_y = trcalc.get_center(mydata)
-            off_x, off_y = x0 - my_ctr_x, y0 - my_ctr_y
-            self.logger.debug("centering offsets: %d,%d" % (off_x, off_y))
-
-            # Sanity check piece placement
-            xlo, xhi = x0 - ctr_x, x0 + wd - ctr_x
-            ylo, yhi = y0 - ctr_y, y0 + ht - ctr_y
-            assert (xhi - xlo == wd), \
-                Exception("Width differential %d != %d" % (xhi - xlo, wd))
-            assert (yhi - ylo == ht), \
-                Exception("Height differential %d != %d" % (yhi - ylo, ht))
+            xlo, ylo = x0 - ctr_x, y0 - ctr_y
 
         elif method == 'warp':
             # convert to same type as basedata
-            data_np = data_np.astype(mydata.dtype)
+            data_np = data_np.astype(dtype)
 
             self.logger.debug("plotting by warping image according to WCS")
             # CASE 2: user wants precise transformation of image using WCS
-            dst, (xlo, ylo) = warp_image(data_np, image.wcs,
-                                         self.baseimage.wcs)
-            self.logger.debug("Fitting image '%s' into mosaic at %f,%f" % (
-                name, xlo, ylo))
-
-            ht, wd = dst.shape[:2]
-            xhi, yhi = xlo + wd, ylo + ht
-
-            rotdata = dst
+            # (this also takes care of any difference in scale)
+            rotdata, (xlo, ylo) = warp_image(data_np, image.wcs, ref_wcs)
 
         else:
             raise ValueError(f"don't understand mosaic method '{method}'")
 
-        #-----------
-        mywd, myht = self.baseimage.get_size()
-        if xlo < 0 or xhi > mywd or ylo < 0 or yhi > myht:
-            if not self.t_['allow_expand']:
-                raise Exception("New piece doesn't fit on image and "
-                                "allow_expand=False")
+        return dict(name=name, ra=ra, dec=dec, data=rotdata,
+                    xlo=int(xlo), ylo=int(ylo),
+                    minval=minval, maxval=maxval)
 
-            # <-- Resize our data array to allow the new image
+    def _place_tile(self, tile, crpix_ref):
+        """Merge a tile made by ``_transform_tile`` into the mosaic image,
+        expanding it if necessary and allowed.  Not thread-safe.
+        """
+        self.ingest_count += 1
+        tag = 'image{}'.format(self.ingest_count)
+        name = tile['name'] if tile['name'] is not None else tag
+        self.image_list.append((name, tag, tile['ra'], tile['dec']))
 
-            # determine amount to pad expansion by
-            expand_x = max(int(self.t_['expand_pad_deg'] / self.scale_x), 0)
-            expand_y = max(int(self.t_['expand_pad_deg'] / self.scale_y), 0)
+        if tile['maxval'] is not None:
+            self.baseimage.maxval = max(self.baseimage.maxval, tile['maxval'])
+            self.baseimage.minval = min(self.baseimage.minval, tile['minval'])
 
-            nx1_off, nx2_off = 0, 0
-            if xlo < 0:
-                nx1_off = abs(xlo) + expand_x
-            if xhi > mywd:
-                nx2_off = (xhi - mywd) + expand_x
-            xlo, xhi = xlo + nx1_off, xhi + nx1_off
+        rotdata = tile['data']
+        ht, wd = rotdata.shape[:2]
+        # the tile was positioned against the WCS as it was in crpix_ref;
+        # shift it by any expansion of the mosaic on the low sides since
+        crpix1, crpix2 = self.baseimage.get_keywords_list('CRPIX1', 'CRPIX2')
+        xlo = tile['xlo'] + int(round(crpix1 - crpix_ref[0]))
+        ylo = tile['ylo'] + int(round(crpix2 - crpix_ref[1]))
+        xhi, yhi = xlo + wd, ylo + ht
+        self.logger.debug("Fitting image '%s' into mosaic at %d,%d" % (
+            name, xlo, ylo))
 
-            ny1_off, ny2_off = 0, 0
-            if ylo < 0:
-                ny1_off = abs(ylo) + expand_y
-            if yhi > myht:
-                ny2_off = (yhi - myht) + expand_y
-            ylo, yhi = ylo + ny1_off, yhi + ny1_off
-
-            new_wd = mywd + nx1_off + nx2_off
-            new_ht = myht + ny1_off + ny2_off
-
-            # sanity check on new mosaic size
-            old_area = mywd * myht
-            new_area = new_wd * new_ht
-            expand_pct = new_area / old_area
-            if ((self.t_['max_expand_pct'] is not None) and
-                    (expand_pct > self.t_['max_expand_pct'])):
-                raise Exception("New area exceeds current one by %.2f %%;"
-                                "increase max_expand_pct (%.2f) to allow" %
-                                (expand_pct * 100, self.t_['max_expand_pct']))
-
-            # go for it!
-            #new_data = np.zeros((new_ht, new_wd))
-            new_data = np.full((new_ht, new_wd, 2), np.nan, dtype=mydata.dtype)
-            new_data[..., 1] = 0.0
-
-            # place current data into new data
-            new_data[ny1_off:ny1_off + myht, nx1_off:nx1_off + mywd] = mydata
-            self.baseimage._data = new_data
-            mydata = new_data
-
-            if (nx1_off > 0) or (ny1_off > 0):
-                # Adjust our WCS for relocation of the reference pixel
-                crpix1, crpix2 = self.baseimage.get_keywords_list('CRPIX1', 'CRPIX2')
-                kwds = dict(CRPIX1=crpix1 + nx1_off,
-                            CRPIX2=crpix2 + ny1_off,
-                            NAXIS1=new_wd, NAXIS2=new_ht)
-                self.baseimage.update_keywords(kwds)
+        nx1_off, ny1_off = self._expand(xlo, ylo, xhi, yhi)
+        xlo, xhi = xlo + nx1_off, xhi + nx1_off
+        ylo, yhi = ylo + ny1_off, yhi + ny1_off
+        mydata = self.baseimage._get_data()
 
         # fit image piece into our array
         try:
             if self.t_['merge']:
                 mydata[ylo:yhi, xlo:xhi, ...] += rotdata[0:ht, 0:wd, ...]
             else:
-                mask = (mydata[ylo:yhi, xlo:xhi, 1] <= 0.0)
-                mydata[ylo:yhi, xlo:xhi, ...][mask] = rotdata[0:ht, 0:wd, ...][mask]
+                # only fill pixels that are still empty
+                dst = mydata[ylo:yhi, xlo:xhi, ...]
+                mask = (dst[..., 1] <= 0.0)
+                np.copyto(dst, rotdata[0:ht, 0:wd, ...],
+                          where=mask[..., np.newaxis])
 
         except Exception as e:
             self.logger.error("Error fitting tile: %s" % (str(e)))
@@ -794,12 +767,112 @@ class ImageMosaicer(Callback.Callbacks):
 
         return (xlo, ylo, xhi, yhi)
 
+    def _expand(self, xlo, ylo, xhi, yhi):
+        """Expand the mosaic image, if necessary and allowed, so that it
+        covers the pixel region (xlo, ylo)-(xhi, yhi) (end exclusive).
+        Returns the offsets (x, y) by which existing pixels moved.
+        """
+        mywd, myht = self.baseimage.get_size()
+        if xlo >= 0 and xhi <= mywd and ylo >= 0 and yhi <= myht:
+            return (0, 0)
+
+        if not self.t_['allow_expand']:
+            raise Exception("New piece doesn't fit on image and "
+                            "allow_expand=False")
+
+        # determine amount to pad expansion by
+        expand_x = max(int(self.t_['expand_pad_deg'] / self.scale_x), 0)
+        expand_y = max(int(self.t_['expand_pad_deg'] / self.scale_y), 0)
+
+        nx1_off, nx2_off = 0, 0
+        if xlo < 0:
+            nx1_off = abs(xlo) + expand_x
+        if xhi > mywd:
+            nx2_off = (xhi - mywd) + expand_x
+
+        ny1_off, ny2_off = 0, 0
+        if ylo < 0:
+            ny1_off = abs(ylo) + expand_y
+        if yhi > myht:
+            ny2_off = (yhi - myht) + expand_y
+
+        new_wd = mywd + nx1_off + nx2_off
+        new_ht = myht + ny1_off + ny2_off
+
+        # sanity check on new mosaic size
+        old_area = mywd * myht
+        new_area = new_wd * new_ht
+        expand_pct = new_area / old_area
+        if ((self.t_['max_expand_pct'] is not None) and
+                (expand_pct > self.t_['max_expand_pct'])):
+            raise Exception("New area exceeds current one by %.2f %%;"
+                            "increase max_expand_pct (%.2f) to allow" %
+                            (expand_pct * 100, self.t_['max_expand_pct']))
+
+        self.logger.debug("expanding mosaic to %dx%d" % (new_wd, new_ht))
+        mydata = self.baseimage._get_data()
+        new_data = np.full((new_ht, new_wd, 2), np.nan, dtype=mydata.dtype)
+        new_data[..., 1] = 0.0
+
+        # place current data into new data
+        new_data[ny1_off:ny1_off + myht, nx1_off:nx1_off + mywd] = mydata
+        self.baseimage._data = new_data
+
+        kwds = dict(NAXIS1=new_wd, NAXIS2=new_ht)
+        if (nx1_off > 0) or (ny1_off > 0):
+            # Adjust our WCS for relocation of the reference pixel
+            crpix1, crpix2 = self.baseimage.get_keywords_list('CRPIX1',
+                                                              'CRPIX2')
+            kwds.update(dict(CRPIX1=crpix1 + nx1_off,
+                             CRPIX2=crpix2 + ny1_off))
+        self.baseimage.update_keywords(kwds)
+
+        return (nx1_off, ny1_off)
+
+    def _footprint(self, images):
+        """Return the region (xlo, ylo, xhi, yhi) of the mosaic image that
+        ``images`` cover (from the corners of each), or `None`."""
+        pts = []
+        for image in images:
+            try:
+                ht, wd = image.get_data().shape[:2]
+                if wd == 0 or ht == 0:
+                    continue
+                corners = np.array(((0, 0), (wd - 1, 0), (0, ht - 1),
+                                    (wd - 1, ht - 1)), dtype=float)
+                sky = image.wcs.datapt_to_wcspt(corners)
+                pts.append(self.baseimage.wcs.wcspt_to_datapt(sky))
+            except Exception as e:
+                self.logger.debug("can't get footprint of tile: %s" % (
+                    str(e)))
+        if len(pts) == 0:
+            return None
+        pts = np.concatenate(pts)
+        if not np.all(np.isfinite(pts)):
+            return None
+        (xlo, ylo) = np.floor(pts.min(axis=0) - 0.5).astype(int)
+        (xhi, yhi) = np.ceil(pts.max(axis=0) + 1.5).astype(int)
+        return (xlo, ylo, xhi, yhi)
+
+    def ingest_image(self, image):
+        """Ingest an image, transform it and merge it in the right place in
+        the image array.
+
+        This method is typically called internally.
+        """
+        ref, crpix_ref = self._snapshot_wcs()
+        tile = self._transform_tile(image, ref,
+                                    self.baseimage._get_data().dtype)
+        if tile is None:
+            return None
+        return self._place_tile(tile, crpix_ref)
+
     def ingest_one(self, image):
         """Ingest an image in the right place in the image array.
 
         This method is typically called internally.
         """
-        llur = self.ingest_image(image)
+        self.ingest_image(image)
 
         self.make_callback('progress', 'fitting',
                            float(self.ingest_count) / self.total_images)
@@ -849,12 +922,59 @@ class ImageMosaicer(Callback.Callbacks):
             ref_image = images[0]
             self.prepare_mosaic(ref_image)
 
-        self.logger.info("fitting tiles...")
+        num_threads = max(1, int(self.t_.get('num_threads', 1)))
+        self.logger.info("fitting tiles ({} threads)...".format(num_threads))
 
-        for image in images:
-            if ev_intr is not None and ev_intr.is_set():
-                raise Exception("interrupted by user")
-            self.ingest_one(image)
+        # Tiles are transformed (the slow part) in a pool of threads and
+        # placed, in order, in this one; a few more are kept in progress
+        # than there are threads, to limit the memory held by tiles waiting
+        # to be placed
+        # Expand the mosaic once for all the tiles, instead of a little at
+        # a time as each is placed (each expansion copies the mosaic)
+        if self.t_['allow_expand']:
+            region = self._footprint(images)
+            if region is not None:
+                self._expand(*region)
+
+        ref, crpix_ref = self._snapshot_wcs()
+        dtype = self.baseimage._get_data().dtype
+        images = iter(images)
+        pending = collections.deque()
+
+        with concurrent.futures.ThreadPoolExecutor(
+                max_workers=num_threads) as executor:
+
+            def submit_next():
+                image = next(images, None)
+                if image is not None:
+                    pending.append(executor.submit(self._transform_tile,
+                                                   image, ref, dtype))
+
+            try:
+                for i in range(num_threads * 2):
+                    submit_next()
+
+                while len(pending) > 0:
+                    future = pending.popleft()
+                    while True:
+                        if ev_intr is not None and ev_intr.is_set():
+                            raise MosaicInterrupted("interrupted by user")
+                        try:
+                            tile = future.result(timeout=0.25)
+                            break
+                        except concurrent.futures.TimeoutError:
+                            continue
+                    submit_next()
+
+                    if tile is not None:
+                        self._place_tile(tile, crpix_ref)
+                    self.make_callback('progress', 'fitting',
+                                       float(self.ingest_count) /
+                                       self.total_images)
+            finally:
+                # don't start any tiles not yet started (e.g. on error)
+                for future in pending:
+                    future.cancel()
 
         self.logger.info("finishing...")
         self.make_callback('progress', 'finishing', 0.0)
