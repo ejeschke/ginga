@@ -59,7 +59,7 @@ import numpy as np
 from ginga.AstroImage import AstroImage
 from ginga.util import wcs, dp
 from ginga.util.io import io_fits
-from ginga.util.mosaic import ImageMosaicer
+from ginga.util.mosaic import ImageMosaicer, MosaicInterrupted
 from ginga import GingaPlugin
 from ginga.gw import Widgets
 
@@ -462,15 +462,43 @@ class Mosaic(GingaPlugin.LocalPlugin):
             return
 
         self.w.eval_pgs.set_value(0.0)
-        self.w.btn_intr_eval.set_enabled(False)
+        # leave the Stop button enabled: mosaicing can take a while
+        self.fv.nongui_do(self._mosaic_images, images)
 
-        self.fv.nongui_do(self.mosaicer.mosaic, images)
+    def _mosaic_images(self, images):
+        """Mosaic ``images`` (in a non-GUI thread), handling a stop by the
+        user or an error."""
+        self.fv.assert_nongui_thread()
+        try:
+            self.mosaicer.mosaic(images, ev_intr=self.ev_intr)
 
-        # Add description for ChangeHistory
-        info = dict(time_modified=datetime.now(tz=timezone.utc),
-                    reason_modified='Added {0}'.format(
-            ','.join([im.get('name') for im in images])))
-        self.fv.update_image_info(self.mosaicer.baseimage, info)
+        except MosaicInterrupted:
+            self.update_status("mosaicing stopped!")
+            self.fv.gui_do(self._redraw_mosaic)
+            return
+
+        except Exception as e:
+            self.logger.error("error mosaicing: {}".format(e), exc_info=True)
+            self.update_status("error mosaicing: {}".format(e))
+            self.fv.gui_do(self._redraw_mosaic)
+            return
+
+        finally:
+            self.end_progress()
+
+        def _record_change():
+            # Add description for ChangeHistory
+            info = dict(time_modified=datetime.now(tz=timezone.utc),
+                        reason_modified='Added {0}'.format(
+                ','.join([str(im.get('name')) for im in images])))
+            self.fv.update_image_info(self.mosaicer.baseimage, info)
+        self.fv.gui_do(_record_change)
+
+    def _redraw_mosaic(self):
+        # show what we have of the mosaic (e.g. after it was stopped)
+        if self.mosaicer.baseimage is not None:
+            self.mosaicer.annotate_images(self.canvas)
+            self.mosaicer.baseimage.make_callback('modified')
 
     def reset(self):
         self.canvas.delete_all_objects()
@@ -602,14 +630,7 @@ class Mosaic(GingaPlugin.LocalPlugin):
         self.fv.gui_do(self.w.eval_pgs.set_value, pct)
 
     def _mosaic_finished_cb(self, mosaicer, t_sec):
-        def final_gui_action():
-            self.mosaicer.annotate_images(self.canvas)
-
-            # a redraw shouldn't be necessary if the modified callback
-            # is forcing a correct redraw at whence=0
-            self.mosaicer.baseimage.make_callback('modified')
-
-        self.fv.gui_do(final_gui_action)
+        self.fv.gui_do(self._redraw_mosaic)
 
         total = self.load_time + t_sec
         msg = "done. load: %.4f mosaic: %.4f total: %.4f sec" % (
