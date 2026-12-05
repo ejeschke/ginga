@@ -204,6 +204,51 @@ def rotate_tile(data_np, theta_deg):
     return newdata
 
 
+def _map_ordered(fn, items, num_threads, ev_intr=None):
+    """Call ``fn(item)`` for each of ``items`` in a pool of ``num_threads``
+    threads, yielding the results in the order of ``items``.
+
+    Only a few more items than there are threads are in progress at a
+    time, to limit the memory held by results waiting to be used.
+    Raises `MosaicInterrupted` if ``ev_intr`` (a `threading.Event`) is set.
+    """
+    num_threads = max(1, int(num_threads))
+    items = iter(items)
+    pending = collections.deque()
+
+    with concurrent.futures.ThreadPoolExecutor(
+            max_workers=num_threads) as executor:
+
+        def submit_next():
+            item = next(items, _end)
+            if item is not _end:
+                pending.append(executor.submit(fn, item))
+
+        try:
+            for i in range(num_threads * 2):
+                submit_next()
+
+            while len(pending) > 0:
+                future = pending.popleft()
+                while True:
+                    if ev_intr is not None and ev_intr.is_set():
+                        raise MosaicInterrupted("interrupted by user")
+                    try:
+                        res = future.result(timeout=0.25)
+                        break
+                    except concurrent.futures.TimeoutError:
+                        continue
+                submit_next()
+                yield res
+        finally:
+            # don't start any items not yet started (e.g. on error)
+            for future in pending:
+                future.cancel()
+
+
+_end = object()
+
+
 def mosaic_inline(baseimage, imagelist, bg_ref=None, trim_px=None,
                   merge=False, allow_expand=True, expand_pad_deg=0.01,
                   max_expand_pct=None,
@@ -979,43 +1024,18 @@ class ImageMosaicer(Callback.Callbacks):
 
         ref, crpix_ref = self._snapshot_wcs()
         dtype = self.baseimage._get_data().dtype
-        images = iter(images)
-        pending = collections.deque()
 
-        with concurrent.futures.ThreadPoolExecutor(
-                max_workers=num_threads) as executor:
+        def transform(image):
+            return self._transform_tile(image, ref, dtype)
 
-            def submit_next():
-                image = next(images, None)
-                if image is not None:
-                    pending.append(executor.submit(self._transform_tile,
-                                                   image, ref, dtype))
-
-            try:
-                for i in range(num_threads * 2):
-                    submit_next()
-
-                while len(pending) > 0:
-                    future = pending.popleft()
-                    while True:
-                        if ev_intr is not None and ev_intr.is_set():
-                            raise MosaicInterrupted("interrupted by user")
-                        try:
-                            tile = future.result(timeout=0.25)
-                            break
-                        except concurrent.futures.TimeoutError:
-                            continue
-                    submit_next()
-
-                    if tile is not None:
-                        self._place_tile(tile, crpix_ref)
-                    self.make_callback('progress', 'fitting',
-                                       float(self.ingest_count) /
-                                       self.total_images)
-            finally:
-                # don't start any tiles not yet started (e.g. on error)
-                for future in pending:
-                    future.cancel()
+        # Tiles are transformed (the slow part) in a pool of threads and
+        # placed, in order, in this one
+        for tile in _map_ordered(transform, images, num_threads,
+                                 ev_intr=ev_intr):
+            if tile is not None:
+                self._place_tile(tile, crpix_ref)
+            self.make_callback('progress', 'fitting',
+                               float(self.ingest_count) / self.total_images)
 
         self.logger.info("finishing...")
         self.make_callback('progress', 'finishing', 0.0)
@@ -1058,7 +1078,7 @@ class CanvasMosaicer(Callback.Callbacks):
                              annotate_fontsize=10.0, ann_fits_kwd=None,
                              ann_tag_pfx='ann_',
                              match_bg=False, collage_method='simple',
-                             center_image=False)
+                             center_image=False, num_threads=1)
 
         self.ingest_count = 0
         # holds processed images to be inserted into mosaic image
@@ -1073,7 +1093,10 @@ class CanvasMosaicer(Callback.Callbacks):
         self.scale_y = 1.0
         self.limits = None
         self.ref_image = None
+        # reference image of a new collage, not yet shown in the viewer
+        self._new_ref_image = None
         self.image_list = []
+        self.process_elapsed = 0.0
 
         for name in ['progress', 'finished']:
             self.enable_callback(name)
@@ -1123,20 +1146,30 @@ class CanvasMosaicer(Callback.Callbacks):
         tag = image.get('tag', tag)
         return (name, tag)
 
-    def transform_image(self, image):
-        """Prepare ``image`` to be plotted in the right place according to
-        the reference image WCS.  A new image is returned.
+    def _ref_wcs(self):
+        """Return the class and a copy of the header of the reference
+        image's WCS, from which each thread makes its own WCS."""
+        header = dict(self.ref_image.get_header().items())
+        return (self.ref_image.wcs.__class__, header)
 
-        This method is typically called internally.
+    def _transform(self, image, name, tag, ref):
+        """Transform ``image`` to be plotted according to the WCS of the
+        reference image (described by ``ref``, from ``_ref_wcs``).
+
+        Only reads the state of the mosaicer, so it can be called from
+        several threads.  Returns (new_image, ra, dec, bounds), or `None`.
         """
-        name, tag = self._get_name_tag(image)
-
         data_np = image._get_data()
         if 0 in data_np.shape:
             self.logger.info("Skipping image with zero length axis")
-            return
+            return None
 
-        ht, wd = data_np.shape
+        # a WCS of our own: astropy's is not safe to share between threads
+        wcs_class, ref_header = ref
+        ref_wcs = wcs_class(logger=self.logger)
+        ref_wcs.load_header(ref_header)
+
+        ht, wd = data_np.shape[:2]
 
         # If caller asked us to match background of pieces then
         # fix up this data
@@ -1148,7 +1181,6 @@ class CanvasMosaicer(Callback.Callbacks):
         # Calculate sky position at the center of the piece
         ctr_x, ctr_y = trcalc.get_center(data_np)
         ra, dec = image.pixtoradec(ctr_x, ctr_y, coords='data')
-        self.image_list.append((name, tag, ra, dec))
 
         # Get rotation and scale of piece
         header = image.get_header()
@@ -1157,21 +1189,20 @@ class CanvasMosaicer(Callback.Callbacks):
         self.logger.debug("image(%s) xrot=%f yrot=%f cdelt1=%f "
                           "cdelt2=%f" % (name, xrot, yrot, cdelt1, cdelt2))
 
-        # scale if necessary to scale of reference image
-        if (not np.isclose(math.fabs(cdelt1), self.scale_x) or
-            not np.isclose(math.fabs(cdelt2), self.scale_y)):
-            nscale_x = math.fabs(cdelt1) / self.scale_x
-            nscale_y = math.fabs(cdelt2) / self.scale_y
-            self.logger.debug("scaling piece by x(%f), y(%f)" % (
-                nscale_x, nscale_y))
-            data_np, (ascale_x, ascale_y) = trcalc.get_scaled_cutout_basic(
-                #data_np, 0, 0, wd - 1, ht - 1, nscale_x, nscale_y,
-                data_np, 0, 0, wd, ht, nscale_x, nscale_y,
-                logger=self.logger)
-
         method = self.t_['collage_method']
 
         if method == 'simple':
+            # scale if necessary to scale of reference image
+            if (not np.isclose(math.fabs(cdelt1), self.scale_x) or
+                not np.isclose(math.fabs(cdelt2), self.scale_y)):
+                nscale_x = math.fabs(cdelt1) / self.scale_x
+                nscale_y = math.fabs(cdelt2) / self.scale_y
+                self.logger.debug("scaling piece by x(%f), y(%f)" % (
+                    nscale_x, nscale_y))
+                data_np, (ascale_x, ascale_y) = trcalc.get_scaled_cutout_basic(
+                    data_np, 0, 0, wd, ht, nscale_x, nscale_y,
+                    logger=self.logger)
+
             self.logger.debug("plotting by rotating/flipping image by WCS")
             # CASE 1: simple rotation and flips
             # Rotate piece into our orientation, according to wcs
@@ -1221,9 +1252,8 @@ class CanvasMosaicer(Callback.Callbacks):
             ctr_x, ctr_y = trcalc.get_center(rotdata)
 
             # Find location of image piece (center) in our array
-            x0, y0 = self.ref_image.radectopix(ra, dec, coords='data')
+            x0, y0 = ref_wcs.radectopix(ra, dec, coords='data')
 
-            #x0, y0 = int(np.round(x0)), int(np.round(y0))
             self.logger.debug("Fitting image '%s' into mosaic at %f,%f" % (
                 name, x0, y0))
 
@@ -1237,8 +1267,8 @@ class CanvasMosaicer(Callback.Callbacks):
 
             self.logger.debug("plotting by warping image according to WCS")
             # CASE 2: user wants precise transformation of image using WCS
-            dst, (xlo, ylo) = warp_image(data_np, image.wcs,
-                                         self.ref_image.wcs)
+            # (this also takes care of any difference in scale)
+            dst, (xlo, ylo) = warp_image(data_np, image.wcs, ref_wcs)
 
             # new wrapper for transformed image
             metadata = dict(header=header, ignore_alpha=True)
@@ -1256,14 +1286,31 @@ class CanvasMosaicer(Callback.Callbacks):
 
         new_image.set(xpos=xlo, ypos=ylo, name=name, tag=tag)
 
+        return (new_image, ra, dec, (xlo, ylo, xhi, yhi))
+
+    def transform_image(self, image):
+        """Prepare ``image`` to be plotted in the right place according to
+        the reference image WCS.  A new image is returned.
+
+        This method is typically called internally.
+        """
+        name, tag = self._get_name_tag(image)
+        res = self._transform(image, name, tag, self._ref_wcs())
+        if res is None:
+            return None
+        new_image, ra, dec, bounds = res
+        self.image_list.append((name, tag, ra, dec))
+        self._update_limits(bounds)
+        return new_image
+
+    def _update_limits(self, bounds):
         # calculate new limits of canvas
+        xlo, ylo, xhi, yhi = bounds
         _xlo, _ylo, = self.limits[0]
         _xhi, _yhi, = self.limits[1]
         _xlo, _ylo = min(_xlo, xlo), min(_ylo, ylo)
         _xhi, _yhi = max(_xhi, xhi), max(_yhi, yhi)
         self.limits = ((_xlo, _ylo), (_xhi, _yhi))
-
-        return new_image
 
     def annotate_images(self, canvas):
         tagpfx = self.t_['ann_tag_pfx']
@@ -1300,6 +1347,7 @@ class CanvasMosaicer(Callback.Callbacks):
         The next call to ```mosaic`` will create a new mosaic.
         """
         self.ref_image = None
+        self._new_ref_image = None
         self.ingest_count = 0
         self.total_images = 0
         self.image_list = []
@@ -1310,55 +1358,102 @@ class CanvasMosaicer(Callback.Callbacks):
         This is typically called internally.
         """
         new_image = self.transform_image(image)
-
-        self.plot_image(canvas, new_image)
+        if new_image is not None:
+            self.plot_image(canvas, new_image)
 
         self.make_callback('progress', 'fitting',
                            float(self.ingest_count) / self.total_images)
 
-    def mosaic(self, viewer, images, canvas=None, ev_intr=None):
-        """Plot a mosaic of ``images`` in ``viewer`` on ``canvas``.
-        If ``canvas`` is `None` the viewer's default canvas is used.
+    def transform_images(self, images, ev_intr=None):
+        """Transform ``images`` to be plotted by ``plot_images``.
+
+        This does the slow part of making a collage, in a pool of
+        ``num_threads`` threads, and does not touch the viewer, so it can
+        be called from a non-GUI thread.  If there is no current collage
+        the first image becomes the reference image of a new one.
+
+        Returns a list of `~ginga.AstroImage.AstroImage`.  If ``ev_intr``
+        (a `threading.Event`) is set it raises `MosaicInterrupted`, whose
+        ``images`` attribute holds the images transformed until then.
         """
+        t1 = time.time()
         images = list(images)    # because we might pop(0)
         num_images = len(images)
         if num_images == 0:
-            return
+            return []
         self.total_images += num_images
-
         self.make_callback('progress', 'fitting', 0.0)
-        t1 = time.time()
 
+        # If there is no current mosaic then prepare a new one
+        if self.ref_image is None:
+            ref_image = images.pop(0)
+            name, tag = self._get_name_tag(ref_image)
+            self.prepare_mosaic(ref_image)
+            self._new_ref_image = ref_image
+
+            # save position of reference image for annotation
+            name, tag = self._get_name_tag(ref_image)
+            wd, ht = ref_image.get_size()
+            ctr_x, ctr_y = wd * 0.5, ht * 0.5
+            ctr_ra, ctr_dec = ref_image.pixtoradec(ctr_x, ctr_y)
+            self.image_list.append((name, tag, ctr_ra, ctr_dec))
+
+        num_threads = self.t_.get('num_threads', 1)
+        self.logger.info("fitting tiles ({} threads)...".format(num_threads))
+
+        # names and tags are assigned here, in order
+        items = [(image,) + self._get_name_tag(image) for image in images]
+        ref = self._ref_wcs()
+
+        def transform(item):
+            return self._transform(item[0], item[1], item[2], ref)
+
+        new_images = []
+        try:
+            for i, res in enumerate(_map_ordered(transform, items,
+                                                 num_threads,
+                                                 ev_intr=ev_intr)):
+                if res is not None:
+                    new_image, ra, dec, bounds = res
+                    name, tag = new_image.get_list('name', 'tag')
+                    self.image_list.append((name, tag, ra, dec))
+                    new_image.set(bounds=bounds)
+                    new_images.append(new_image)
+                self.make_callback('progress', 'fitting',
+                                   float(i + 1) / len(items))
+
+        except MosaicInterrupted as e:
+            e.images = new_images
+            raise
+
+        finally:
+            self.process_elapsed = time.time() - t1
+
+        return new_images
+
+    def plot_images(self, viewer, new_images, canvas=None):
+        """Plot ``new_images``, made by ``transform_images``, in ``viewer``
+        on ``canvas``.  If ``canvas`` is `None` the viewer's default canvas
+        is used.  This must be called from the GUI thread.
+        """
+        if len(new_images) == 0 and self._new_ref_image is None:
+            return
+        t1 = time.time()
         if canvas is None:
             canvas = viewer.get_canvas()
 
         with viewer.suppress_redraw:
-            # If there is no current mosaic then prepare a new one
-            if self.ref_image is None:
-                ref_image = images.pop(0)
-                name, tag = self._get_name_tag(ref_image)
-                self.prepare_mosaic(ref_image)
-
+            if self._new_ref_image is not None:
+                ref_image, self._new_ref_image = self._new_ref_image, None
                 # TODO: delete only items we may have added
                 canvas.delete_all_objects(redraw=False)
                 # first image is loaded in the usual way
                 viewer.set_image(ref_image)
                 self.limits = viewer.get_limits()
 
-                # save position of reference image for annotation
-                name, tag = self._get_name_tag(ref_image)
-                wd, ht = ref_image.get_size()
-                ctr_x, ctr_y = wd * 0.5, ht * 0.5
-                ctr_ra, ctr_dec = ref_image.pixtoradec(ctr_x, ctr_y)
-                self.image_list.append((name, tag, ctr_ra, ctr_dec))
-
-            self.logger.info("fitting tiles...")
-
-            for image in images:
-                time.sleep(0)
-                if ev_intr is not None and ev_intr.is_set():
-                    raise Exception("interrupted by user")
-                self.ingest_one(canvas, image)
+            for new_image in new_images:
+                self.plot_image(canvas, new_image)
+                self._update_limits(new_image.get('bounds'))
 
             self.logger.info("finishing...")
             self.annotate_images(canvas)
@@ -1369,8 +1464,21 @@ class CanvasMosaicer(Callback.Callbacks):
                 viewer.center_image()
             canvas.update_canvas(whence=0)
 
-        self.process_elapsed = time.time() - t1
+        self.process_elapsed += time.time() - t1
         self.logger.info("collage done. process=%.4f (sec)" % (
             self.process_elapsed))
 
         self.make_callback('finished', self.process_elapsed)
+
+    def mosaic(self, viewer, images, canvas=None, ev_intr=None):
+        """Plot a mosaic of ``images`` in ``viewer`` on ``canvas``.
+        If ``canvas`` is `None` the viewer's default canvas is used.
+
+        This is ``transform_images`` followed by ``plot_images``, all in
+        the calling (GUI) thread.
+        """
+        images = list(images)
+        if len(images) == 0:
+            return
+        new_images = self.transform_images(images, ev_intr=ev_intr)
+        self.plot_images(viewer, new_images, canvas=canvas)
