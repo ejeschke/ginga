@@ -162,6 +162,48 @@ def warp_image(data_in, wcs_in, wcs_out, fill=None, step=16):
     return (data_out, (x0, y0))
 
 
+def rotate_tile(data_np, theta_deg):
+    """Rotate ``data_np`` by ``theta_deg`` about its center.
+
+    Does the same rotation as `ginga.trcalc.rotate` (nearest pixel), but
+    into the smallest array that holds the result, rather than a square
+    the size of the diagonal, which is much faster for a long tile.
+    Pixels outside of the input are zero (so an alpha layer, if
+    ``data_np`` has one, is transparent there).  The center of the input,
+    as `ginga.trcalc.get_center` gives it, is at the center of the output.
+    """
+    if math.fmod(theta_deg, 360.0) == 0.0:
+        return data_np
+
+    ht, wd = data_np.shape[:2]
+    ocx, ocy = trcalc.get_center(data_np)
+    t = math.radians(theta_deg)
+    cos_t, sin_t = math.cos(t), math.sin(t)
+
+    # input pixel for output pixel o (relative to the centers) is R o;
+    # find the extent of the output from the corners of the input
+    cx = np.array((0, wd - 1, 0, wd - 1)) - ocx
+    cy = np.array((0, 0, ht - 1, ht - 1)) - ocy
+    ox = cx * cos_t + cy * sin_t
+    oy = -cx * sin_t + cy * cos_t
+    new_wd = int(math.ceil(ox.max() - ox.min())) + 1
+    new_ht = int(math.ceil(oy.max() - oy.min())) + 1
+    ncx, ncy = new_wd // 2, new_ht // 2
+
+    xs = np.arange(new_wd, dtype=np.float32) - ncx
+    ys = (np.arange(new_ht, dtype=np.float32) - ncy)[:, np.newaxis]
+    cos_t, sin_t = np.float32(cos_t), np.float32(sin_t)
+    xi = np.rint(xs * cos_t - ys * sin_t + ocx)
+    yi = np.rint(xs * sin_t + ys * cos_t + ocy)
+    valid = (xi >= 0) & (xi <= wd - 1) & (yi >= 0) & (yi <= ht - 1)
+
+    newdata = np.zeros((new_ht, new_wd) + data_np.shape[2:],
+                       dtype=data_np.dtype)
+    newdata[valid] = data_np[yi[valid].astype(np.intp),
+                             xi[valid].astype(np.intp)]
+    return newdata
+
+
 def mosaic_inline(baseimage, imagelist, bg_ref=None, trim_px=None,
                   merge=False, allow_expand=True, expand_pad_deg=0.01,
                   max_expand_pct=None,
@@ -678,8 +720,7 @@ class ImageMosaicer(Callback.Callbacks):
             if not np.isclose(rot_dy, 0.0):
                 rot_deg = rot_dy
                 self.logger.debug("rotating %s by %f deg" % (name, rot_deg))
-                rotdata = trcalc.rotate(rotdata, rot_deg,
-                                        logger=self.logger, pad=0)
+                rotdata = rotate_tile(rotdata, rot_deg)
 
             # Flip X due to negative CDELT1
             if np.sign(cdelt1) != np.sign(self.cdelt1_ref):
@@ -1156,9 +1197,7 @@ class CanvasMosaicer(Callback.Callbacks):
                 minv, maxv = trcalc.get_minmax_dtype(rotdata.dtype)
                 rotdata = trcalc.add_alpha(rotdata, alpha=maxv)
                 self.logger.debug("rotating %s by %f deg" % (name, rot_deg))
-                rotdata = trcalc.rotate(rotdata, rot_deg,
-                                        #rotctr_x=ctr_x, rotctr_y=ctr_y,
-                                        logger=self.logger, pad=0)
+                rotdata = rotate_tile(rotdata, rot_deg)
                 ignore_alpha = True
 
             # Flip X due to negative CDELT1
