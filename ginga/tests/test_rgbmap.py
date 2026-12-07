@@ -109,3 +109,83 @@ class TestColorDepth:
         assert len(rgb.get_rgb(rgb.res_maxc)) == 3
         with pytest.raises(Exception):
             rgb.get_rgb(rgb.res_maxc + 1)
+
+
+def _index_image(rgb, dtype=np.uint32, shape=(37, 53)):
+    """An image of indexes covering the whole range, plus some out of it."""
+    n = rgb.get_hash_size()
+    rng = np.random.default_rng(42)
+    hi = min(np.iinfo(dtype).max, 2 * n)
+    idx = rng.integers(0, hi, size=shape, endpoint=True).astype(dtype)
+    idx.ravel()[:min(n, idx.size)] = np.arange(min(n, idx.size))
+    return idx
+
+
+class TestLookupTable:
+    """The fast path of get_rgb_array() (one take through a table) must
+    give exactly what the general path gives."""
+
+    def _check(self, rgb, idx, order):
+        expected = rgb._get_rgb_array(idx, order=order)
+        out = rgb.get_rgb_array(idx, order=order)
+        assert rgb._lut is not None
+        assert out.dtype == expected.dtype
+        assert out.shape == expected.shape
+        np.testing.assert_array_equal(out, expected)
+        return out
+
+    @pytest.mark.parametrize('bpp,color_depth', [(8, 8), (8, 12), (8, 16),
+                                                 (16, 16)])
+    @pytest.mark.parametrize('order', ['RGBA', 'BGRA', 'ARGB', 'RGB', 'BGR'])
+    def test_matches_general_path(self, bpp, color_depth, order):
+        rgb = _mapper(bpp=bpp, color_depth=color_depth, cmap='rainbow3')
+        self._check(rgb, _index_image(rgb), order)
+
+    @pytest.mark.parametrize('algo', ['linear', 'log', 'power', 'sqrt',
+                                      'squared', 'asinh', 'sinh'])
+    def test_distributions(self, algo):
+        rgb = _mapper(cmap='heat', algo=algo)
+        self._check(rgb, _index_image(rgb), 'RGBA')
+
+    @pytest.mark.parametrize('dtype', [np.uint8, np.uint16, np.uint32,
+                                       np.uint64, np.int16, np.int64])
+    def test_index_dtypes(self, dtype):
+        rgb = _mapper(cmap='heat')
+        idx = _index_image(rgb, dtype=dtype)
+        if np.issubdtype(dtype, np.signedinteger):
+            idx[0, :5] = -np.arange(1, 6)
+        if dtype == np.uint64:
+            # e.g. a NaN cast to uint64
+            idx[0, :3] = [2 ** 63, 2 ** 64 - 1, 2 ** 32]
+        self._check(rgb, idx, 'RGBA')
+
+    def test_table_follows_changes(self):
+        rgb = _mapper(cmap='gray')
+        idx = _index_image(rgb)
+        first = self._check(rgb, idx, 'RGBA')
+        changes = [lambda: rgb.set_color_map('rainbow3'),
+                   lambda: rgb.set_intensity_map('neg'),
+                   lambda: rgb.set_color_algorithm('log'),
+                   lambda: rgb.t_.set(contrast=0.8, brightness=0.3),
+                   lambda: rgb.t_.set(color_map_rot_pct=0.25),
+                   lambda: rgb.invert_cmap(),
+                   lambda: rgb.set_hash_size(1024),
+                   lambda: rgb.set_color_depth(12),
+                   ]
+        for change in changes:
+            change()
+            out = self._check(rgb, _index_image(rgb), 'RGBA')
+            assert not np.array_equal(out, first)
+            first = out
+        # the table is cached while nothing changes
+        lut = rgb._lut
+        rgb.get_rgb_array(idx, order='RGBA')
+        assert rgb._lut is lut
+
+    def test_histeq_uses_general_path(self):
+        rgb = _mapper(cmap='heat', algo='histeq')
+        idx = _index_image(rgb)
+        out = rgb.get_rgb_array(idx, order='RGBA')
+        assert rgb._lut is None
+        np.testing.assert_array_equal(
+            out, rgb._get_rgb_array(idx, order='RGBA'))

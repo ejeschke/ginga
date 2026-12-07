@@ -411,8 +411,8 @@ class RGBMap(Stage):
             self.pipeline.send(res_np=data)
             return
 
-        if not np.issubdtype(data.dtype, np.uint):
-            data = data.astype(np.uint)
+        if not np.issubdtype(data.dtype, np.unsignedinteger):
+            data = data.astype(np.uint32)
 
         # get RGB mapped array
         res_np = self.rgbmap.get_rgb_array(data, order=self.order)

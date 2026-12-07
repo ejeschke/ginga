@@ -78,7 +78,7 @@ class RGBInput(RGBMapStage):
         self.in_arr = None
 
     def set_input(self, in_arr):
-        if not np.issubdtype(in_arr.dtype, np.uint):
+        if not np.issubdtype(in_arr.dtype, np.unsignedinteger):
             in_arr = in_arr.astype(np.uint)
 
         #self.verify_2d(in_arr)
@@ -320,7 +320,7 @@ class ShiftMap(RGBMapStage):
             return
         #self.verify_2d(arr_in)
 
-        if not np.issubdtype(arr_in.dtype, np.uint):
+        if not np.issubdtype(arr_in.dtype, np.unsignedinteger):
             arr_in = arr_in.astype(np.uint)
 
         # run it through the shift array and clip the result
@@ -378,7 +378,7 @@ class IntensityMap(RGBMapStage):
             return
         #self.verify_2d(arr_in)
 
-        if not np.issubdtype(arr_in.dtype, np.uint):
+        if not np.issubdtype(arr_in.dtype, np.unsignedinteger):
             arr_in = arr_in.astype(np.uint)
 
         arr_out = self._iarr[arr_in]
@@ -475,7 +475,7 @@ class ColorMap(RGBMapStage):
         return [order.index(c) for c in cs]
 
     def do_map_index(self, arr_in, map_arr):
-        if not np.issubdtype(arr_in.dtype, np.uint):
+        if not np.issubdtype(arr_in.dtype, np.unsignedinteger):
             arr_in = arr_in.astype(np.uint)
 
         # prepare output array

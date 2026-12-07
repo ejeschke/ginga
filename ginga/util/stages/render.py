@@ -641,9 +641,11 @@ class Cuts(Stage):
                                      vmin=vmin, vmax=vmax)
 
         # NOTE: optimization to prevent multiple coercions in
-        # RGBMap
-        if not np.issubdtype(res_np.dtype, np.uint):
-            res_np = res_np.astype(np.uint)
+        # RGBMap.  uint32 holds any hash size (ColorDist limits it to
+        # 2**20) and converts a NaN the same way uint64 would (the cut
+        # levels let NaN through)
+        if not np.issubdtype(res_np.dtype, np.unsignedinteger):
+            res_np = res_np.astype(np.uint32)
 
         self.pipeline.send(res_np=res_np)
 
@@ -678,8 +680,8 @@ class RGBMap(Stage):
             rgbmap = self.viewer.get_rgbmap()
 
         # See NOTE in Cuts
-        if not np.issubdtype(arr_in.dtype, np.dtype(np.uint)):
-            arr_in = arr_in.astype(np.uint)
+        if not np.issubdtype(arr_in.dtype, np.unsignedinteger):
+            arr_in = arr_in.astype(np.uint32)
 
         # get RGB mapped array
         arr_out = rgbmap.get_rgb_array(arr_in, order=state.order)

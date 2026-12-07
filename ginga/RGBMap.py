@@ -87,6 +87,8 @@ class RGBMapper(Callback.Callbacks):
         self.logger = logger
         self.mapper_id = str(uuid.uuid4())
         self.cache_arr = None
+        # (key, table) for the fast path in get_rgb_array()
+        self._lut = None
 
         # For color and intensity maps
         self.cmap = None
@@ -438,6 +440,92 @@ class RGBMapper(Callback.Callbacks):
         return [order.index(c) for c in cs]
 
     def get_rgb_array(self, idx, order=None):
+        """Color map an array of indexes.
+
+        Parameters
+        ----------
+        idx : ndarray
+            Integer indexes into the color distribution (normally the
+            output of the "Cuts" stage), in the range 0..hashsize-1
+
+        order : str or None
+            Channel order for the result (e.g. 'RGBA'); if `None` the
+            order of the internal pipeline state is used
+
+        Returns
+        -------
+        arr_out : ndarray
+            Color mapped array of shape ``idx.shape + (len(order),)``
+            at the output depth of the RGBMapper
+        """
+        if order is None:
+            order = self.pipeline.get('state').order
+
+        lut = self._get_lut(idx, order)
+        if lut is not None:
+            # fast path: one lookup through a table that combines the
+            # distribution, shift, intensity and color maps (see _get_lut)
+            if idx.dtype == np.uint64:
+                # take() converts indexes to signed integers, which would
+                # turn values >= 2**63 (e.g. a NaN cast to uint64) negative
+                # and clip them to the wrong end of the table
+                idx = np.minimum(idx, len(lut) - 1)
+            if lut.ndim == 1:
+                # entries are packed RGBA[...] values in one integer
+                arr_out = np.take(lut, idx, mode='clip')
+                return arr_out.view(self.p_cmap.out_dtype).reshape(
+                    idx.shape + (len(order),))
+            return np.take(lut, idx, axis=0, mode='clip')
+
+        return self._get_rgb_array(idx, order=order)
+
+    def _get_lut(self, idx, order):
+        """Get a color lookup table for `idx`, built for `order`.
+
+        The table has one entry for each index (0..hashsize-1) and holds
+        exactly what the general path in _get_rgb_array() produces for
+        that index.  Where an entry fits in a 32- or 64-bit integer the
+        channel values are packed into one, so that mapping an image is
+        a single take.  The table is rebuilt when anything it depends on
+        changes: the cache array (color map, intensity map, contrast,
+        brightness), the distribution or its hash, or the pipeline.
+
+        Returns `None` if the table cannot be used for `idx`--a
+        histogram equalization distribution (which depends on the data),
+        input that is not a 2D integer array, or no cache array--and the
+        general path should be used instead.
+        """
+        dist = self.p_dist.dist
+        if (self.cache_arr is None or self.p_dist._bypass or
+                not isinstance(idx, np.ndarray) or idx.ndim != 2 or
+                not np.issubdtype(idx.dtype, np.integer) or
+                type(dist).hash_array is not ColorDist.ColorDistBase.hash_array):
+            return None
+
+        state_order = self.pipeline.get('state').order
+        key = (order, state_order, self.cache_arr, self.p_dist, self.p_cmap,
+               dist, dist.hash)
+        if self._lut is not None:
+            _key, lut = self._lut
+            if all(a is b if not isinstance(a, str) else a == b
+                   for a, b in zip(_key, key)):
+                return lut
+
+        hashsize = len(dist.hash)
+        i_arr = np.arange(hashsize, dtype=np.uint32).reshape((1, hashsize))
+        lut = self._get_rgb_array(i_arr, order=order)[0]
+        lut = np.ascontiguousarray(lut)
+        nbytes = lut.shape[1] * lut.dtype.itemsize
+        if nbytes == 4:
+            lut = lut.view(np.uint32).reshape(hashsize)
+        elif nbytes == 8:
+            lut = lut.view(np.uint64).reshape(hashsize)
+
+        self._lut = (key, lut)
+        return lut
+
+    def _get_rgb_array(self, idx, order=None):
+        # general path for color mapping an array of indexes
 
         if self.cache_arr is not None:
             # if the cache array is set, then this will deliver a faster
