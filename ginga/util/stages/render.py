@@ -502,20 +502,25 @@ class Reorder(Stage):
         image = cvs_img.get_image()
         image_order = image.get_order()
 
+        order = image_order
         if isinstance(image, RGBImage.RGBImage) and image_order != state.order:
             # reorder image channels for pipeline
             data = trcalc.reorder_image(state.order, data, image_order)
+            order = state.order
 
         # strip off alpha layer, if any
         if 'A' not in image_order:
             alpha = None
 
         else:
-            # strip off alpha layer
-            # data, alpha = trcalc.remove_alpha(data)
-            a_idx = image_order.index('A')
+            # strip off alpha layer (which is wherever it is in the
+            # order the data is now in)
+            a_idx = order.index('A')
             alpha = data[..., a_idx]
-            data = data[..., 0:a_idx]
+            if a_idx == data.shape[-1] - 1:
+                data = data[..., 0:a_idx]
+            else:
+                data = np.delete(data, a_idx, axis=-1)
             ht, wd, dp = data.shape
             if dp == 1:
                 data = data.reshape((ht, wd))
