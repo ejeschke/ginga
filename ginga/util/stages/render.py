@@ -502,8 +502,14 @@ class Reorder(Stage):
         image = cvs_img.get_image()
         image_order = image.get_order()
 
+        # a monochrome image (with or without alpha, e.g. 'M' or 'MA')
+        # stays monochrome: it is colored by the RGBMap stage, or made
+        # gray by the Merge stage
+        mono = (data.ndim == 2 or len(image_order.replace('A', '')) == 1)
+
         order = image_order
-        if isinstance(image, RGBImage.RGBImage) and image_order != state.order:
+        if (isinstance(image, RGBImage.RGBImage) and not mono and
+                image_order != state.order):
             # reorder image channels for pipeline
             data = trcalc.reorder_image(state.order, data, image_order)
             order = state.order
@@ -531,6 +537,30 @@ class Reorder(Stage):
         self.pipeline.send(res_np=data)
 
 
+def to_depth(arr, dtype):
+    """Scale the values of `arr` to the range of the integer `dtype`.
+
+    Integer values are scaled from the range of their type (negative
+    values are taken as 0), floating point values from 0.0-1.0 (NaN is
+    taken as 0) and booleans from False/True.  Arrays of other types,
+    or if `dtype` is not an integer type, are returned unchanged.
+    """
+    dtype = np.dtype(dtype)
+    if arr.dtype == dtype or not np.issubdtype(dtype, np.integer):
+        return arr
+    mx = np.iinfo(dtype).max
+    if arr.dtype == np.bool_:
+        return arr.astype(dtype) * dtype.type(mx)
+    if np.issubdtype(arr.dtype, np.floating):
+        arr = np.clip(np.nan_to_num(arr, nan=0.0), 0.0, 1.0)
+        return np.round(arr * mx).astype(dtype)
+    if np.issubdtype(arr.dtype, np.integer):
+        if np.issubdtype(arr.dtype, np.signedinteger):
+            arr = np.clip(arr, 0, None)
+        return trcalc.array_convert(arr, dtype)
+    return arr
+
+
 class Merge(Stage):
     """Merge the processed image into the result of our stage at the
     appropriate offset and with the appropriate alpha blending.
@@ -549,6 +579,13 @@ class Merge(Stage):
             # nothing to merge
             return
         self.verify_2d(rgbarr)
+
+        if rgbarr.ndim == 3 and rgbarr.shape[2] == 1:
+            rgbarr = rgbarr.reshape(rgbarr.shape[:2])
+        if rgbarr.ndim == 2:
+            # a monochrome image that was not color mapped (e.g. an
+            # 'image' canvas object): show it as gray
+            rgbarr = np.dstack((rgbarr, rgbarr, rgbarr))
 
         if len(rgbarr.shape) != 3 or rgbarr.shape[2] < 3:
             raise StageError("Not an RGB array (shape={})".format(rgbarr.shape))
@@ -571,10 +608,7 @@ class Merge(Stage):
         # bring the values to the depth of the destination (e.g. a
         # 16-bit image, or one colored by a 16 bpp RGBMapper, into the
         # 8-bit output)
-        if (rgbarr.dtype != dstarr.dtype and
-                np.issubdtype(rgbarr.dtype, np.integer) and
-                np.issubdtype(dstarr.dtype, np.integer)):
-            rgbarr = trcalc.array_convert(rgbarr, dstarr.dtype)
+        rgbarr = to_depth(rgbarr, dstarr.dtype)
 
         # merge back in alpha layer if one was stripped off earler
         # in the pipeline
@@ -589,7 +623,7 @@ class Merge(Stage):
                                             dtype=rgbarr.dtype),
                                    axis=2)
             # normalize alpha array to the final output range
-            alpha = trcalc.array_convert(alpha, rgbarr.dtype)
+            alpha = to_depth(alpha, rgbarr.dtype)
             rgbarr[..., a_idx] = alpha
 
         # apply the alpha of the canvas object to the alpha channel,

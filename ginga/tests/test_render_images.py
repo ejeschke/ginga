@@ -176,6 +176,76 @@ class TestImage:
         np.testing.assert_array_equal(res, first)
 
 
+class TestMonoImage:
+    """Monochrome images (with or without alpha), drawn as gray."""
+
+    def gray(self):
+        return np.random.default_rng(3).random((IMG_HT, IMG_WD))
+
+    def check_image(self, img, gray, alpha=1.0, atol=1.0):
+        # as an 'image' canvas object
+        v = make_viewer()
+        bg = image_area(render(v))[..., :3]
+        canvas = v.get_canvas()
+        canvas.add(canvas.get_draw_class('image')(X, Y, img))
+        res = image_area(render(v))[..., :3]
+        fg = np.repeat(np.round(gray * 255)[..., np.newaxis], 3, axis=2)
+        np.testing.assert_allclose(res, blend(fg, bg, alpha), atol=atol)
+
+    @pytest.mark.parametrize('dtype', [np.uint8, np.uint16])
+    def test_gray(self, dtype):
+        gray = self.gray()
+        mx = np.iinfo(dtype).max
+        data = np.round(gray * mx).astype(dtype)
+        self.check_image(RGBImage(data_np=data, logger=logger), gray)
+
+    @pytest.mark.parametrize('dtype', [np.uint8, np.uint16])
+    def test_gray_alpha(self, dtype):
+        gray = self.gray()
+        alpha = gradient_alpha()
+        mx = np.iinfo(dtype).max
+        data = np.round(np.dstack([gray, alpha]) * mx).astype(dtype)
+        img = RGBImage(data_np=data, logger=logger)
+        assert img.get_order() == 'MA'
+        self.check_image(img, gray, alpha=np.floor(alpha * 255) / 255,
+                         atol=2.0)
+
+    def test_float(self):
+        # floating point values are taken as 0.0-1.0
+        gray = self.gray()
+        data = gray.astype(np.float32)
+        data[0, :3] = [-1.0, 2.0, np.nan]
+        expected = np.clip(np.nan_to_num(data, nan=0.0), 0.0, 1.0)
+        self.check_image(RGBImage(data_np=data, logger=logger), expected)
+
+    def test_bool(self):
+        data = self.gray() > 0.5
+        self.check_image(RGBImage(data_np=data, logger=logger),
+                         data.astype(float))
+
+    def test_gray_alpha_as_main_image(self):
+        # an 'MA' RGBImage shown as the viewer's image is colored like a
+        # monochrome image, with its alpha
+        gray = self.gray()
+        alpha = gradient_alpha()
+        data = np.round(np.dstack([gray, alpha]) * 255).astype(np.uint8)
+        v = CanvasView(logger=logger)
+        v.configure(IMG_WD, IMG_HT)
+        v.enable_autozoom('off')
+        v.enable_autocuts('off')
+        v.enable_auto_orient(False)
+        v.set_bg(0, 0, 0)
+        v.set_image(RGBImage(data_np=data, logger=logger))
+        v.cut_levels(0, 255)
+        v.scale_to(1.0, 1.0)
+        v.redraw_now(whence=0)
+        res = np.flipud(v.renderer.get_surface_as_array('RGB')).astype(float)
+        fg = np.repeat(data[..., :1].astype(float), 3, axis=2)
+        # (the gray color map and the blend each round a little)
+        np.testing.assert_allclose(res, blend(fg, 0.0, data[..., 1] / 255),
+                                   atol=3.0)
+
+
 def test_background_color_change():
     # a change of the background color is drawn without a resize
     v = CanvasView(logger=logger)
