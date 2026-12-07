@@ -716,7 +716,10 @@ class GingaShell(GenericShell):
 
             else:
                 mimetype = "{}/{}".format(typ, subtyp)
-                openers = loader.get_openers(mimetype)
+                # (without those that shouldn't read this file, e.g. Pillow
+                # for a 16-bit RGB image, which OpenCv reads at full depth)
+                openers = loader.filter_openers(loader.get_openers(mimetype),
+                                                filepath)
 
                 num_openers = len(openers)
                 if num_openers == 1:

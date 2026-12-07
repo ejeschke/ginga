@@ -223,3 +223,79 @@ def test_opencv_reorder(shape, order):
                                    atol=8)
     else:
         np.testing.assert_array_equal(res, expected)
+
+
+RGB16 = RGB.astype(np.uint16) * 257
+
+
+@pytest.fixture(scope='module')
+def deep_dir(tmp_path_factory):
+    """16-bit RGB and RGBA images (which Pillow reads as 8-bit), as PNG,
+    TIFF and PPM files, and 8-bit and 16-bit gray ones."""
+    import cv2
+    path = tmp_path_factory.mktemp('rgb16')
+    for name in ('RGB16.png', 'RGB16.tif', 'RGB16.ppm'):
+        cv2.imwrite(os.path.join(path, name), RGB16[..., ::-1])
+    rgba16 = np.dstack([RGB16, ALPHA.astype(np.uint16) * 257])
+    io_rgb.write_png(os.path.join(path, 'RGBA16.png'), rgba16)
+    Image.fromarray(RGB).save(os.path.join(path, 'RGB8.png'))
+    Image.fromarray(RGB).save(os.path.join(path, 'RGB8.tif'))
+    Image.fromarray(GRAY.astype(np.uint16) * 257).save(
+        os.path.join(path, 'I16.png'))
+    return path
+
+
+def test_pillow_reduces_depth(deep_dir):
+    for name in ('RGB16.png', 'RGB16.tif', 'RGB16.ppm', 'RGBA16.png'):
+        assert io_rgb.file_reduces_depth(os.path.join(deep_dir, name)), name
+    for name in ('RGB8.png', 'RGB8.tif', 'I16.png'):
+        assert not io_rgb.file_reduces_depth(os.path.join(deep_dir, name))
+
+
+@pytest.mark.skipif(not io_rgb.have_opencv, reason="needs OpenCv")
+@pytest.mark.parametrize('how', ['load_file', 'load_idx'])
+@pytest.mark.parametrize('name', ['RGB16.png', 'RGB16.tif', 'RGB16.ppm',
+                                  'RGBA16.png'])
+def test_pillow_hands_16bit_to_opencv(deep_dir, name, how, monkeypatch):
+    # the Pillow opener reads a 16-bit RGB image at 16 bits with OpenCv
+    monkeypatch.setattr(rgb_cms, 'working_profile', None)
+    img = load(os.path.join(deep_dir, name), how)
+    data = img.get_data()
+    assert data.dtype == np.uint16
+    np.testing.assert_array_equal(data[..., :3], RGB16)
+    assert img.get_order() == ('RGBA' if name == 'RGBA16.png' else 'RGB')
+
+
+def test_pillow_16bit_without_opencv(deep_dir, monkeypatch):
+    # without OpenCv, Pillow reads it as 8-bit (as before)
+    monkeypatch.setattr(io_rgb, 'have_opencv', False)
+    monkeypatch.setattr(rgb_cms, 'working_profile', None)
+    img = load(os.path.join(deep_dir, 'RGB16.png'), 'load_idx')
+    assert img.get_data().dtype == np.uint8
+    np.testing.assert_allclose(img.get_data(), RGB, atol=1)
+
+
+@pytest.mark.skipif(not io_rgb.have_opencv, reason="needs OpenCv")
+def test_filter_openers(deep_dir, monkeypatch):
+    # only OpenCv is offered for a 16-bit RGB file; an 8-bit (or 16-bit
+    # gray) file can still be opened by either (the reference viewer asks
+    # which)
+    from ginga.util import loader
+    openers = loader.get_openers('image/png')
+    names = {bnch.opener.name for bnch in openers}
+    assert {'Pillow', 'OpenCv'} <= names
+
+    def offered(name):
+        return {bnch.opener.name for bnch in loader.filter_openers(
+            openers, os.path.join(deep_dir, name))}
+
+    assert 'Pillow' not in offered('RGB16.png')
+    assert 'OpenCv' in offered('RGB16.png')
+    assert offered('RGB8.png') == names
+    assert offered('I16.png') == names
+    # (an opener isn't removed if it would leave none)
+    pillow = [bnch for bnch in openers if bnch.opener.name == 'Pillow']
+    assert loader.filter_openers(pillow, os.path.join(deep_dir, 'RGB16.png')) == pillow
+    # without OpenCv, Pillow is offered
+    monkeypatch.setattr(io_rgb, 'have_opencv', False)
+    assert offered('RGB16.png') == names

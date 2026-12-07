@@ -62,7 +62,7 @@ def load_data(filespec, idx=None, logger=None, **kwargs):
     mimetype = '%s/%s' % (typ, subtyp)
     logger.debug("determined MIME type: {}'".format(mimetype))
 
-    openers = get_openers(mimetype)
+    openers = filter_openers(get_openers(mimetype), filepath)
     if len(openers) == 0:
         msg = "No openers found for type '{}'".format(mimetype)
         if logger is not None:
@@ -136,6 +136,26 @@ def get_openers(mimetype):
     priority = min([bnch.priority for bnch in bnchs.values()])
     return [loader_registry[name] for name, bnch in bnchs.items()
             if bnch.priority <= priority]
+
+
+def filter_openers(openers, filepath):
+    """Remove from `openers` (as returned by get_openers()) those that
+    should not be used for the file `filepath`, by the opener's
+    ``check_file(filepath)`` class method, if it has one: e.g. the Pillow
+    opener for a 16-bit RGB image, if OpenCv can read it at full depth.
+    The openers are returned as they are if none would be left.
+    """
+    if len(openers) < 2:
+        return openers
+    res = []
+    for bnch in openers:
+        check_file = getattr(bnch.opener, 'check_file', None)
+        try:
+            if check_file is None or check_file(filepath):
+                res.append(bnch)
+        except Exception:
+            res.append(bnch)
+    return res if len(res) > 0 else openers
 
 
 def handle_drop_event(viewer, drop_event):

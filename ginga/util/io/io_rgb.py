@@ -98,6 +98,39 @@ def write_png(filepath, data_np, icc_profile=None, compress_level=6):
         out_f.write(b''.join(png))
 
 
+def pillow_reduces_depth(image_pil):
+    """Does Pillow read the image (opened, not yet loaded) with fewer bits
+    per channel than the file has?  It does for 16-bit RGB[A] (and gray
+    with alpha) images, e.g. PNG, TIFF and PPM files, which it reads as
+    8-bit.  (16-bit gray images it reads at full depth.)
+    """
+    if image_pil.mode.startswith('I') or image_pil.mode == 'F':
+        return False
+    for tile in getattr(image_pil, 'tile', None) or []:
+        args = tile[3]
+        if isinstance(args, str):
+            args = (args,)
+        if not isinstance(args, tuple) or len(args) == 0:
+            continue
+        if isinstance(args[0], str) and ';16' in args[0]:
+            return True
+        if (image_pil.format == 'PPM' and len(args) > 1 and
+                isinstance(args[1], int) and args[1] > 255):
+            # (the maximum value of a PPM/PGM file)
+            return True
+    return False
+
+
+def file_reduces_depth(filepath):
+    """Does Pillow read the image file `filepath` with fewer bits per
+    channel than it has?  (see pillow_reduces_depth())"""
+    try:
+        with Image.open(filepath) as image_pil:
+            return pillow_reduces_depth(image_pil)
+    except Exception:
+        return False
+
+
 def narrow_int32(data_np):
     """Return 32-bit integer data as 16-bit, if it fits.
 
@@ -553,6 +586,28 @@ class PillowFileHandler(BaseRGBFileHandler):
     def check_availability(cls):
         from PIL import Image    # noqa
 
+    @classmethod
+    def check_file(cls, filepath):
+        """Should this opener be offered for the file `filepath`?  Not if
+        Pillow would read it with fewer bits per channel than it has (e.g.
+        a 16-bit RGB image) and OpenCv, which reads it at full depth, is
+        available (the Pillow opener hands it to OpenCv then)."""
+        return not (have_opencv and file_reduces_depth(filepath))
+
+    def _deep_handler(self, image_pil, filepath):
+        """An OpenCv opener for the file, if Pillow would read it with fewer
+        bits per channel than it has (e.g. a 16-bit RGB image), or None."""
+        if not pillow_reduces_depth(image_pil):
+            return None
+        if not have_opencv:
+            self.logger.warning("'{}' has more than 8 bits per channel, "
+                                "but will be read with 8 (install 'opencv' "
+                                "to read it at full depth)".format(filepath))
+            return None
+        self.logger.info("'{}' has more than 8 bits per channel: reading "
+                         "it with OpenCv".format(filepath))
+        return OpenCvFileHandler(self.logger).open_file(filepath)
+
     def open_file(self, filespec, **kwargs):
 
         info = iohelper.get_fileinfo(filespec)
@@ -565,6 +620,8 @@ class PillowFileHandler(BaseRGBFileHandler):
 
         self._path = filepath
         self.rgb_f = Image.open(filepath)
+        # an OpenCv opener for an image of more than 8 bits per channel
+        self._deep = self._deep_handler(self.rgb_f, filepath)
 
         idx = 0
         extver_db = {}
@@ -597,6 +654,9 @@ class PillowFileHandler(BaseRGBFileHandler):
     def close(self):
         self._path = None
         self.rgb_f = None
+        if getattr(self, '_deep', None) is not None:
+            self._deep.close()
+            self._deep = None
 
     def __len__(self):
         return len(self.hdu_info)
@@ -639,6 +699,10 @@ class PillowFileHandler(BaseRGBFileHandler):
 
         if idx > 0:
             raise IndexError(f"index {idx} out of range")
+
+        if getattr(self, '_deep', None) is not None:
+            # (see open_file())
+            return self._deep.load_idx(idx, **kwargs)
 
         kwds = Header()
         metadata = dict(header=kwds)
@@ -693,6 +757,12 @@ class PillowFileHandler(BaseRGBFileHandler):
 
     def _imload(self, filepath, metadata):
         image_pil = Image.open(filepath)
+        deep = self._deep_handler(image_pil, filepath)
+        if deep is not None:
+            try:
+                return deep._imload(filepath, metadata)
+            finally:
+                deep.close()
         data_np = self._process_image(image_pil, metadata=metadata)
         return data_np
 
