@@ -20,7 +20,10 @@ class RGBImage(BaseImage):
                            logger=logger, order=order, name=name)
 
         self.io = ioclass(self.logger)
-        self.hasAlpha = 'A' in self.order
+
+    @property
+    def hasAlpha(self):
+        return 'A' in self.order
 
     def set_color(self, r, g, b):
         # TODO: handle other sizes
@@ -68,12 +71,13 @@ class RGBImage(BaseImage):
         num = naxispath[0]
         data = self.io.get_frame(num, metadata=self.metadata)
 
-        if data is None or len(data.shape) not in [3]:
+        if data is None or len(data.shape) not in [2, 3]:
             raise ImageError(
                 "naxispath does not lead to a 2D RGB slice: {}".format(naxispath))
 
         self.naxispath = naxispath
-        self.set_data(data)
+        # the loader records the channel order of the frame
+        self.set_data(data, order=self.metadata.get('order', None))
 
     def copy(self, astype=None):
         other = RGBImage()

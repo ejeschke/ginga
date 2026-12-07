@@ -9,6 +9,7 @@ import os
 import glob
 import hashlib
 import tempfile
+from io import BytesIO
 import numpy as np
 
 from ginga import trcalc
@@ -217,6 +218,24 @@ def convert_profile_pil_transform(image_pil, transform, inPlace=False):
     if inPlace:
         return image_pil
     return image_out
+
+
+def cmyk_to_srgb(image_pil, icc_profile, intent_name=None):
+    """Convert a CMYK Pillow image to sRGB, using the color profile
+    `icc_profile` (the bytes of an ICC profile, e.g. embedded in the
+    image file).  Returns a new image in 'RGB' mode.
+    """
+    if not have_cms:
+        raise ColorManagerError("Color management (PIL.ImageCms) is "
+                                "not available")
+    if intent_name is None:
+        intent_name = rendering_intent
+    inprof = ImageCms.ImageCmsProfile(BytesIO(icc_profile))
+    outprof = ImageCms.createProfile('sRGB')
+    return ImageCms.profileToProfile(image_pil, inprof, outprof,
+                                     renderingIntent=intents.get(intent_name,
+                                                                 0),
+                                     outputMode='RGB')
 
 
 def convert_profile_numpy(image_np, inprof_path, outprof_path, intent_name):

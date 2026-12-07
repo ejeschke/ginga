@@ -53,6 +53,18 @@ def load_file(filepath, idx=None, logger=None, **kwargs):
     return opener.load_file(filepath, **kwargs)
 
 
+def narrow_int32(data_np):
+    """Return 32-bit integer data as 16-bit, if it fits.
+
+    Gray images with 32-bit integer pixels often hold 16-bit values
+    (e.g. some 16-bit PNG and TIFF files).
+    """
+    if (data_np.dtype in (np.int32, np.uint32) and data_np.size > 0 and
+            data_np.min() >= 0 and data_np.max() <= 65535):
+        data_np = data_np.astype(np.uint16)
+    return data_np
+
+
 class BaseRGBFileHandler(io_base.BaseIOHandler):
 
     name = 'RGB'
@@ -82,7 +94,8 @@ class BaseRGBFileHandler(io_base.BaseIOHandler):
 
         data_np = self.imload(filepath, metadata)
 
-        dstobj.set_data(data_np, metadata=metadata)
+        dstobj.set_data(data_np, metadata=metadata,
+                        order=metadata.get('order', None))
 
         if dstobj.name is not None:
             dstobj.set(name=dstobj.name)
@@ -90,8 +103,6 @@ class BaseRGBFileHandler(io_base.BaseIOHandler):
             name = iohelper.name_image_from_path(filepath, idx=None)
             dstobj.set(name=name)
 
-        if 'order' in metadata:
-            dstobj.order = metadata['order']
         dstobj.set(path=filepath, idx=None, image_loader=self.load_file)
         return dstobj
 
@@ -286,7 +297,7 @@ class OpenCvFileHandler(BaseRGBFileHandler):
 
     def close(self):
         self._path = None
-        if self.rgb_f is not None:
+        if getattr(self, 'rgb_f', None) is not None:
             self.rgb_f.release()
         self.rgb_f = None
 
@@ -308,7 +319,8 @@ class OpenCvFileHandler(BaseRGBFileHandler):
 
         from ginga.RGBImage import RGBImage
         data_obj = RGBImage(data_np=data_np, metadata=metadata,
-                            logger=self.logger)
+                            logger=self.logger,
+                            order=metadata.get('order', None))
         data_obj.io = self
 
         data_obj.axisdim = [self.numframes] + list(data_np.shape[:2])
@@ -391,27 +403,34 @@ class OpenCvFileHandler(BaseRGBFileHandler):
         return data_np
 
     def _reorder_array(self, data_np, metadata=None):
-        # opencv returns BGR images, whereas PIL and others return RGB
-        if len(data_np.shape) >= 3 and data_np.shape[2] >= 3:
-            if data_np.shape[2] == 3:
-                order = 'BGR'
-                dst_order = 'RGB'
-            else:
-                order = 'BGRA'
-                dst_order = 'RGBA'
-            data_np = trcalc.reorder_image(dst_order, data_np, order)
+        """Put the channels of an image read by OpenCv in the order Ginga
+        uses, record that order in `metadata` and convert the image to
+        the working color profile, if possible.
+        """
+        if data_np.ndim == 3 and data_np.shape[2] == 1:
+            data_np = data_np.reshape(data_np.shape[:2])
+        data_np = narrow_int32(data_np)
 
-            if metadata is not None:
-                metadata['order'] = dst_order
+        if data_np.ndim == 2:
+            order = 'M'
+        elif data_np.shape[2] == 2:
+            # gray with alpha
+            order = 'MA'
+        else:
+            # opencv returns BGR images, whereas PIL and others return RGB
+            order = 'RGB' if data_np.shape[2] == 3 else 'RGBA'
+            data_np = trcalc.reorder_image(order, data_np, 'BGR' + order[3:])
 
-                # convert to working color profile, if can
-                if self.clr_mgr.can_profile():
-                    kwds = metadata.get('header', None)
-                    if kwds is None:
-                        kwds = Header()
-                        metadata['header'] = kwds
-                    data_np = self.clr_mgr.profile_to_working_numpy(data_np,
-                                                                    kwds)
+        if metadata is not None:
+            metadata['order'] = order
+
+            # convert to working color profile, if can
+            if order in ('RGB', 'RGBA') and self.clr_mgr.can_profile():
+                kwds = metadata.get('header', None)
+                if kwds is None:
+                    kwds = Header()
+                    metadata['header'] = kwds
+                data_np = self.clr_mgr.profile_to_working_numpy(data_np, kwds)
 
         return data_np
 
@@ -553,7 +572,7 @@ class PillowFileHandler(BaseRGBFileHandler):
 
         from ginga.RGBImage import RGBImage
         data_obj = RGBImage(data_np=data_np, metadata=metadata,
-                            logger=self.logger, order=image_pil.mode)
+                            logger=self.logger, order=metadata['order'])
         data_obj.io = self
 
         data_obj.axisdim = [self.numframes] + list(data_np.shape[:2])
@@ -587,7 +606,6 @@ class PillowFileHandler(BaseRGBFileHandler):
 
     def _process_image(self, image_pil, metadata=None):
         if metadata is not None:
-            metadata['order'] = image_pil.mode
             kwds = metadata.get('header', None)
             if kwds is None:
                 kwds = Header()
@@ -600,13 +618,59 @@ class PillowFileHandler(BaseRGBFileHandler):
         except Exception as e:
             self.logger.warning("Failed to get image metadata: {!r}".format(e))
 
+        image_pil, order = self._normalize_mode(image_pil, kwds)
+
         # convert to working color profile, if can
-        if self.clr_mgr.can_profile():
+        if order in ('RGB', 'RGBA') and self.clr_mgr.can_profile():
             image_pil = self.clr_mgr.profile_to_working_pil(image_pil, kwds)
 
         # convert from PIL to numpy
         data_np = np.array(image_pil)
+
+        data_np = narrow_int32(data_np)
+
+        if metadata is not None:
+            metadata['order'] = order
         return data_np
+
+    def _normalize_mode(self, image_pil, kwds):
+        """Convert a Pillow image to a mode whose data Ginga can use as is.
+
+        Gray images (with or without alpha) are kept as gray, RGB(A) as
+        RGB(A), and anything else (palette, bilevel, CMYK, YCbCr, ...) is
+        converted to RGB or RGBA.  Returns the (possibly new) image and
+        the channel order of its data: 'M', 'MA', 'RGB' or 'RGBA'.
+        """
+        mode = image_pil.mode
+        if mode in ('RGB', 'RGBA'):
+            return image_pil, mode
+        if mode == 'LA':
+            return image_pil, 'MA'
+        if mode in ('L', 'F', 'I') or mode.startswith('I;16'):
+            return image_pil, 'M'
+        if mode == '1':
+            return image_pil.convert('L'), 'M'
+        if mode == 'La':
+            # premultiplied alpha
+            return image_pil.convert('LA'), 'MA'
+
+        if mode == 'CMYK' and 'icc_profile' in kwds:
+            # convert with the embedded (CMYK) profile; the result is sRGB,
+            # so the profile no longer applies
+            try:
+                image_pil = rgb_cms.cmyk_to_srgb(image_pil,
+                                                 kwds['icc_profile'])
+                del kwds['icc_profile']
+                return image_pil, 'RGB'
+            except Exception as e:
+                self.logger.warning("Failed to convert CMYK image with its "
+                                    "color profile: {!r}".format(e))
+
+        has_alpha = ('A' in mode or 'a' in mode or
+                     (mode in ('P', 'L', 'RGB') and
+                      'transparency' in image_pil.info))
+        order = 'RGBA' if has_alpha else 'RGB'
+        return image_pil.convert(order), order
 
     def _imresize(self, data, new_wd, new_ht, method='bilinear'):
         # TODO: take into account the method parameter
