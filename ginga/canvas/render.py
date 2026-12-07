@@ -663,6 +663,12 @@ class StandardPipelineRenderer(RendererBase):
         self.pipeline.run_stage_idx(0)
         self.viewer.redraw(whence=0)
 
+    def bg_change(self, bg):
+        # the background array is made by the first stage, which is
+        # otherwise only run when the window is resized
+        self.pipeline.run_stage_idx(0)
+        self.viewer.redraw(whence=0)
+
     def calc_const_len(self, clen):
         # For standard pipeline renderer, pixel size is constant
         return clen

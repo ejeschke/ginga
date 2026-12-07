@@ -176,6 +176,17 @@ class TestImage:
         np.testing.assert_array_equal(res, first)
 
 
+def test_background_color_change():
+    # a change of the background color is drawn without a resize
+    v = CanvasView(logger=logger)
+    v.configure(WD, HT)
+    for color in ((1.0, 0.0, 0.0), (0.0, 0.0, 1.0)):
+        v.set_bg(*color)
+        v.redraw_now(whence=0)
+        res = v.renderer.get_surface_as_array('RGB')
+        np.testing.assert_array_equal(res[0, 0], np.array(color) * 255)
+
+
 class TestNormImage:
     """Images colored by an RGBMapper, i.e. the 'normimage' canvas type."""
 
