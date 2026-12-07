@@ -431,15 +431,36 @@ def get_image_profile(header):
     return add_embedded_profile(icc_profile)
 
 
+def _get_known_profile(digest):
+    """Get the name of the profile file (see get_profiles()) whose md5
+    digest is `digest`, or None."""
+    for name, bnch in profile_dict.items():
+        if 'md5' not in bnch:
+            try:
+                with open(bnch.path, 'rb') as in_f:
+                    bnch.md5 = hashlib.md5(in_f.read()).hexdigest()  # nosec
+            except OSError:
+                bnch.md5 = None
+        if bnch.md5 == digest:
+            return name
+    return None
+
+
 def add_embedded_profile(icc_profile):
     """Make a profile embedded in an image (the bytes of an ICC profile)
     available to the conversion functions, and return the name to use
-    for it.  These are not added to the profiles listed by
-    get_profiles().
+    for it.  This is the name of a profile file, if it is the same as
+    one (e.g. the working profile, if the image was converted to it);
+    otherwise it is made up (and not added to the profiles listed by
+    get_profiles()).
     """
+    digest = hashlib.md5(icc_profile).hexdigest()  # nosec
+    name = _get_known_profile(digest)
+    if name is not None:
+        return name
     # NOTE: is there a way to get a name for this embedded profile?
     # make up a unique name
-    name = 'embedded-' + hashlib.md5(icc_profile).hexdigest()  # nosec
+    name = 'embedded-' + digest
     if name not in _profile_cache:
         _profile_cache[name] = ImageCms.ImageCmsProfile(BytesIO(icc_profile))
     return name

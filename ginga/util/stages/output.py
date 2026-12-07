@@ -12,8 +12,7 @@ from ginga.util import rgb_cms
 from ginga.util.action import AttrAction
 
 from .base import Stage
-from .iccprof import ICCProf
-from .input import Input
+from .iccprof import get_data_profile
 from .render import to_depth
 
 
@@ -168,17 +167,7 @@ class Output(Stage):
         of the input image, unless an ICC profile stage before this one
         converted it.
         """
-        profile = None
-        for stage in self.pipeline:
-            if stage is self:
-                break
-            if stage._bypass:
-                continue
-            if isinstance(stage, Input) and stage.image is not None:
-                profile = rgb_cms.get_image_profile(stage.image.get_header())
-            elif isinstance(stage, ICCProf) and stage.out_profile is not None:
-                profile = stage.out_profile
-        return profile
+        return get_data_profile(self.pipeline, self)
 
     def _get_profile_bytes(self, data):
         if data.ndim != 3 or data.shape[2] < 3:

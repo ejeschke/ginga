@@ -532,6 +532,8 @@ class TestPipelineStages:
         img = self._load(path)
         assert (img.get_header()['icc_profile'] ==
                 self._profile_bytes(cms['TestAdobe']))
+        # (which is recognized as that profile)
+        assert rgb_cms.get_image_profile(img.get_header()) == 'TestAdobe'
 
     def test_header_profile_unconverted(self, cms, tmp_path, monkeypatch):
         monkeypatch.setattr(rgb_cms, 'working_profile', None)
@@ -609,3 +611,145 @@ class TestPipelineStages:
         pipeline.run_from(pipeline[-1])
         data, saved, icc = self._save(pipeline, tmp_path)
         assert icc == self._profile_bytes(cms['TestAdobe'])
+
+
+def save_png16(path, data16, icc_profile=None):
+    """Save 16-bit RGB data (which Pillow can't) as a PNG file, with an
+    embedded ICC profile."""
+    import cv2
+    import zlib
+    cv2.imwrite(path, data16[..., ::-1])
+    if icc_profile is not None:
+        with open(path, 'rb') as in_f:
+            png = in_f.read()
+        body = b'icc\0\0' + zlib.compress(icc_profile)
+        chunk = (struct.pack('>I', len(body)) + b'iCCP' + body +
+                 struct.pack('>I', zlib.crc32(b'iCCP' + body) & 0xffffffff))
+        # after the signature (8 bytes) and IHDR chunk (25 bytes)
+        with open(path, 'wb') as out_f:
+            out_f.write(png[:33] + chunk + png[33:])
+
+
+@pytest.mark.skipif(not io_rgb.have_opencv, reason="needs OpenCv")
+class TestOpenCv:
+    """The OpenCv loader gets the profile of an image with Pillow."""
+
+    def _load(self, path):
+        opener = io_rgb.OpenCvFileHandler(logger)
+        opener.open_file(path)
+        return opener.load_idx(0)
+
+    @pytest.mark.parametrize('fmt', ['png', 'tif', 'jpg'])
+    def test_embedded(self, cms, tmp_path, fmt):
+        path = os.path.join(tmp_path, 'image.' + fmt)
+        with open(cms['TestWide'], 'rb') as in_f:
+            Image.fromarray(random_rgb((30, 40, 3))).save(
+                path, icc_profile=in_f.read(), quality=95)
+        data = np.asarray(Image.open(path).convert('RGB'))
+        img = self._load(path)
+        exp = reference(data, cms['TestWide'], cms['TestAdobe'])
+        # (OpenCv may decode a JPEG file a little differently)
+        atol = 3 if fmt == 'jpg' else 0
+        np.testing.assert_allclose(img.get_data(), exp, atol=atol)
+        assert rgb_cms.get_image_profile(img.get_header()) == 'TestAdobe'
+
+    def test_exif_colorspace(self, cms, tmp_path, monkeypatch):
+        rgb_cms.set_profile_alias('AdobeRGB', 'TestAdobe')
+        monkeypatch.setattr(rgb_cms, 'working_profile', 'TestWide')
+        path = os.path.join(tmp_path, 'image.jpg')
+        exif = Image.Exif()
+        exif.get_ifd(0x8769)[0xa001] = 0xffff   # ColorSpace: uncalibrated
+        image_pil = Image.fromarray(random_rgb((30, 40, 3)))
+        image_pil.save(path, exif=exif, quality=95)
+        data = np.asarray(Image.open(path))
+        img = self._load(path)
+        np.testing.assert_allclose(
+            img.get_data(), reference(data, cms['TestAdobe'],
+                                      cms['TestWide']), atol=3)
+
+    @pytest.mark.parametrize('with_profile', [False, True])
+    def test_16bit(self, cms, tmp_path, with_profile):
+        # a 16-bit image is loaded as it is (it can't be converted), with
+        # its profile in the header
+        data16 = random_rgb((30, 40, 3)).astype(np.uint16) * 257 + 100
+        path = os.path.join(tmp_path, 'image.png')
+        icc = self._profile_bytes(cms['TestWide']) if with_profile else None
+        save_png16(path, data16, icc)
+        img = self._load(path)
+        assert img.get_order() == 'RGB'
+        np.testing.assert_array_equal(img.get_data(), data16)
+        assert img.get_header().get('icc_profile', None) == icc
+        assert (rgb_cms.get_image_profile(img.get_header()) ==
+                ('TestWide' if with_profile else None))
+
+    def test_16bit_pipeline(self, cms, tmp_path):
+        # the ICC profile stage converts a 16-bit image from its own
+        # profile (reduced to 8 bits), and it is saved with the profile it
+        # was converted to
+        data16 = random_rgb((30, 40, 3)).astype(np.uint16) * 257 + 100
+        path = os.path.join(tmp_path, 'image.png')
+        save_png16(path, data16, self._profile_bytes(cms['TestWide']))
+        img = self._load(path)
+        stages = TestPipelineStages()
+        pipeline = stages._pipeline(img, 'image', 'TestAdobe')
+        data, saved, icc = stages._save(pipeline, tmp_path)
+        from ginga.util.stages.render import to_depth
+        np.testing.assert_array_equal(
+            data, reference(to_depth(data16, np.uint8), cms['TestWide'],
+                            cms['TestAdobe']))
+        assert icc == self._profile_bytes(cms['TestAdobe'])
+
+    def _profile_bytes(self, path):
+        with open(path, 'rb') as in_f:
+            return in_f.read()
+
+
+class TestICCProfStage:
+    """The input profile of the ICC profile stage."""
+
+    @pytest.mark.parametrize('icc_in,from_prof', [('image', 'srgb'),
+                                                  ('working', 'TestAdobe'),
+                                                  ('TestWide', 'TestWide')])
+    def test_input_profile(self, cms, icc_in, from_prof, monkeypatch):
+        # an image without a profile (not converted on loading) is sRGB
+        data = random_rgb((30, 40, 3))
+        img = RGBImage(data_np=data, logger=logger)
+        pipeline = TestPipelineStages()._pipeline(img, icc_in, 'TestWide')
+        res = pipeline.get_data(pipeline[1])
+        prof = srgb() if from_prof == 'srgb' else cms[from_prof]
+        if icc_in == 'TestWide':
+            assert res is data
+        else:
+            np.testing.assert_array_equal(
+                res, reference(data, prof, cms['TestWide']))
+        # (and the data is then in the output profile)
+        assert pipeline[-1].get_data_profile() == 'TestWide'
+
+    def test_default(self):
+        from ginga.util.stages.iccprof import ICCProf
+        assert ICCProf().icc_input_profile == 'image'
+
+    def test_chain(self, cms):
+        # a second stage takes the profile the first converted to
+        from ginga.util.pipeline import Pipeline
+        from ginga.util.stages.iccprof import ICCProf
+        from ginga.util.stages.input import Input
+        from ginga.util.stages.output import Output
+        data = random_rgb((30, 40, 3))
+        stages = [Input(), ICCProf(), ICCProf(), Output()]
+        stages[1].icc_output_profile = 'TestWide'
+        stages[2].icc_output_profile = 'TestAdobe'
+        pipeline = Pipeline(logger, stages)
+        stages[0].set_image(RGBImage(data_np=data, logger=logger))
+        wide = reference(data, srgb(), cms['TestWide'])
+        np.testing.assert_array_equal(pipeline.get_data(stages[1]), wide)
+        np.testing.assert_array_equal(
+            pipeline.get_data(stages[2]),
+            reference(wide, cms['TestWide'], cms['TestAdobe']))
+        assert stages[3].get_data_profile() == 'TestAdobe'
+        # bypassing the first: the second converts from sRGB
+        stages[1].bypass(True)
+        pipeline.run_all()
+        np.testing.assert_array_equal(
+            pipeline.get_data(stages[2]),
+            reference(data, srgb(), cms['TestAdobe']))

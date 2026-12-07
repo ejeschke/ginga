@@ -333,7 +333,12 @@ steps:
   if its EXIF ``ColorSpace`` tag says so (and there is an ``AdobeRGB``
   profile), or else from sRGB.  An embedded profile is kept in memory, and
   is not added to the profiles that can be chosen.  Gray images, images of
-  more than 8 bits per channel and FITS data are not converted.
+  more than 8 bits per channel and FITS data are not converted.  The
+  header of an RGB image holds the profile its data is in (``icc_profile``:
+  the embedded profile, or the working profile if it was converted; see
+  ``rgb_cms.get_image_profile()``).  The OpenCv loader reads the embedded
+  profile with Pillow, which reads it even from files whose data it can't
+  read, such as 16-bit RGB PNG and TIFF files.
 
 * When the viewer draws, the **iccprofile** stage converts what is shown in
   the window from the working profile to the viewer's output profile

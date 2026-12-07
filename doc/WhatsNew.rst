@@ -20,6 +20,20 @@ since 7.7.0 (unreleased)
     was truncated, which wrapped the values around.
   * The "output" stage no longer fails for an image that was not loaded
     from a file.
+  * The "icc-profile" stage has a new input profile, ``image`` (now the
+    default): the profile the data is in, i.e. that of the image (as
+    loaded: the working profile, if it was converted to it), or sRGB if it
+    has none, unless an "icc-profile" stage before it converted it.  It
+    assumed the working profile, which was wrong for an image that was
+    not converted when it was loaded, e.g. without a working profile, or
+    with more than 8 bits per channel.
+  * The OpenCv RGB loader gets the ICC profile embedded in an image (and
+    its EXIF color space, if exifread is not installed) with Pillow, also
+    for 16-bit images; it ignored it, so the image was taken to be sRGB.
+    A 16-bit image is still not converted when it is loaded, but its
+    header gives its profile.
+  * A profile embedded in an image that is the same as one of the profile
+    files (e.g. the working profile) goes by that profile's name.
 - Ginga now comes with ICC color profiles: ``sRGB``, ``AdobeCompat``
   (compatible with Adobe RGB (1998), and also available as
   ``AdobeRGB``), ``DisplayP3``, ``Rec2020`` and ``ProPhoto``, from the

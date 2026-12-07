@@ -12,19 +12,50 @@ from .render import to_depth
 icc_profiles = list(rgb_cms.get_profiles())
 icc_profiles.insert(0, None)
 icc_profiles.insert(0, 'working')
+# 'image': the profile of the data that reaches the stage (see
+# get_data_profile())
+icc_input_profiles = ['image'] + icc_profiles
 icc_intents = list(rgb_cms.get_intents())
+
+
+def get_data_profile(pipeline, stage):
+    """Get the name of the color profile of the data that reaches `stage`
+    in `pipeline`, or None if it has none (and is to be taken as sRGB).
+
+    This is the profile of the image of the input stage (as given by its
+    header: if the image was converted to the working profile when it was
+    loaded, this is the working profile), unless an ICC profile stage
+    before `stage` converted it.
+    """
+    from .input import Input
+    profile = None
+    for stg in pipeline:
+        if stg is stage:
+            break
+        if stg._bypass:
+            continue
+        if isinstance(stg, Input) and stg.image is not None:
+            profile = rgb_cms.get_image_profile(stg.image.get_header())
+        elif isinstance(stg, ICCProf) and stg.out_profile is not None:
+            profile = stg.out_profile
+    return profile
 
 
 class ICCProf(Stage):
     """Convert the given RGB data from the input ICC profile
     to the output ICC profile.
+
+    The input profile 'image' (the default) is the profile the data is in:
+    that of the image (see get_data_profile()), or sRGB if it has none.
+    The profile 'working' is the working profile (see rgb_cms).  Data of
+    more than 8 bits per channel is reduced to 8 bits for the conversion.
     """
     _stagename = 'icc-profile'
 
     def __init__(self):
         super().__init__()
 
-        self._icc_input_profile = 'working'
+        self._icc_input_profile = 'image'
         self._icc_output_profile = 'working'
         self._icc_output_intent = 'perceptual'
         self._icc_proof_profile = None
@@ -50,15 +81,16 @@ class ICCProf(Stage):
 
         value = self._icc_input_profile
         combobox = b.input_icc_profile
-        for name in icc_profiles:
+        for name in icc_input_profiles:
             combobox.append_text(str(name))
         try:
-            index = icc_profiles.index(value)
+            index = icc_input_profiles.index(value)
             combobox.set_index(index)
         except Exception:
             pass
         combobox.add_callback('activated', self.set_icc_profile_cb)
-        combobox.set_tooltip("ICC profile for the stage input")
+        combobox.set_tooltip("ICC profile for the stage input ('image': "
+                             "the profile of the image)")
 
         value = self._icc_output_profile
         combobox = b.output_icc_profile
@@ -127,7 +159,7 @@ class ICCProf(Stage):
     def icc_input_profile(self, val):
         self._icc_input_profile = val
         if self.gui_up:
-            idx = icc_profiles.index(val)
+            idx = icc_input_profiles.index(val)
             self.w.input_icc_profile.set_index(idx)
 
     @property
@@ -186,7 +218,7 @@ class ICCProf(Stage):
 
     def set_icc_profile_cb(self, setting, idx):
         idx = self.w.input_icc_profile.get_index()
-        input_profile_name = icc_profiles[idx]
+        input_profile_name = icc_input_profiles[idx]
         idx = self.w.output_icc_profile.get_index()
         output_profile_name = icc_profiles[idx]
         idx = self.w.rendering_intent.get_index()
@@ -230,11 +262,12 @@ class ICCProf(Stage):
         self.out_profile = None
 
         input_profile = self._icc_input_profile
-        if input_profile == 'working':
+        if input_profile == 'image':
+            input_profile = get_data_profile(self.pipeline, self)
+            if input_profile is None:
+                input_profile = 'sRGB'
+        elif input_profile == 'working':
             input_profile = rgb_cms.working_profile
-        # TODO
-        #if input_profile is None:
-        #    input_profile = 'sRGB'
 
         output_profile = self._icc_output_profile
         if output_profile == 'working':
@@ -243,6 +276,9 @@ class ICCProf(Stage):
         if (self._bypass or data is None or
             None in [input_profile, output_profile] or
             input_profile == output_profile):
+            if not self._bypass and input_profile == output_profile:
+                # (the data is in the output profile already)
+                self.out_profile = output_profile
             self.pipeline.set(icc_output_profile=output_profile)
             self.pipeline.send(res_np=data)
             return
