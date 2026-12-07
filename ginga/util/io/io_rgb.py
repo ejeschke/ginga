@@ -353,12 +353,11 @@ class OpenCvFileHandler(BaseRGBFileHandler):
             raise ImageError("Install 'opencv' to be able to load images")
 
         # OpenCv supports high-bit depth multiband images if you use
-        # IMREAD_UNCHANGED.
-        # NOTE: IMREAD_IGNORE_ORIENTATION does not seem to be obeyed here!
-        # Seems to need to be combined with IMREAD_COLOR, which forces an
-        # 8bpp image
-        data_np = cv2.imread(filepath,
-                             cv2.IMREAD_UNCHANGED + cv2.IMREAD_IGNORE_ORIENTATION)
+        # IMREAD_UNCHANGED, which also ignores the EXIF orientation.
+        # NOTE: IMREAD_UNCHANGED (-1) can't be combined with other flags:
+        # e.g. adding IMREAD_IGNORE_ORIENTATION (128) gives 127, which
+        # asks for a reduced size, color image
+        data_np = cv2.imread(filepath, cv2.IMREAD_UNCHANGED)
         if data_np is None:
             self.rgb_f.set(cv2.CAP_PROP_POS_FRAMES, 0)
             okay, data_np = self.rgb_f.read()
