@@ -235,6 +235,72 @@ The GPU renderers use the same ``whence`` values but interpret them
 differently -- since images live in GPU textures, most changes become
 transform/uniform updates rather than re-running CPU stages.
 
+Color mapping
+^^^^^^^^^^^^^
+
+Two stages of a ``normimage``'s sub-pipeline turn data values into colors:
+
+* **Cuts** maps the data between the low and high cut levels onto the
+  integer *indexes* ``0`` to ``hashsize - 1`` (the size of the color
+  distribution, normally ``2 ** color_depth``), via the ``cut_levels()``
+  method of the image's (or viewer's) ``AutoCuts`` object.  Values outside
+  the cut levels are clipped to the ends of that range.  The indexes are
+  passed on as ``uint32``.
+* **RGBMap** colors the indexes with the image's (or viewer's)
+  ``RGBMapper``, by calling its ``get_rgb_array(idx, order=...)`` method,
+  which returns an RGB[A] array in the requested channel order at the
+  mapper's output depth (``bpp``: ``uint8`` for 8, ``uint16`` for up to 16).
+
+An ``RGBMapper`` (in ``ginga.RGBMap``) has its own small pipeline of stages
+(in ``ginga.util.stages.color``):
+
+#. **Distribute** applies the color distribution curve (linear, log,
+   histeq, ...; see ``ginga.ColorDist``) to the indexes, giving indexes at
+   the mapper's resolution (``color_depth``).
+#. **ShiftMap** applies the contrast and brightness (a stretch and shift of
+   the color map).
+#. **IntensityMap** applies the intensity map.
+#. **ColorMap** looks up the RGB values in the color map (inverted and
+   rotated as set), at the output depth.
+
+Running all of these for every pixel of every redraw would be costly, so
+the mapper precomputes the last three stages for each possible index into a
+*cache array* (``cache_arr``, ``2 ** color_depth`` RGB values).  This is
+recomputed whenever the color map, intensity map, contrast, brightness,
+color map rotation or inversion changes.
+
+``get_rgb_array()`` goes a step further and combines the distribution curve
+and the cache array into a *lookup table*: for every index ``0`` to
+``hashsize - 1``, the complete RGB[A] value for the requested channel
+order, alpha (fully opaque) included.  When an entry fits in one integer
+(four 8-bit channels in 32 bits, or four 16-bit ones in 64 bits), the
+channels are packed into one, so that coloring an image is a single
+``numpy.take()`` whose result is viewed as the RGB[A] array.  The table is built the first
+time it is needed and rebuilt only when something it depends on is
+replaced: the cache array, the distribution or its curve, the channel order
+or the mapper's stages (e.g. after a change of ``color_depth`` or ``bpp``).
+The table is not used, and the stages are applied in turn instead, for
+
+* the ``histeq`` distribution, whose curve is computed from the indexes of
+  each image it is applied to, and
+* indexes that are not a 2D integer array (e.g. an RGB image shown as a
+  ``normimage``, whose channels are mapped separately).
+
+The GPU renderers do not use ``get_rgb_array()``: they apply the cut levels
+in a shader and build their color map textures from the mapper's
+``get_hasharray()`` (the distribution curve) and ``get_colors()`` (the cache
+array).
+
+Finally, the **Merge** stage composites the colored image into the
+background array.  It scales the image's values to the depth of the
+background array if they differ (e.g. a 16-bit image, or one colored at
+``bpp`` 16, into the 8-bit output), puts back any alpha channel that was
+removed from the image by the **Reorder** stage, multiplies the alpha
+channel by the ``alpha`` of the canvas object, and blends the image into
+the background with ``trcalc.overlay_image()``.  An image that is fully
+opaque is copied rather than blended.  The plain ``image`` type takes the
+same path without the **Cuts** and **RGBMap** stages.
+
 
 The Vulkan renderer
 -------------------

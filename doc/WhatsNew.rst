@@ -4,6 +4,21 @@ What's New
 
 since 7.7.0 (unreleased)
 ========================
+- Faster rendering with the standard (CPU) renderers: color mapping an
+  image is now a single lookup in a table that combines the color
+  distribution, contrast/brightness, intensity map and color map, and an
+  opaque image is copied into the output rather than blended.  A redraw
+  of a full HD window takes about a third of the time it did.  The
+  results are unchanged.  ``RGBMapper.get_rgb_array()`` uses the table
+  for 2D integer input (other than with the ``histeq`` distribution); the
+  "Cuts" render stage now passes the indexes on as ``uint32`` instead of
+  ``uint64``.
+- The standard (CPU) renderers now apply the ``alpha`` of ``image`` and
+  ``normimage`` canvas objects, as the GPU renderers do; it was ignored.
+- The standard renderers draw images whose alpha channel comes first
+  (e.g. ARGB), which weren't drawn at all, and scale 16-bit images (and
+  images colored by an ``RGBMapper`` with ``bpp=16``) to the 8-bit output
+  instead of letting their values wrap around.
 - Fixed the mouse wheel panning instead of zooming under Qt with Wayland
   (seen with PyQt6 6.12).  Qt's Wayland plugin labels wheel events as
   coming from a touchpad and gives them pixel deltas, so they were taken
