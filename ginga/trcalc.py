@@ -723,7 +723,12 @@ def overlay_image_2d_np(dstarr, pos, srcarr, dst_order='RGBA',
     if (src_ch > 3) and ('A' in src_order):
         sa_idx = src_order.index('A')
         alpha = srcarr[:src_ht, :src_wd, sa_idx]
-        if np.all(np.isclose(alpha, src_max_val)):
+        if np.issubdtype(alpha.dtype, np.integer):
+            # exact, and much cheaper than isclose()
+            opaque = alpha.min() == src_max_val
+        else:
+            opaque = np.all(np.isclose(alpha, src_max_val))
+        if opaque:
             # optimization to avoid blending if all alpha elements are max
             alpha = 1.0
         else:
@@ -744,7 +749,17 @@ def overlay_image_2d_np(dstarr, pos, srcarr, dst_order='RGBA',
     if np.isscalar(alpha) and alpha == 1.0:
         # optimization to avoid alpha blending
         # Place our srcarr into this dstarr at dst offsets
-        _dst[:, :, :] = _src
+        if (fill and da_idx >= 0 and src_ch > 3 and 'A' in src_order and
+                get_order == dst_order and src_type == dst_type):
+            # the destination alpha was just filled with the max value,
+            # which is what the source alpha holds (it was found to be
+            # all opaque above, and srcarr is now in dst_order): copying
+            # all the channels gives the same result as copying just
+            # the color ones, and is much faster
+            dstarr[dst_y:dst_y + src_ht, dst_x:dst_x + src_wd, :] = \
+                srcarr[:src_ht, :src_wd, :]
+        else:
+            _dst[:, :, :] = _src
     else:
         # calculate alpha blending
         #   Co = CaAa + CbAb(1 - Aa)

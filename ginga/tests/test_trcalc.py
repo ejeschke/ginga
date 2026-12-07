@@ -58,3 +58,80 @@ class TestTrcalc:
         m = hashlib.sha256()
         m.update(str(new_data.tolist()).encode())
         assert m.hexdigest() == res
+
+
+def _overlay_ref(dstarr, pos, srcarr, dst_order, src_order, alpha, fill):
+    """Straightforward overlay, to check trcalc.overlay_image_2d_np()."""
+    dst = dstarr.astype(float)
+    dmax = float(np.iinfo(dstarr.dtype).max
+                 if np.issubdtype(dstarr.dtype, np.integer) else 1.0)
+    smax = float(np.iinfo(srcarr.dtype).max
+                 if np.issubdtype(srcarr.dtype, np.integer) else 1.0)
+    x0, y0 = pos
+    ht, wd = srcarr.shape[:2]
+    for y in range(ht):
+        for x in range(wd):
+            dy, dx = y0 + y, x0 + x
+            if not (0 <= dy < dst.shape[0] and 0 <= dx < dst.shape[1]):
+                continue
+            px = dict(zip(src_order, srcarr[y, x].astype(float)))
+            a = px['A'] / smax if 'A' in src_order else alpha
+            if fill and 'A' in dst_order:
+                dst[dy, dx, dst_order.index('A')] = dmax
+            for c in 'RGB':
+                i = dst_order.index(c)
+                dst[dy, dx, i] = a * px[c] + (1.0 - a) * dst[dy, dx, i]
+    return dst.astype(dstarr.dtype)
+
+
+class TestOverlay:
+
+    def _check(self, dst_order, src_order, src_alpha=None, fill=True,
+               alpha=1.0, pos=(3, 2), dtype=np.uint8, src_shape=(6, 7)):
+        rng = np.random.default_rng(7)
+        mx = np.iinfo(dtype).max
+        dstarr = rng.integers(0, mx, (10, 12, len(dst_order)),
+                              endpoint=True).astype(dtype)
+        srcarr = rng.integers(0, mx, src_shape + (len(src_order),),
+                              endpoint=True).astype(dtype)
+        if 'A' in src_order:
+            a_idx = src_order.index('A')
+            srcarr[..., a_idx] = mx if src_alpha is None else src_alpha
+        expected = _overlay_ref(dstarr, pos, srcarr, dst_order, src_order,
+                                alpha, fill)
+        out = trcalc.overlay_image_2d_np(dstarr.copy(), pos, srcarr,
+                                         dst_order=dst_order,
+                                         src_order=src_order,
+                                         alpha=alpha, fill=fill)
+        # the blend is computed in floating point and truncated
+        np.testing.assert_allclose(out.astype(float), expected, atol=1)
+        if src_alpha is None and alpha == 1.0:
+            np.testing.assert_array_equal(out, expected)
+
+    def test_opaque_same_order(self):
+        self._check('RGBA', 'RGBA')
+        self._check('BGRA', 'BGRA')
+        self._check('ARGB', 'ARGB')
+
+    def test_opaque_same_order_16bit(self):
+        self._check('RGBA', 'RGBA', dtype=np.uint16)
+
+    def test_opaque_no_fill_keeps_dst_alpha(self):
+        self._check('RGBA', 'RGBA', fill=False)
+
+    def test_opaque_other_order(self):
+        self._check('RGBA', 'BGRA')
+        self._check('BGRA', 'RGBA')
+
+    def test_opaque_clipped_at_edges(self):
+        self._check('RGBA', 'RGBA', pos=(-2, -3))
+        self._check('RGBA', 'RGBA', pos=(8, 7))
+
+    def test_partial_alpha_blends(self):
+        self._check('RGBA', 'RGBA', src_alpha=128)
+        self._check('RGBA', 'RGBA', src_alpha=254)
+
+    def test_no_src_alpha(self):
+        self._check('RGBA', 'RGB')
+        self._check('RGBA', 'RGB', alpha=0.5)
+        self._check('RGB', 'RGB')
