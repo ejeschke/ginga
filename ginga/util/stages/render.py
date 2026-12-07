@@ -592,13 +592,25 @@ class Merge(Stage):
             alpha = trcalc.array_convert(alpha, rgbarr.dtype)
             rgbarr[..., a_idx] = alpha
 
+        # apply the alpha of the canvas object to the alpha channel,
+        # if there is one (otherwise overlay_image() applies it)
+        obj_alpha = 1.0 if cvs_img.alpha is None else float(cvs_img.alpha)
+        if (obj_alpha < 1.0 and 'A' in state.order and
+                rgbarr.shape[2] == len(state.order)):
+            a_idx = state.order.index('A')
+            # NOTE: rgbarr may be the cached result of an earlier stage,
+            # which is merged again on a redraw: don't change it
+            rgbarr = rgbarr.copy()
+            rgbarr[..., a_idx] = np.round(
+                rgbarr[..., a_idx] * max(obj_alpha, 0.0)).astype(rgbarr.dtype)
+
         # composite the image into the destination array at the
         # calculated position
         trcalc.overlay_image(dstarr, cvs_pos, rgbarr,
                              dst_order=dst_order, src_order=image_order,
-                             # NOTE: these actually not used because rgbarr
-                             # contains an alpha channel
-                             alpha=cvs_img.alpha, fill=True,
+                             # NOTE: alpha is only used if rgbarr has no
+                             # alpha channel
+                             alpha=obj_alpha, fill=True,
                              flipy=False)   # cvs_img.flipy
 
         cache = cvs_img.get_cache(self.viewer)
