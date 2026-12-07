@@ -342,6 +342,24 @@ class Clip(AutoCutsBase):
         return float(loval), float(hival)
 
     def cut_levels(self, data, loval, hival, vmin=0.0, vmax=255.0):
+        """Scale `data` from the range of its type to `vmin`-`vmax`:
+        unsigned integer data from its whole range (e.g. 16-bit data from
+        0-65535, while 8-bit data to `vmax` 255 is just as it is), and
+        floating point data from 0.0-1.0.  Values outside the range (e.g.
+        the out of gamut colors of a floating point RGB image) are
+        clipped.  The cut levels are ignored.
+        """
+        dtype = data.dtype
+        if np.issubdtype(dtype, np.floating):
+            data = np.nan_to_num(data, nan=0.0)
+            res = np.clip(data, 0.0, 1.0) * (vmax - vmin) + vmin
+            return np.rint(res).astype(np.uint32)
+        if np.issubdtype(dtype, np.integer):
+            mx = np.iinfo(dtype).max
+            if mx > vmax:
+                data = np.clip(data, 0, mx).astype(np.float64)
+                res = data * ((vmax - vmin) / mx) + vmin
+                return np.rint(res).astype(np.uint32)
         return data.clip(vmin, vmax)
 
 

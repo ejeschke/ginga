@@ -869,6 +869,36 @@ class TestICCProfStage:
             reference(data, srgb(), cms['TestAdobe']))
 
 
+class TestPreview:
+    """The viewer of the Pipeline plugin's preview stage (which draws the
+    data with the Clip auto cuts and no color mapping) draws data of any
+    depth."""
+
+    def _draw(self, data):
+        from ginga import AutoCuts, RGBMap
+        v = CanvasView(logger=logger)
+        v.configure(data.shape[1], data.shape[0])
+        v.set_rgbmap(RGBMap.PassThruRGBMapper(logger))
+        v.set_autocuts(AutoCuts.Clip(logger=logger))
+        v.set_image(RGBImage(data_np=data, logger=logger))
+        v.scale_to(1.0, 1.0)
+        v.redraw_now(whence=0)
+        return v.renderer.get_surface_as_array('RGB').astype(int)
+
+    def test_depths(self):
+        data8 = random_rgb((40, 60, 3))
+        exp = self._draw(data8)
+        np.testing.assert_array_equal(exp, data8)
+        data16 = data8.astype(np.uint16) * 257
+        np.testing.assert_array_equal(self._draw(data16), exp)
+        data = (data8 / 255).astype(np.float32)
+        np.testing.assert_array_equal(self._draw(data), exp)
+        # floating point values outside 0.0-1.0 are drawn as 0.0 or 1.0
+        data[:20] = data[:20] * 1.5 - 0.25
+        np.testing.assert_array_equal(
+            self._draw(data), self._draw(np.clip(data, 0.0, 1.0)))
+
+
 class TestShaper:
     """Color conversion at any depth between matrix/TRC profiles
     (ginga.util.icc_shaper), as used by rgb_cms for data of more than 8
