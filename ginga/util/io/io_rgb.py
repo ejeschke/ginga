@@ -78,6 +78,17 @@ class BaseRGBFileHandler(io_base.BaseIOHandler):
 
         self.clr_mgr = rgb_cms.ColorManager(self.logger)
 
+    def _profile_to_working(self, data_np, kwds):
+        """Convert RGB[A] data to the working color profile, if one is set
+        (see rgb_cms), from the profile described by the header `kwds`.
+        If it is converted, the header then holds the working profile."""
+        out_np = self.clr_mgr.profile_to_working_numpy(data_np, kwds)
+        if out_np is not data_np:
+            # the data is now in the working profile
+            kwds['icc_profile'] = rgb_cms.get_profile_bytes(
+                rgb_cms.working_profile)
+        return out_np
+
     def load_file(self, filespec, dstobj=None, **kwargs):
         info = iohelper.get_fileinfo(filespec)
         if not info.ondisk:
@@ -431,7 +442,7 @@ class OpenCvFileHandler(BaseRGBFileHandler):
                 if kwds is None:
                     kwds = Header()
                     metadata['header'] = kwds
-                data_np = self.clr_mgr.profile_to_working_numpy(data_np, kwds)
+                data_np = self._profile_to_working(data_np, kwds)
 
         return data_np
 
@@ -639,7 +650,7 @@ class PillowFileHandler(BaseRGBFileHandler):
 
         # convert to working color profile, if can
         if order in ('RGB', 'RGBA') and self.clr_mgr.can_profile():
-            data_np = self.clr_mgr.profile_to_working_numpy(data_np, kwds)
+            data_np = self._profile_to_working(data_np, kwds)
 
         data_np = narrow_int32(data_np)
 

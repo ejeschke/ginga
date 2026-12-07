@@ -4,6 +4,22 @@ What's New
 
 since 7.7.0 (unreleased)
 ========================
+- Color profile fixes for the Pipeline plugin and RGB image loading:
+
+  * When an image is converted to the working profile on loading, its
+    header now holds the working profile, rather than the embedded
+    profile, which no longer describes the data.
+  * The "output" stage saves an RGB image with the color profile of its
+    data: that of the input image (e.g. the working profile), unless an
+    "icc-profile" stage converted it.  Before, an image was saved without
+    a profile unless an "icc-profile" stage was used, and the profile was
+    read only from ``~/.ginga/profiles`` (so saving failed with other
+    profiles, e.g. the built-in sRGB).
+  * The "icc-profile" and "output" stages reduce 16-bit data to 8 bits
+    (for the conversion, and for PNG and JPEG files) by scaling it; it
+    was truncated, which wrapped the values around.
+  * The "output" stage no longer fails for an image that was not loaded
+    from a file.
 - Ginga now comes with ICC color profiles: ``sRGB``, ``AdobeCompat``
   (compatible with Adobe RGB (1998), and also available as
   ``AdobeRGB``), ``DisplayP3``, ``Rec2020`` and ``ProPhoto``, from the

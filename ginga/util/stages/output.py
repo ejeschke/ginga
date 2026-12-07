@@ -8,10 +8,13 @@ from PIL import Image
 from astropy.io import fits
 
 from ginga.gw import Widgets
-from ginga.util.paths import ginga_home
+from ginga.util import rgb_cms
 from ginga.util.action import AttrAction
 
 from .base import Stage
+from .iccprof import ICCProf
+from .input import Input
+from .render import to_depth
 
 
 class Output(Stage):
@@ -131,7 +134,8 @@ class Output(Stage):
         if self.gui_up:
             self.w.output_folder.set_text(output_folder)
 
-        filename = self.pipeline.get('input_filename', '')
+        # (None for an image that was not loaded from a file)
+        filename = self.pipeline.get('input_filename', None) or ''
         if len(filename) > 0:
             f_name, f_ext = os.path.splitext(filename)
             # TODO: paramaterize the mangled filename
@@ -158,27 +162,60 @@ class Output(Stage):
             self.logger.error("Error saving file '{}': {}".format(path, e),
                               exc_info=True)
 
+    def get_data_profile(self):
+        """Get the name of the color profile of the data that reaches this
+        stage, or None if it has none (and is to be taken as sRGB): that
+        of the input image, unless an ICC profile stage before this one
+        converted it.
+        """
+        profile = None
+        for stage in self.pipeline:
+            if stage is self:
+                break
+            if stage._bypass:
+                continue
+            if isinstance(stage, Input) and stage.image is not None:
+                profile = rgb_cms.get_image_profile(stage.image.get_header())
+            elif isinstance(stage, ICCProf) and stage.out_profile is not None:
+                profile = stage.out_profile
+        return profile
+
+    def _get_profile_bytes(self, data):
+        if data.ndim != 3 or data.shape[2] < 3:
+            # (only RGB data has an RGB color profile)
+            return None, None
+        name = self.get_data_profile()
+        if name is None:
+            return None, None
+        try:
+            return name, rgb_cms.get_profile_bytes(name)
+        except Exception as e:
+            self.logger.warning("Can't get color profile '{}' to save with "
+                                "the image: {}".format(name, e))
+            return None, None
+
     def _save_as(self, path, data, format='jpeg', quality=90):
-        # get the color profile passed through the pipeline
-        output_profile = self.pipeline.get('icc_output_profile', None)
-        if output_profile is not None:
-            profile_file = os.path.join(ginga_home, "profiles",
-                                        output_profile + ".icc")
-            with open(profile_file, 'rb') as in_f:
-                profile = in_f.read()
-        else:
-            profile = None
+        # get the color profile of the data, to embed in the file
+        output_profile, profile = self._get_profile_bytes(data)
+
+        if format in ('jpeg', 'png'):
+            # (scale, rather than truncate, data of other types)
+            data = to_depth(data, np.uint8)
 
         if format == 'jpeg':
-            img = Image.fromarray(data[:, :, 0:3].astype(np.uint8))
+            if data.ndim == 3 and data.shape[2] == 4:
+                # no alpha in JPEG
+                data = data[:, :, 0:3]
+            elif data.ndim == 3 and data.shape[2] == 2:
+                data = data[:, :, 0]
+            img = Image.fromarray(np.ascontiguousarray(data))
             img.save(path, format='jpeg', quality=quality,
                      icc_profile=profile)
 
         elif format == 'png':
             # alpha layer OK for PNG
-            img = Image.fromarray(data.astype(np.uint8))
-            img.save(path, format='png', quality=quality,
-                     icc_profile=profile)
+            img = Image.fromarray(np.ascontiguousarray(data))
+            img.save(path, format='png', icc_profile=profile)
 
         elif format == 'fits':
             if data.dtype == np.dtype(np.uint8):

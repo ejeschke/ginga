@@ -5,9 +5,9 @@ import numpy as np
 
 from ginga.gw import Widgets
 from ginga.util import rgb_cms
-from ginga import trcalc
 
 from .base import Stage, StageAction
+from .render import to_depth
 
 icc_profiles = list(rgb_cms.get_profiles())
 icc_profiles.insert(0, None)
@@ -30,6 +30,7 @@ class ICCProf(Stage):
         self._icc_proof_profile = None
         self._icc_proof_intent = 'perceptual'
         self._icc_black_point_compensation = False
+        self.out_profile = None
 
     def build_gui(self, container):
 
@@ -224,6 +225,9 @@ class ICCProf(Stage):
     def run(self, prev_stage):
         data = self.pipeline.get_data(prev_stage)
         self.verify_2d(data)
+        # the profile of the output, if it was converted (see
+        # Output.get_data_profile())
+        self.out_profile = None
 
         input_profile = self._icc_input_profile
         if input_profile == 'working':
@@ -243,39 +247,41 @@ class ICCProf(Stage):
             self.pipeline.send(res_np=data)
             return
 
-        # color profiling will not work with other types, currently
-        data = data.astype(np.uint8)
+        if data.ndim != 3 or data.shape[2] not in (3, 4):
+            self.logger.warning("Can only convert RGB[A] data; "
+                                "stage output left unprofiled")
+            self.pipeline.send(res_np=data)
+            return
 
-        alpha = None
-        ht, wd, dp = data.shape
-        if dp > 3:
-            # color profile conversion does not handle an alpha layer
-            alpha = data[:, :, 3]
-            data = data[:, :, 0:3]
+        if data.dtype != np.uint8:
+            if not np.issubdtype(data.dtype, np.unsignedinteger):
+                self.logger.warning("Can't convert data of type {}; stage "
+                                    "output left unprofiled".format(data.dtype))
+                self.pipeline.send(res_np=data)
+                return
+            # color profiling will not work with other types, currently
+            self.logger.info("Reducing {} data to 8 bits per channel for "
+                             "conversion".format(data.dtype))
+            data = to_depth(data, np.uint8)
 
-        try:
-            arr = rgb_cms.convert_profile_fromto(data,
-                                                 input_profile,
-                                                 output_profile,
-                                                 to_intent=self._icc_output_intent,
-                                                 proof_name=self._icc_proof_profile,
-                                                 proof_intent=self._icc_proof_intent,
-                                                 use_black_pt=self._icc_black_point_compensation,
-                                                 logger=self.logger)
-
+        # (an alpha channel is passed through)
+        arr = rgb_cms.convert_profile_fromto(data,
+                                             input_profile,
+                                             output_profile,
+                                             to_intent=self._icc_output_intent,
+                                             proof_name=self._icc_proof_profile,
+                                             proof_intent=self._icc_proof_intent,
+                                             use_black_pt=self._icc_black_point_compensation,
+                                             logger=self.logger)
+        if arr is data:
+            # (convert_profile_fromto() logged the error)
+            self.logger.info("Stage output left unprofiled")
+            self.pipeline.set(icc_output_profile=input_profile)
+        else:
+            self.out_profile = output_profile
             self.pipeline.set(icc_output_profile=output_profile)
             self.logger.debug("Converted from '%s' to '%s' profile" % (
                 input_profile, output_profile))
-
-        except Exception as e:
-            self.logger.warning("Error converting between profiles: %s" % (str(e)))
-            # TODO: maybe should have a traceback here
-            self.logger.info("Stage output left unprofiled")
-            self.pipeline.set(icc_output_profile=input_profile)
-            arr = data
-
-        if alpha is not None:
-            arr = trcalc.add_alpha(arr, alpha)
 
         self.pipeline.send(res_np=arr)
 

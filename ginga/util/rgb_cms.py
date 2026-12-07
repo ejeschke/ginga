@@ -412,6 +412,25 @@ def get_profile(name):
     return profile
 
 
+def get_profile_bytes(name):
+    """Get the ICC profile named `name` (see get_profile()) as bytes, e.g.
+    to embed it in an image file."""
+    if name in profile_dict:
+        with open(profile_dict[name].path, 'rb') as in_f:
+            return in_f.read()
+    return get_profile(name).tobytes()
+
+
+def get_image_profile(header):
+    """Get the name of the color profile of an RGB image, from its
+    `header` (see add_embedded_profile()), or None if it has none (and
+    should be taken to be sRGB)."""
+    icc_profile = header.get('icc_profile', None)
+    if icc_profile is None or not have_cms:
+        return None
+    return add_embedded_profile(icc_profile)
+
+
 def add_embedded_profile(icc_profile):
     """Make a profile embedded in an image (the bytes of an ICC profile)
     available to the conversion functions, and return the name to use
