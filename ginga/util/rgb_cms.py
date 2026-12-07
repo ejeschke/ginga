@@ -361,7 +361,7 @@ def get_shaper(name):
     return shaper
 
 
-def apply_shaper(image_np, src, dst, intent='perceptual'):
+def apply_shaper(image_np, src, dst, intent='perceptual', clip=True):
     """Convert an RGB or RGBA image of any depth from the matrix/TRC
     profile `src` to `dst` (see icc_shaper.convert()).  Returns a new
     array; large images are converted in bands of rows, in parallel (see
@@ -371,14 +371,15 @@ def apply_shaper(image_np, src, dst, intent='perceptual'):
     ht, wd = image_np.shape[:2]
     n = min(num_threads, max(1, (ht * wd) // _min_band_pixels), ht)
     if n <= 1:
-        return icc_shaper.convert(image_np, src, dst, intent=intent, out=out)
+        return icc_shaper.convert(image_np, src, dst, intent=intent, out=out,
+                                  clip=clip)
 
     rows = np.array_split(np.arange(ht), n)
 
     def _apply(idx):
         sl = slice(idx[0], idx[-1] + 1)
         icc_shaper.convert(image_np[sl], src, dst, intent=intent,
-                           out=out[sl])
+                           out=out[sl], clip=clip)
 
     # (list() to wait for all of them, and to raise any error)
     list(_get_pool().map(_apply, rows))
@@ -388,16 +389,24 @@ def apply_shaper(image_np, src, dst, intent='perceptual'):
 def convert_profile_fromto(image_np, from_name, to_name,
                            to_intent='perceptual',
                            proof_name=None, proof_intent=None,
-                           use_black_pt=False, logger=None):
+                           use_black_pt=False, logger=None, clip=True):
     """Convert an RGB or RGBA image from the profile `from_name` to
     `to_name` (names as for get_profile()).  Returns a new array, or
     `image_np` itself if it can't be converted.
 
     An 8-bit image is converted with Pillow (LittleCMS).  An image of
     more bits per channel (unsigned integers), or of floating point values
-    (0.0-1.0), is converted at its depth: with python-lcms2 (LittleCMS),
-    if it is installed (see `use_lcms2`), or else with icc_shaper, if both
-    profiles are matrix/TRC RGB profiles and there is no soft proofing.
+    (nominally 0.0-1.0), is converted at its depth: with python-lcms2
+    (LittleCMS), if it is installed (see `use_lcms2`), or else with
+    icc_shaper, if both profiles are matrix/TRC RGB profiles and there is
+    no soft proofing.
+
+    The colors of the result outside the destination gamut are clipped,
+    unless the image is of floating point values and `clip` is False:
+    then values outside 0.0-1.0 are kept (as far as the profiles' tone
+    curves allow), so that such colors survive a later conversion to a
+    wider gamut (e.g. in an editing workflow).  The viewer displays such
+    values as 0.0 or 1.0 (they are clipped by the cut levels).
     """
     if image_np.ndim != 3 or image_np.shape[2] not in (3, 4):
         if logger is not None:
@@ -407,7 +416,8 @@ def convert_profile_fromto(image_np, from_name, to_name,
 
     if image_np.dtype != np.uint8:
         return _convert_deep(image_np, from_name, to_name, to_intent,
-                             proof_name, proof_intent, use_black_pt, logger)
+                             proof_name, proof_intent, use_black_pt, logger,
+                             clip)
 
     # a 4th channel is taken as alpha, which is passed through
     mode = 'RGB' if image_np.shape[2] == 3 else 'RGBA'
@@ -457,7 +467,7 @@ def _get_lcms2_transform(from_name, to_name, to_intent, proof_name,
 
 
 def _convert_deep(image_np, from_name, to_name, to_intent, proof_name,
-                  proof_intent, use_black_pt, logger):
+                  proof_intent, use_black_pt, logger, clip=True):
     # convert an image of more than 8 bits per channel: with LittleCMS
     # (python-lcms2), if it is installed, or else with icc_shaper
     def _cant(msg):
@@ -479,10 +489,10 @@ def _convert_deep(image_np, from_name, to_name, to_intent, proof_name,
                                              use_black_pt)
             # (it is applied on several threads: see lcms2.set_threads())
             out = transform.apply(np.ascontiguousarray(image_np))
-            if np.issubdtype(dtype, np.floating):
+            if clip and np.issubdtype(dtype, np.floating):
                 # LittleCMS converts floating point values "unbounded":
                 # clip the colors outside the destination gamut, as for
-                # integer data (and icc_shaper)
+                # integer data
                 np.clip(out[..., :3], 0.0, 1.0, out=out[..., :3])
             return out
 
@@ -503,7 +513,8 @@ def _convert_deep(image_np, from_name, to_name, to_intent, proof_name,
         return _cant("Can only profile images of more than 8 bits per "
                      "channel between matrix/TRC RGB profiles without "
                      "python-lcms2")
-    return apply_shaper(image_np, src, dst, intent=get_intent_name(to_intent))
+    return apply_shaper(image_np, src, dst, intent=get_intent_name(to_intent),
+                        clip=clip)
 
 
 def set_rendering_intent(intent):

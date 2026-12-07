@@ -16,9 +16,10 @@ kind (sRGB, Adobe RGB, Display P3, Rec. 2020, ProPhoto RGB, ...).
 
 Pillow's ``ImageCms`` (LittleCMS) converts only 8-bit images; this module
 converts images of any integer depth (e.g. 16-bit) or floating point
-images (values 0.0-1.0), with float32 arithmetic.  For these profiles the
-perceptual, relative colorimetric and saturation intents give the same
-result (the colors outside the destination gamut are clipped), and the
+images (values nominally 0.0-1.0), with float32 arithmetic.  For these
+profiles the perceptual, relative colorimetric and saturation intents give
+the same result (the colors outside the destination gamut are clipped, or,
+for floating point images, optionally kept: see convert()), and the
 absolute colorimetric intent also adjusts for the media white points.
 Black point compensation makes no difference (the black of these profiles
 is 0).  Soft proofing is not supported.
@@ -44,7 +45,14 @@ def _s15f16(buf, offset, n):
 
 class Curve:
     """A tone reproduction curve (TRC): device value -> linear value, both
-    0.0-1.0."""
+    0.0-1.0.
+
+    Unclipped (``clip=False``), values outside 0.0-1.0 are converted as
+    LittleCMS converts them in floating point: a parametric curve is
+    extended by its formula (e.g. sRGB's linear segment below 0, and its
+    power function above 1), a gamma curve by its power function above 1
+    (with values below 0 taken as 0), and a table is clipped.
+    """
 
     def __init__(self, buf):
         sig = buf[:4]
@@ -102,11 +110,12 @@ class Curve:
         x_inv[0], x_inv[-1] = x_first[0], x_last[-1]
         return vals, x_inv
 
-    def forward(self, x):
+    def forward(self, x, clip=True):
         """Device values `x` (0.0-1.0) -> linear values."""
-        x = np.clip(x, 0.0, 1.0)
+        if clip or self.kind == 'table':
+            x = np.clip(x, 0.0, 1.0)
         if self.kind == 'gamma':
-            return np.power(x, self.params[0])
+            return np.power(np.maximum(x, 0.0), self.params[0])
         if self.kind == 'table':
             tbl = self.params[0]
             return np.interp(x, np.linspace(0.0, 1.0, len(tbl)), tbl)
@@ -114,14 +123,15 @@ class Curve:
         lin = np.power(np.maximum(a * x + b, 0.0), g) + e
         return np.where(x >= d, lin, c * x + f)
 
-    def inverse(self, y):
+    def inverse(self, y, clip=True):
         """Linear values `y` (0.0-1.0) -> device values (0.0-1.0)."""
-        y = np.clip(y, 0.0, 1.0)
+        if clip or self.kind == 'table':
+            y = np.clip(y, 0.0, 1.0)
         if self.kind == 'gamma':
             g = self.params[0]
             if g == 1.0:
-                return y
-            return np.power(y, np.float32(1.0 / g))
+                return np.maximum(y, 0.0)
+            return np.power(np.maximum(y, 0.0), np.float32(1.0 / g))
         if self.kind == 'table':
             vals, x_inv = self._inv
             if len(vals) == 1:
@@ -135,7 +145,9 @@ class Curve:
                      b) / a
             lower = (y - f) / c if c != 0 else np.zeros_like(y)
         x = np.where(y >= y_d, upper, lower)
-        return np.clip(x, 0.0, 1.0)
+        if clip:
+            return np.clip(x, 0.0, 1.0)
+        return x
 
 
 class ShaperProfile:
@@ -186,7 +198,8 @@ def _lut(curve, depth):
     return curve.forward(np.arange(n) / (n - 1)).astype(np.float32)
 
 
-def convert(data, src, dst, intent='relative_colorimetric', out=None):
+def convert(data, src, dst, intent='relative_colorimetric', out=None,
+            clip=True):
     """Convert `data` from profile `src` to profile `dst`.
 
     Parameters
@@ -194,7 +207,7 @@ def convert(data, src, dst, intent='relative_colorimetric', out=None):
     data : ndarray
         The image: RGB or RGBA (an alpha channel is passed through), of an
         unsigned integer type (scaled from its range) or floating point
-        (0.0-1.0).
+        (nominally 0.0-1.0).
 
     src, dst : `ShaperProfile`
         The profiles.
@@ -206,6 +219,13 @@ def convert(data, src, dst, intent='relative_colorimetric', out=None):
     out : ndarray or None
         Where to put the result (the same shape and type as `data`; it
         may be `data`).
+
+    clip : bool
+        For floating point data: whether to clip the result to 0.0-1.0
+        (the colors outside the destination gamut).  If False, values
+        outside 0.0-1.0 (in the input, or out of gamut) are kept, as far
+        as the tone curves allow (see `Curve`), so that such colors
+        survive a conversion back.  Integer data is always clipped.
 
     Returns
     -------
@@ -221,6 +241,7 @@ def convert(data, src, dst, intent='relative_colorimetric', out=None):
         maxv = None
     else:
         raise ShaperError("can't convert data of type {}".format(dtype))
+    clip = clip or maxv is not None
 
     mat = np.linalg.inv(dst.matrix)
     if intent == 'absolute_colorimetric':
@@ -242,13 +263,13 @@ def convert(data, src, dst, intent='relative_colorimetric', out=None):
             x = data[..., i].astype(np.float32)
             if maxv is not None:
                 x /= maxv
-            lin[..., i] = curve.forward(x)
+            lin[..., i] = curve.forward(x, clip=clip)
 
     # linear RGB, of the destination
     lin = lin @ mat.T
 
     for i, curve in enumerate(dst.curves):
-        y = curve.inverse(lin[..., i])
+        y = curve.inverse(lin[..., i], clip=clip)
         if maxv is not None:
             y = np.rint(y * maxv)
         out[..., i] = y

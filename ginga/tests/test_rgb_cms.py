@@ -599,8 +599,8 @@ class TestPipelineStages:
         output._save_as(path, data, format=fmt)
         saved = Image.open(path)
         icc = saved.info.get('icc_profile')
-        if fmt == 'png' and data.dtype == np.uint16:
-            # (Pillow reads 16-bit RGB as 8-bit)
+        if fmt == 'png' and data.dtype != np.uint8:
+            # (saved as 16-bit, which Pillow reads as 8-bit)
             if not io_rgb.have_opencv:
                 pytest.skip("needs OpenCv")
             import cv2
@@ -867,6 +867,85 @@ class TestICCProfStage:
         np.testing.assert_array_equal(
             pipeline.get_data(stages[2]),
             reference(data, srgb(), cms['TestAdobe']))
+
+
+class TestUnbounded:
+    """Floating point data converted without clipping (as the ICC profile
+    stage of the Pipeline plugin does), with the bundled profiles, whose
+    parametric tone curves are extended beyond 0.0-1.0."""
+
+    @pytest.fixture
+    def bundled(self, cms):
+        for name in ('sRGB', 'ProPhoto'):
+            path = os.path.join(rgb_cms.bundled_profile_dir, name + '.icc')
+            rgb_cms.profile_dict['B' + name] = Bunch.Bunch(
+                name='B' + name, path=path)
+
+    def _data(self):
+        rng = np.random.default_rng(5)
+        return rng.uniform(0.0, 1.0, (60, 80, 4)).astype(np.float32)
+
+    def test_round_trip(self, deep, bundled):
+        # colors of a wide gamut converted to a narrower one and back
+        data = self._data()
+        narrow = rgb_cms.convert_profile_fromto(data, 'BProPhoto', 'BsRGB',
+                                                clip=False)
+        assert narrow.min() < -0.1 and narrow.max() > 1.0
+        back = rgb_cms.convert_profile_fromto(narrow, 'BsRGB', 'BProPhoto',
+                                              clip=False)
+        np.testing.assert_allclose(back, data, atol=2e-5)
+        # (clipped, they don't)
+        clipped = rgb_cms.convert_profile_fromto(data, 'BProPhoto', 'BsRGB')
+        assert clipped.min() == 0.0 and clipped.max() == 1.0
+        np.testing.assert_allclose(clipped[..., :3],
+                                   np.clip(narrow[..., :3], 0.0, 1.0),
+                                   atol=2e-5)
+        # (alpha is passed through)
+        np.testing.assert_array_equal(narrow[..., 3], data[..., 3])
+
+    def test_input_out_of_range(self, deep, bundled):
+        # values outside 0.0-1.0 are converted by the curves' formulas
+        data = self._data()[..., :3] * 1.6 - 0.3
+        res = rgb_cms.convert_profile_fromto(data, 'BsRGB', 'BProPhoto',
+                                             clip=False)
+        back = rgb_cms.convert_profile_fromto(res, 'BProPhoto', 'BsRGB',
+                                              clip=False)
+        np.testing.assert_allclose(back, data, atol=1e-4)
+
+    @pytest.mark.skipif(not rgb_cms.have_lcms2, reason="needs python-lcms2")
+    def test_as_lcms2(self, cms, bundled, monkeypatch):
+        # icc_shaper converts as LittleCMS does (also a gamma curve, which
+        # takes negative values as 0)
+        data = self._data()[..., :3] * 1.6 - 0.3
+        for src, dst in (('BProPhoto', 'BsRGB'), ('BsRGB', 'TestAdobe'),
+                         ('TestAdobe', 'BsRGB')):
+            res = {}
+            for use in (False, True):
+                monkeypatch.setattr(rgb_cms, 'use_lcms2', use)
+                res[use] = rgb_cms.convert_profile_fromto(data, src, dst,
+                                                          clip=False)
+            np.testing.assert_allclose(res[False], res[True], atol=1e-4)
+
+    def test_integer_clipped(self, deep, bundled):
+        # integer data is clipped all the same
+        data = (self._data()[..., :3] * 65535).astype(np.uint16)
+        np.testing.assert_array_equal(
+            rgb_cms.convert_profile_fromto(data, 'BProPhoto', 'BsRGB',
+                                           clip=False),
+            rgb_cms.convert_profile_fromto(data, 'BProPhoto', 'BsRGB'))
+
+    def test_pipeline(self, deep, bundled, tmp_path):
+        # the ICC profile stage keeps them; the output stage clips them
+        data = self._data()[..., :3]
+        img = RGBImage(data_np=data, logger=logger)
+        pipeline = TestPipelineStages()._pipeline(img, 'BProPhoto', 'BsRGB')
+        res = pipeline.get_data(pipeline[1])
+        assert res.dtype == np.float32
+        assert res.min() < -0.1 and res.max() > 1.0
+        _, saved, _ = TestPipelineStages()._save(pipeline, tmp_path)
+        assert saved.dtype == np.uint16
+        np.testing.assert_allclose(saved / 65535, np.clip(res, 0.0, 1.0),
+                                   atol=1e-5)
 
 
 class TestPreview:

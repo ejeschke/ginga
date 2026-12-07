@@ -296,7 +296,12 @@ class ICCProf(Stage):
                       proof_name=self._icc_proof_profile,
                       proof_intent=self._icc_proof_intent,
                       use_black_pt=self._icc_black_point_compensation,
-                      logger=self.logger)
+                      logger=self.logger,
+                      # keep floating point values outside 0.0-1.0 (out of
+                      # gamut), for later stages (and conversions); the
+                      # viewer displays them clipped, and the output stage
+                      # clips them when it saves the data
+                      clip=False)
         # (an alpha channel is passed through)
         arr = rgb_cms.convert_profile_fromto(data, input_profile,
                                              output_profile, **kwargs)

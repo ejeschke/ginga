@@ -338,7 +338,11 @@ steps:
   the embedded profile, or the working profile if it was converted; see
   ``rgb_cms.get_image_profile()``).  The OpenCv loader reads the embedded
   profile with Pillow, which reads it even from files whose data it can't
-  read, such as 16-bit RGB PNG and TIFF files.
+  read at full depth, such as 16-bit RGB PNG, TIFF and PPM files (Pillow
+  reads them as 8-bit).  The Pillow loader hands such files to the OpenCv
+  loader, if OpenCv is installed (``io_rgb.pillow_reduces_depth()``), and
+  ``loader.filter_openers()`` leaves it out of the openers offered for
+  them (so the reference viewer doesn't ask which to use).
 
 * When the viewer draws, the **iccprofile** stage converts what is shown in
   the window from the working profile to the viewer's output profile
@@ -361,8 +365,7 @@ image at its depth:
   `python-lcms2 <https://pypi.org/project/python-lcms2/>`_ (LittleCMS), if
   it is installed (it is optional; ``rgb_cms.use_lcms2``).  Its transforms
   are made without LittleCMS's optimization (precalculated tables), which
-  at 16 bits is off by up to about 10% of the range.  Floating point values
-  outside the destination gamut are clipped.
+  at 16 bits is off by up to about 10% of the range.
 * Otherwise, with ``ginga.util.icc_shaper``: a numpy implementation of the
   conversion between matrix/TRC (matrix-shaper) RGB profiles, which is
   what practically all working space and display profiles are (all the
@@ -371,10 +374,24 @@ image at its depth:
   profiles.  Its results agree with those of LittleCMS (unoptimized) to
   within one count at 16 bits.
 
+The colors outside the destination gamut are clipped, except, with
+``clip=False``, those of floating point data: values below 0.0 or above
+1.0 are then kept, so that the colors survive a later conversion to a
+wider gamut.  Parametric tone curves (those of the bundled profiles) are
+extended by their formula for that, as LittleCMS does; a gamma curve (e.g.
+that of most Adobe RGB profiles) takes values below 0.0 as 0.0, and a
+table clips.  Values out of range need no care when they are drawn: the
+cut levels clip them (but the auto cut levels of an RGB image are computed
+from its data, as for any image).
+
 The Pipeline plugin's **icc-profile** stage converts 16-bit data at 16 bits
 in the same way (and reduces it to 8 bits for a conversion that can't be
-done so), and its **output** stage saves 16-bit data as a 16-bit PNG file
-(``io_rgb.write_png()``), with the profile of the data embedded.
+done so), and floating point data without clipping; its **output** stage
+saves data of more than 8 bits per channel as a 16-bit PNG file
+(``io_rgb.write_png()``; floating point values clipped to 0.0-1.0), with
+the profile of the data embedded.  The plugin's **preview** viewer draws
+data of any depth (the ``Clip`` auto cuts scale it from the range of its
+type, or from 0.0-1.0).
 
 
 The Vulkan renderer

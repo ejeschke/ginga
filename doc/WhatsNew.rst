@@ -15,6 +15,15 @@ since 7.7.0 (unreleased)
   (practically all working space and display profiles, and all the
   bundled ones), with a numpy implementation (``ginga.util.icc_shaper``).
   Pillow converts only 8-bit images, which are still converted with it.
+  The "icc-profile" stage keeps the out of gamut colors of floating
+  point data (values below 0.0 or above 1.0), so that a later conversion
+  to a wider gamut restores them.
+- The Pillow loader hands 16-bit RGB images (PNG, TIFF, PPM), which
+  Pillow reads as 8-bit, to the OpenCv loader, if OpenCv is installed;
+  the reference viewer then doesn't ask which loader to use for them.
+- Fixed the Pipeline plugin's preview of data of more than 8 bits per
+  channel (16-bit data was drawn almost white, and floating point data
+  black).
 - Color profile fixes for the Pipeline plugin and RGB image loading:
 
   * When an image is converted to the working profile on loading, its
