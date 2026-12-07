@@ -4,6 +4,23 @@ What's New
 
 since 7.7.0 (unreleased)
 ========================
+- RGB image files are loaded with the right channel order.  The Pillow
+  loader took the order from Pillow's image mode, so palette (e.g. many
+  GIF and PNG files), bilevel, gray with alpha, CMYK and YCbCr images
+  were drawn wrongly or not at all.  Gray images (also 16-bit, 32-bit
+  integer and floating point ones) now load as ``'M'``, or ``'MA'`` with
+  alpha, and other kinds are converted to RGB(A); a CMYK image with an
+  embedded color profile is converted with that profile.  Both ways of
+  loading a file (``RGBImage.load_file()`` and the loader's
+  ``load_idx()``) give the same order, and so do the frames of an
+  animated image.
+- The OpenCv RGB loader read images at half size (the ``cv2.imread()``
+  flags it combined asked for a reduced image), and it now records the
+  order of gray images too.
+- The standard renderers draw gray images with alpha (``'MA'``), and
+  floating point and boolean images drawn as ``image`` canvas objects.
+- Changing the background color of a viewer with a standard renderer
+  now takes effect without a resize of the window.
 - Faster rendering with the standard (CPU) renderers: color mapping an
   image is now a single lookup in a table that combines the color
   distribution, contrast/brightness, intensity map and color map, and an

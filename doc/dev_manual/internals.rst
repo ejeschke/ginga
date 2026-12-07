@@ -291,13 +291,18 @@ in a shader and build their color map textures from the mapper's
 ``get_hasharray()`` (the distribution curve) and ``get_colors()`` (the cache
 array).
 
+Before them, the **Reorder** stage puts the channels of an RGB image in the
+pipeline's order and removes any alpha channel, which is put back after
+color mapping.  A monochrome image (``'M'`` or ``'MA'``) stays monochrome.
+
 Finally, the **Merge** stage composites the colored image into the
-background array.  It scales the image's values to the depth of the
+background array.  It makes a monochrome image that was not color mapped
+(i.e. an ``image``) gray, scales the image's values to the depth of the
 background array if they differ (e.g. a 16-bit image, or one colored at
-``bpp`` 16, into the 8-bit output), puts back any alpha channel that was
-removed from the image by the **Reorder** stage, multiplies the alpha
-channel by the ``alpha`` of the canvas object, and blends the image into
-the background with ``trcalc.overlay_image()``.  An image that is fully
+``bpp`` 16, into the 8-bit output; floating point values are taken as
+0.0-1.0), puts back the alpha channel that was removed by the **Reorder**
+stage, multiplies the alpha channel by the ``alpha`` of the canvas object,
+and blends the image into the background with ``trcalc.overlay_image()``.  An image that is fully
 opaque is copied rather than blended.  The plain ``image`` type takes the
 same path without the **Cuts** and **RGBMap** stages.
 

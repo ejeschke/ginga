@@ -105,8 +105,21 @@ the array)::
 Files can also be loaded from standard RGB formats (PNG, JPEG, etc)
 using the ``io_rgb`` module::
 
-  >>> from ginga.util import io_rgb
+  >>> from ginga.util.io import io_rgb
   >>> img = io_rgb.load_file("/path/to/image.jpg")
+
+The channels of an ``RGBImage`` are described by its *order*, a string with
+a letter for each channel (``get_order()``): ``'RGB'`` or ``'RGBA'`` (any
+order of these letters, e.g. ``'BGRA'``, is possible), or ``'M'`` for a
+monochrome (gray) image, which may be 2D, and ``'MA'`` for one with an
+alpha channel.  If no order is given (the ``order`` keyword of the
+constructor or of ``set_data()``), it is guessed from the shape of the
+data.  The file loaders give monochrome images as ``'M'`` or ``'MA'`` and
+color ones as ``'RGB'`` or ``'RGBA'``, converting other kinds of images
+(e.g. palette, CMYK or YCbCr) to RGB(A).  The data may be 8 or 16-bit
+unsigned integers, floating point (with values from 0.0 to 1.0) or, for a
+monochrome image, boolean; it is scaled to the depth of the display when
+it is drawn.
 
 
 .. todo:: add common API calls for RGBImage class
