@@ -366,16 +366,31 @@
 
 Ginga 可以使用 LittleCMS 库在渲染链中利用 ICC（色彩管理）配置文件。
 
-.. note:: 要利用 ICC 配置文件，请在 Ginga 的「home」（通常为 $HOME/.ginga）中创建一个
-          「profiles」文件夹，并将任何必要的配置文件放在那里。应通过在您的
-          $HOME/.ginga/general.cfg 文件中为「icc_working_profile」添加一个值来设置
-          工作配置文件——不要包含任何前导路径，只需 profiles 文件夹中 ICC 文件的
-          文件名。这将用于将任何包含配置文件的 RGB 文件转换为工作配置文件。
+.. note:: 除非设置了工作配置文件，否则色彩管理是关闭的。工作配置文件通过在您的
+          $HOME/.ginga/general.cfg 文件中为「icc_working_profile」添加一个值来
+          设置，例如::
+
+              icc_working_profile = 'AdobeRGB'
+
+          该值是配置文件的名称，即 ICC 配置文件去掉扩展名「.icc」和任何前导
+          路径后的文件名。之后，RGB 图像文件（8 位）在加载时会被转换为工作
+          配置文件：如果文件中嵌入了配置文件，则从该配置文件转换，否则从 sRGB
+          转换（如果文件的 EXIF 数据表明是 Adobe RGB，则从 Adobe RGB 转换）。
+
+          Ginga 自带以下配置文件：「sRGB」、「AdobeCompat」（与 Adobe RGB (1998)
+          兼容，也可用「AdobeRGB」这个名称）、「DisplayP3」、「Rec2020」和
+          「ProPhoto」。要使用其他配置文件（例如您的显示器的配置文件），请在
+          Ginga 的「home」（通常为 $HOME/.ginga）中创建一个「profiles」文件夹，
+          并将它们放在那里；它们优先于同名的自带配置文件。
+
+          色域比 Adobe RGB 更宽的工作配置文件（例如 Rec2020 或 ProPhoto）用处
+          不大，因为图像是以每通道 8 位转换到它的。
 
 您可以在 Preferences 插件的这一部分为任何通道设置输出配置文件。
 
-「Output ICC profile」控件选择用于向显示器输出渲染的配置文件。选项来自您在
-$HOME/.ginga/profiles 中的配置文件。通常这应该是显示配置文件。
+「Output ICC profile」控件选择用于向显示器输出渲染的配置文件：显示的内容会从
+工作配置文件转换到该配置文件。选项为自带的配置文件以及您在 $HOME/.ginga/profiles
+中的配置文件。通常这应该是显示配置文件。
 
 「Rendering intent」控件选择在 ICC 转换过程中用于渲染颜色的算法。选项为：
 

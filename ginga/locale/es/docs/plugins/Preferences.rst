@@ -478,19 +478,36 @@ momento, no orienta automáticamente por WCS.
 Ginga puede hacer uso de perfiles ICC (gestión de color) en la cadena de
 renderizado usando la biblioteca LittleCMS.
 
-.. note:: Para hacer uso de perfiles ICC, cree una carpeta «profiles» en el
-          «home» de Ginga (normalmente $HOME/.ginga) y ponga allí los perfiles
-          necesarios.  Se debe establecer un perfil de trabajo añadiendo un valor
-          para «icc_working_profile» en su archivo $HOME/.ginga/general.cfg -- no
-          incluya ninguna ruta inicial, solo el nombre de archivo de un archivo
-          ICC en la carpeta profiles.  Esto se usará para convertir cualquier
-          archivo RGB que contenga un perfil al perfil de trabajo.
+.. note:: La gestión del color está desactivada a menos que se establezca un
+          perfil de trabajo, añadiendo un valor para «icc_working_profile» en
+          su archivo $HOME/.ginga/general.cfg, por ejemplo::
+
+              icc_working_profile = 'AdobeRGB'
+
+          El valor es el nombre de un perfil: el nombre de archivo de un perfil
+          ICC sin su extensión «.icc» ni ninguna ruta inicial.  Los archivos de
+          imagen RGB (de 8 bits) se convierten entonces al perfil de trabajo al
+          cargarlos, desde el perfil incrustado en el archivo, si lo hay, o si
+          no desde sRGB (o desde Adobe RGB, si los datos EXIF del archivo así
+          lo indican).
+
+          Ginga incluye los perfiles «sRGB», «AdobeCompat» (compatible con
+          Adobe RGB (1998), y disponible también como «AdobeRGB»),
+          «DisplayP3», «Rec2020» y «ProPhoto».  Para usar otros perfiles, por
+          ejemplo el de su monitor, cree una carpeta «profiles» en el «home»
+          de Ginga (normalmente $HOME/.ginga) y póngalos allí; tienen
+          prioridad sobre un perfil incluido del mismo nombre.
+
+          Un perfil de trabajo con una gama más amplia que Adobe RGB (por
+          ejemplo Rec2020 o ProPhoto) es de poca utilidad, ya que las imágenes
+          se convierten a él con 8 bits por canal.
 
 Puede establecer los perfiles de salida para cualquier canal en esta sección del
 complemento Preferences.
 
 El control «Output ICC profile» selecciona qué perfil usar para el renderizado de
-salida a la pantalla.  Las opciones son de sus archivos de perfil en
+salida a la pantalla: lo que se muestra se convierte del perfil de trabajo a
+este.  Las opciones son los perfiles incluidos y sus archivos de perfil en
 $HOME/.ginga/profiles.  Normalmente esto debería ser un perfil de pantalla.
 
 El control «Rendering intent» elige el algoritmo usado para renderizar el color

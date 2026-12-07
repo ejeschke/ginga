@@ -488,22 +488,40 @@ derzeit nicht nach WCS aus.
 Ginga kann ICC-Profile (Farbmanagement) in der Rendering-Kette mithilfe der
 LittleCMS-Bibliothek nutzen.
 
-.. note:: Um ICC-Profile zu nutzen, erstellen Sie einen „profiles“-Ordner im
-          Ginga-„Home“ (üblicherweise $HOME/.ginga) und legen Sie alle
-          notwendigen Profile dort ab.  Ein Arbeitsprofil sollte gesetzt werden,
-          indem ein Wert für „icc_working_profile“ in Ihrer Datei
-          $HOME/.ginga/general.cfg hinzugefügt wird -- geben Sie keinen
-          führenden Pfad an, nur den Dateinamen einer ICC-Datei im
-          profiles-Ordner.  Dies wird verwendet, um alle RGB-Dateien, die ein
-          Profil enthalten, in das Arbeitsprofil umzuwandeln.
+.. note:: Die Farbverwaltung ist ausgeschaltet, solange kein Arbeitsprofil
+          gesetzt ist.  Ein Arbeitsprofil wird gesetzt, indem ein Wert für
+          „icc_working_profile“ in Ihrer Datei $HOME/.ginga/general.cfg
+          hinzugefügt wird, z. B.::
+
+              icc_working_profile = 'AdobeRGB'
+
+          Der Wert ist der Name eines Profils: der Dateiname eines
+          ICC-Profils ohne die Endung „.icc“ und ohne führenden Pfad.
+          RGB-Bilddateien (8 Bit) werden dann beim Laden in das
+          Arbeitsprofil umgewandelt, und zwar aus dem in der Datei
+          eingebetteten Profil, falls vorhanden, oder sonst aus sRGB (bzw.
+          aus Adobe RGB, wenn die EXIF-Daten der Datei dies angeben).
+
+          Ginga wird mit den Profilen „sRGB“, „AdobeCompat“ (kompatibel mit
+          Adobe RGB (1998) und auch als „AdobeRGB“ verfügbar), „DisplayP3“,
+          „Rec2020“ und „ProPhoto“ ausgeliefert.  Um andere Profile zu
+          verwenden, z. B. das Ihres Monitors, erstellen Sie einen
+          „profiles“-Ordner im Ginga-„Home“ (üblicherweise $HOME/.ginga) und
+          legen Sie sie dort ab; sie haben Vorrang vor einem mitgelieferten
+          Profil gleichen Namens.
+
+          Ein Arbeitsprofil mit einem größeren Farbumfang als Adobe RGB (z. B.
+          Rec2020 oder ProPhoto) ist wenig sinnvoll, da Bilder mit 8 Bit pro
+          Kanal in dieses umgewandelt werden.
 
 Sie können die Ausgabeprofile für jeden Kanal in diesem Abschnitt des
 Preferences-Plugins setzen.
 
 Das Steuerelement „Output ICC profile“ wählt aus, welches Profil für das
-Ausgabe-Rendering an die Anzeige verwendet werden soll.  Die Auswahl stammt aus
-Ihren Profildateien in $HOME/.ginga/profiles.  Normalerweise sollte dies ein
-Anzeigeprofil sein.
+Ausgabe-Rendering an die Anzeige verwendet werden soll: Was angezeigt wird, wird
+aus dem Arbeitsprofil in dieses umgewandelt.  Zur Auswahl stehen die
+mitgelieferten Profile und Ihre Profildateien in $HOME/.ginga/profiles.
+Normalerweise sollte dies ein Anzeigeprofil sein.
 
 Das Steuerelement „Rendering intent“ wählt den Algorithmus, der zum Rendern der
 Farbe im ICC-Umwandlungsprozess verwendet wird.  Die Auswahl ist:

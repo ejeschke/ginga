@@ -416,18 +416,33 @@ RGB(예: JPEG) 이미지에만 유용합니다. 현재로서는 WCS로 자동 �
 Ginga는 LittleCMS 라이브러리를 사용하여 렌더링 체인에서 ICC(색상 관리) 프로파일을
 활용할 수 있습니다.
 
-.. note:: ICC 프로파일을 활용하려면 Ginga 「home」(보통 $HOME/.ginga)에 「profiles」
-          폴더를 만들고 필요한 프로파일을 거기에 두십시오. $HOME/.ginga/general.cfg
-          파일에 「icc_working_profile」 값을 추가하여 작업 프로파일을 설정해야
-          합니다 -- 선행 경로는 포함하지 말고 profiles 폴더에 있는 ICC 파일의 파일
-          이름만 넣으십시오. 이는 프로파일을 포함하는 모든 RGB 파일을 작업
-          프로파일로 변환하는 데 사용됩니다.
+.. note:: 작업 프로파일이 설정되지 않은 한 색 관리는 꺼져 있습니다.
+          작업 프로파일은 $HOME/.ginga/general.cfg 파일에 「icc_working_profile」
+          값을 추가하여 설정합니다. 예::
+
+              icc_working_profile = 'AdobeRGB'
+
+          값은 프로파일의 이름, 즉 ICC 프로파일의 파일 이름에서 확장자
+          「.icc」와 선행 경로를 뺀 것입니다. 그러면 RGB 이미지 파일(8비트)은
+          불러올 때 작업 프로파일로 변환됩니다. 변환 원본은 파일에 내장된
+          프로파일이 있으면 그것이고, 없으면 sRGB(파일의 EXIF 데이터가 Adobe
+          RGB를 나타내면 Adobe RGB)입니다.
+
+          Ginga에는 「sRGB」, 「AdobeCompat」(Adobe RGB (1998) 호환이며
+          「AdobeRGB」로도 사용 가능), 「DisplayP3」, 「Rec2020」, 「ProPhoto」
+          프로파일이 포함되어 있습니다. 모니터의 프로파일 등 다른 프로파일을
+          사용하려면 Ginga 「home」(보통 $HOME/.ginga)에 「profiles」 폴더를
+          만들고 거기에 두십시오. 같은 이름의 포함된 프로파일보다 우선합니다.
+
+          Adobe RGB보다 넓은 색역의 작업 프로파일(예: Rec2020 또는 ProPhoto)은
+          이미지가 채널당 8비트로 변환되므로 그다지 유용하지 않습니다.
 
 Preferences 플러그인의 이 섹션에서 임의의 채널에 대한 출력 프로파일을 설정할 수
 있습니다.
 
 「Output ICC profile」 컨트롤은 디스플레이로의 출력 렌더링에 사용할 프로파일을
-선택합니다. 선택지는 $HOME/.ginga/profiles의 프로파일 파일에서 나옵니다. 보통 이것은
+선택합니다. 표시되는 내용은 작업 프로파일에서 이 프로파일로 변환됩니다. 선택지는
+포함된 프로파일과 $HOME/.ginga/profiles의 프로파일 파일입니다. 보통 이것은
 디스플레이 프로파일이어야 합니다.
 
 「Rendering intent」 컨트롤은 ICC 변환 프로세스에서 색상을 렌더링하는 데 사용되는

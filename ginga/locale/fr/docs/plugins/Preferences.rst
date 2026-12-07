@@ -492,20 +492,38 @@ n'oriente pas automatiquement par WCS, pour le moment.
 Ginga peut utiliser des profils ICC (gestion des couleurs) dans la chaîne de
 rendu à l'aide de la bibliothèque LittleCMS.
 
-.. note:: Pour utiliser des profils ICC, créez un dossier « profiles » dans le
-          « home » de Ginga (généralement $HOME/.ginga) et placez-y tous les
-          profils nécessaires.  Un profil de travail doit être défini en ajoutant
+.. note:: La gestion des couleurs est désactivée tant qu'aucun profil de
+          travail n'est défini.  Un profil de travail est défini en ajoutant
           une valeur pour « icc_working_profile » dans votre fichier
-          $HOME/.ginga/general.cfg -- n'incluez aucun chemin en tête, juste le
-          nom de fichier d'un fichier ICC dans le dossier profiles.  Ceci sera
-          utilisé pour convertir tout fichier RGB contenant un profil vers le
-          profil de travail.
+          $HOME/.ginga/general.cfg, par exemple ::
+
+              icc_working_profile = 'AdobeRGB'
+
+          La valeur est le nom d'un profil : le nom de fichier d'un profil ICC
+          sans son extension « .icc » ni aucun chemin en tête.  Les fichiers
+          d'image RVB (8 bits) sont alors convertis vers le profil de travail
+          lors de leur chargement, depuis le profil incorporé au fichier, s'il
+          y en a un, ou sinon depuis sRGB (ou depuis Adobe RGB, si les données
+          EXIF du fichier l'indiquent).
+
+          Ginga est fourni avec les profils « sRGB », « AdobeCompat »
+          (compatible avec Adobe RGB (1998), et disponible aussi sous le nom
+          « AdobeRGB »), « DisplayP3 », « Rec2020 » et « ProPhoto ».  Pour
+          utiliser d'autres profils, par exemple celui de votre écran, créez
+          un dossier « profiles » dans le « home » de Ginga (généralement
+          $HOME/.ginga) et placez-les-y ; ils ont priorité sur un profil
+          fourni du même nom.
+
+          Un profil de travail d'un gamut plus large qu'Adobe RGB (par exemple
+          Rec2020 ou ProPhoto) n'est guère utile, car les images y sont
+          converties avec 8 bits par canal.
 
 Vous pouvez définir les profils de sortie pour n'importe quel canal dans cette
 section du plugin Preferences.
 
 Le contrôle « Output ICC profile » sélectionne quel profil utiliser pour le rendu
-de sortie vers l'affichage.  Les choix proviennent de vos fichiers de profil dans
+de sortie vers l'affichage : ce qui est affiché est converti du profil de travail
+vers celui-ci.  Les choix sont les profils fournis et vos fichiers de profil dans
 $HOME/.ginga/profiles.  Normalement, cela devrait être un profil d'affichage.
 
 Le contrôle « Rendering intent » choisit l'algorithme utilisé pour rendre la
