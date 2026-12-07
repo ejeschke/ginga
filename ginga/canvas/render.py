@@ -537,7 +537,7 @@ class StandardPipelineRenderer(RendererBase):
 
     This renderer has a pipeline that looks like:
 
-    [createbg] => [overlays] => [iccprof] => [flipswap] => [rotate] => [output]
+    [createbg] => [overlays] => [flipswap] => [rotate] => [iccprof] => [output]
 
     """
 
@@ -555,17 +555,19 @@ class StandardPipelineRenderer(RendererBase):
         self.pipeline = pipeline.Pipeline(self.logger,
                                           [self.stage.createbg,
                                            self.stage.overlays,
-                                           self.stage.iccprofile,
                                            self.stage.flipswap,
                                            self.stage.rotate,
+                                           self.stage.iccprofile,
                                            self.stage.output],
                                           name='standard-pipeline-renderer')
 
         # A table of (threshold, stage) tuples. See render_whence()
+        # NOTE: the ICC profile conversion is done after the rotation, on
+        # just the part of the image that is shown in the window
         self.tbl = [(2.0, self.stage.overlays),
-                    (2.3, self.stage.iccprofile),
                     (2.5, self.stage.flipswap),
                     (2.6, self.stage.rotate),
+                    (2.7, self.stage.iccprofile),
                     ]
 
         # order of RGBA channels that renderer needs to work in
@@ -662,6 +664,10 @@ class StandardPipelineRenderer(RendererBase):
         #self.pipeline.invalidate()
         self.pipeline.run_stage_idx(0)
         self.viewer.redraw(whence=0)
+
+    def icc_profile_change(self):
+        # only the ICC profile conversion (and output) need to be redone
+        self.viewer.redraw(whence=2.7)
 
     def bg_change(self, bg):
         # the background array is made by the first stage, which is

@@ -61,8 +61,12 @@ class CreateBg(Stage):
 
 
 class ICCProf(Stage):
-    """Convert the given RGB data from the input ICC profile to the
+    """Convert the given RGB data from the working ICC profile to the
     output ICC profile registered for the viewer.
+
+    This stage comes after the rotation and converts only the part of
+    the image that is shown in the window, which it passes on (trimmed);
+    the Output stage then does not trim it again.
     """
     _stagename = 'viewer-icc-profiler'
 
@@ -83,9 +87,13 @@ class ICCProf(Stage):
 
         if (self._bypass or not rgb_cms.have_cms or
             None in [working_profile, output_profile]):
-            self.pipeline.set(icc_output_profile=working_profile)
+            self.pipeline.set(icc_output_profile=working_profile,
+                              trimmed=False)
             self.pipeline.send(res_np=data)
             return
+
+        # trim to the window (see Output stage)
+        data = trim_to_window(self.pipeline, data)
 
         # get rest of necessary conversion parameters
         to_intent = t_.get('icc_output_intent', 'perceptual')
@@ -110,7 +118,7 @@ class ICCProf(Stage):
             # TODO: maybe should have a traceback here
             self.logger.info("Output left unprofiled")
 
-        self.pipeline.set(icc_output_profile=output_profile)
+        self.pipeline.set(icc_output_profile=output_profile, trimmed=True)
         self.pipeline.send(res_np=data)
 
 
@@ -197,6 +205,23 @@ class Rotate(Stage):
         self.pipeline.send(res_np=data)
 
 
+def trim_to_window(pipeline, data):
+    """Cut out the part of the (rotated) image `data` that is shown in
+    the window."""
+    ht, wd = data.shape[:2]
+    state = pipeline.get('state')
+    win_wd, win_ht = state.win_dim
+    if wd < win_wd or ht < win_ht:
+        raise StageError("pipeline output doesn't cover window")
+
+    dst_x, dst_y = pipeline.get('dst')
+    if dst_x > 0 or dst_y > 0:
+        raise StageError("pipeline calculated dst is not correct")
+
+    x1, y1 = abs(dst_x), abs(dst_y)
+    return data[y1:y1 + win_ht, x1:x1 + win_wd]
+
+
 class Output(Stage):
     """Create the output image by trimming height and width and reordering
     channels according to viewer settings.
@@ -222,19 +247,9 @@ class Output(Stage):
         out_order = state.order
 
         if not self._bypass:
-            ht, wd = data.shape[:2]
-            state = self.pipeline.get('state')
-            win_wd, win_ht = state.win_dim
-            if wd < win_wd or ht < win_ht:
-                raise StageError("pipeline output doesn't cover window")
-
-            # now cut out the size that we need
-            dst_x, dst_y = self.pipeline.get('dst')
-            if dst_x > 0 or dst_y > 0:
-                raise StageError("pipeline calculated dst is not correct")
-
-            x1, y1 = abs(dst_x), abs(dst_y)
-            data = data[y1:y1 + win_ht, x1:x1 + win_wd]
+            if not self.pipeline.get('trimmed', False):
+                # cut out the part that is shown in the window
+                data = trim_to_window(self.pipeline, data)
 
             # reorder image for renderer's desired format
             dst_order = self.viewer.renderer.get_rgb_order()
