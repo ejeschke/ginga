@@ -568,6 +568,14 @@ class Merge(Stage):
         dst_order = state.order
         image_order = state.order
 
+        # bring the values to the depth of the destination (e.g. a
+        # 16-bit image, or one colored by a 16 bpp RGBMapper, into the
+        # 8-bit output)
+        if (rgbarr.dtype != dstarr.dtype and
+                np.issubdtype(rgbarr.dtype, np.integer) and
+                np.issubdtype(dstarr.dtype, np.integer)):
+            rgbarr = trcalc.array_convert(rgbarr, dstarr.dtype)
+
         # merge back in alpha layer if one was stripped off earler
         # in the pipeline
         alpha = self.pipeline.get('alpha')
