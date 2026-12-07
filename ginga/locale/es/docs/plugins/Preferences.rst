@@ -486,7 +486,7 @@ renderizado usando la biblioteca LittleCMS.
 
           El valor es el nombre de un perfil: el nombre de archivo de un perfil
           ICC sin su extensión «.icc» ni ninguna ruta inicial.  Los archivos de
-          imagen RGB (de 8 bits) se convierten entonces al perfil de trabajo al
+          imagen RGB se convierten entonces al perfil de trabajo al
           cargarlos, desde el perfil incrustado en el archivo, si lo hay, o si
           no desde sRGB (o desde Adobe RGB, si los datos EXIF del archivo así
           lo indican).
@@ -498,9 +498,13 @@ renderizado usando la biblioteca LittleCMS.
           de Ginga (normalmente $HOME/.ginga) y póngalos allí; tienen
           prioridad sobre un perfil incluido del mismo nombre.
 
-          Un perfil de trabajo con una gama más amplia que Adobe RGB (por
-          ejemplo Rec2020 o ProPhoto) es de poca utilidad, ya que las imágenes
-          se convierten a él con 8 bits por canal.
+          Para imágenes de 8 bits, un perfil de trabajo con una gama más
+          amplia que Adobe RGB (por ejemplo Rec2020 o ProPhoto) es de poca
+          utilidad, ya que se convierten a él con 8 bits por canal.  Las
+          imágenes de 16 bits (como las que carga el cargador OpenCv) se
+          convierten con 16 bits; para ello, el paquete opcional
+          «python-lcms2» admite cualquier perfil (sin él, solo perfiles
+          matriz/TRC, por ejemplo los incluidos).
 
 Puede establecer los perfiles de salida para cualquier canal en esta sección del
 complemento Preferences.

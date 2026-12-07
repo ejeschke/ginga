@@ -4,6 +4,17 @@ What's New
 
 since 7.7.0 (unreleased)
 ========================
+- ICC color profile conversion of images of more than 8 bits per channel
+  (e.g. 16-bit RGB images, as loaded by the OpenCv loader), at their
+  depth: they are converted to the working profile when loaded, the
+  Pipeline plugin's "icc-profile" stage converts them at 16 bits, and its
+  "output" stage saves them as 16-bit PNG files, with the color profile
+  of their data.  The conversion is done with the optional
+  ``python-lcms2`` package (LittleCMS) if it is installed (now part of
+  the ``recommended`` extras), and otherwise, for matrix/TRC RGB profiles
+  (practically all working space and display profiles, and all the
+  bundled ones), with a numpy implementation (``ginga.util.icc_shaper``).
+  Pillow converts only 8-bit images, which are still converted with it.
 - Color profile fixes for the Pipeline plugin and RGB image loading:
 
   * When an image is converted to the working profile on loading, its

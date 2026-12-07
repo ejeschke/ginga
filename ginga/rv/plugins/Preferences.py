@@ -488,7 +488,7 @@ chain using the LittleCMS library.
 
           The value is the name of a profile: the file name of an ICC
           profile without its ".icc" extension and any leading path.
-          RGB image files (8-bit) are then converted to the working
+          RGB image files are then converted to the working
           profile when they are loaded, from the profile embedded in the
           file, if any, or else from sRGB (or Adobe RGB, if the file's
           EXIF data says so).
@@ -500,9 +500,12 @@ chain using the LittleCMS library.
           Ginga "home" (usually $HOME/.ginga) and put them there; they
           take precedence over a bundled profile of the same name.
 
-          A working profile with a wider gamut than Adobe RGB (e.g.
-          Rec2020 or ProPhoto) is of little use, as images are converted
-          to it with 8 bits per channel.
+          For 8-bit images, a working profile with a wider gamut than
+          Adobe RGB (e.g. Rec2020 or ProPhoto) is of little use, as they
+          are converted to it with 8 bits per channel.  16-bit images (as
+          loaded by the OpenCv loader) are converted at 16 bits; for
+          that, the optional "python-lcms2" package handles any profile
+          (without it, only matrix/TRC profiles, e.g. the bundled ones).
 
 You can set the output profiles for any channel in this section of the
 Preferences plugin.

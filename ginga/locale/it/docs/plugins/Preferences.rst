@@ -504,7 +504,7 @@ usando la libreria LittleCMS.
 
           Il valore è il nome di un profilo: il nome file di un profilo ICC
           senza l'estensione « .icc » e senza alcun percorso iniziale.  I file
-          di immagine RGB (a 8 bit) vengono allora convertiti al profilo di
+          di immagine RGB vengono allora convertiti al profilo di
           lavoro quando vengono caricati, dal profilo incorporato nel file, se
           presente, o altrimenti da sRGB (o da Adobe RGB, se i dati EXIF del
           file lo indicano).
@@ -516,9 +516,13 @@ usando la libreria LittleCMS.
           nella « home » di Ginga (di solito $HOME/.ginga) e mettili lì; hanno
           la precedenza su un profilo incluso con lo stesso nome.
 
-          Un profilo di lavoro con una gamma più ampia di Adobe RGB (ad esempio
-          Rec2020 o ProPhoto) è di scarsa utilità, perché le immagini vi
-          vengono convertite con 8 bit per canale.
+          Per le immagini a 8 bit, un profilo di lavoro con una gamma più
+          ampia di Adobe RGB (ad esempio Rec2020 o ProPhoto) è di scarsa
+          utilità, perché vi vengono convertite con 8 bit per canale.  Le
+          immagini a 16 bit (come quelle caricate dal caricatore OpenCv)
+          vengono convertite a 16 bit; per questo, il pacchetto opzionale
+          « python-lcms2 » gestisce qualsiasi profilo (senza di esso, solo i
+          profili matrice/TRC, ad esempio quelli inclusi).
 
 Puoi impostare i profili di uscita per qualsiasi canale in questa sezione del
 plugin Preferences.

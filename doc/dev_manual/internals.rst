@@ -326,15 +326,15 @@ Pillow builds one if there is no file of that name.  Nothing is converted
 unless a working profile is set (see below).  Colors are handled in two
 steps:
 
-* When an 8-bit RGB(A) image file is loaded (``ginga.util.io.io_rgb``), it
+* When an RGB(A) image file is loaded (``ginga.util.io.io_rgb``), it
   is converted to the *working profile* (``rgb_cms.working_profile``; in
   the reference viewer the ``icc_working_profile`` setting of
   ``general.cfg``), from the profile embedded in the file, or from Adobe RGB
   if its EXIF ``ColorSpace`` tag says so (and there is an ``AdobeRGB``
   profile), or else from sRGB.  An embedded profile is kept in memory, and
-  is not added to the profiles that can be chosen.  Gray images, images of
-  more than 8 bits per channel and FITS data are not converted.  The
-  header of an RGB image holds the profile its data is in (``icc_profile``:
+  is not added to the profiles that can be chosen.  Gray images and FITS
+  data are not converted, and nor are images of more than 8 bits per
+  channel that can't be (see below).  The header of an RGB image holds the profile its data is in (``icc_profile``:
   the embedded profile, or the working profile if it was converted; see
   ``rgb_cms.get_image_profile()``).  The OpenCv loader reads the embedded
   profile with Pillow, which reads it even from files whose data it can't
@@ -350,10 +350,31 @@ steps:
 
 ``rgb_cms.convert_profile_fromto()`` does the conversions.  It caches the
 transforms it builds, passes an alpha channel through, and converts a large
-image in bands of rows on several threads (``rgb_cms.num_threads``; the
-transform runs without the Python GIL).  The OpenGL renderer converts the
-images it draws with it too.  The vector graphics drawn on top of the
-images are not converted.
+image on several threads (the transforms run without the Python GIL).  The
+OpenGL renderer converts the images it draws with it too.  The vector
+graphics drawn on top of the images are not converted.  It converts an
+image at its depth:
+
+* 8-bit images with Pillow (in bands of rows, on ``rgb_cms.num_threads``
+  threads).
+* Images of more bits per channel (16-bit; or floating point, 0.0-1.0) with
+  `python-lcms2 <https://pypi.org/project/python-lcms2/>`_ (LittleCMS), if
+  it is installed (it is optional; ``rgb_cms.use_lcms2``).  Its transforms
+  are made without LittleCMS's optimization (precalculated tables), which
+  at 16 bits is off by up to about 10% of the range.  Floating point values
+  outside the destination gamut are clipped.
+* Otherwise, with ``ginga.util.icc_shaper``: a numpy implementation of the
+  conversion between matrix/TRC (matrix-shaper) RGB profiles, which is
+  what practically all working space and display profiles are (all the
+  bundled ones are).  It does not do soft proofing, and the rendering
+  intents make no difference (except absolute colorimetric) for these
+  profiles.  Its results agree with those of LittleCMS (unoptimized) to
+  within one count at 16 bits.
+
+The Pipeline plugin's **icc-profile** stage converts 16-bit data at 16 bits
+in the same way (and reduces it to 8 bits for a conversion that can't be
+done so), and its **output** stage saves 16-bit data as a 16-bit PNG file
+(``io_rgb.write_png()``), with the profile of the data embedded.
 
 
 The Vulkan renderer

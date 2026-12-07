@@ -79,7 +79,12 @@ To save a movie:
 
 Helpful, but not necessary (may optimize or speed up certain operations):
 
-* opencv-python (speeds up rotation, mosaicing and some transformations)
+* opencv-python (speeds up rotation, mosaicing and some transformations;
+  loads 16-bit RGB images)
+* python-lcms2 (ICC color profile conversion of 16-bit RGB images with any
+  profile, and soft proofing of them; without it, 16-bit images are
+  converted between matrix/TRC profiles, e.g. all the RGB working space
+  and display profiles that come with Ginga)
 * pyopengl + pycairo (for using OpenGL features; very useful for 4K or larger
   monitors)
 * python-magic (aids in identifying files when opening them)

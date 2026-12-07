@@ -497,7 +497,7 @@ LittleCMS-Bibliothek nutzen.
 
           Der Wert ist der Name eines Profils: der Dateiname eines
           ICC-Profils ohne die Endung „.icc“ und ohne führenden Pfad.
-          RGB-Bilddateien (8 Bit) werden dann beim Laden in das
+          RGB-Bilddateien werden dann beim Laden in das
           Arbeitsprofil umgewandelt, und zwar aus dem in der Datei
           eingebetteten Profil, falls vorhanden, oder sonst aus sRGB (bzw.
           aus Adobe RGB, wenn die EXIF-Daten der Datei dies angeben).
@@ -510,9 +510,13 @@ LittleCMS-Bibliothek nutzen.
           legen Sie sie dort ab; sie haben Vorrang vor einem mitgelieferten
           Profil gleichen Namens.
 
-          Ein Arbeitsprofil mit einem größeren Farbumfang als Adobe RGB (z. B.
-          Rec2020 oder ProPhoto) ist wenig sinnvoll, da Bilder mit 8 Bit pro
-          Kanal in dieses umgewandelt werden.
+          Für 8-Bit-Bilder ist ein Arbeitsprofil mit einem größeren
+          Farbumfang als Adobe RGB (z. B. Rec2020 oder ProPhoto) wenig
+          sinnvoll, da sie mit 8 Bit pro Kanal in dieses umgewandelt werden.
+          16-Bit-Bilder (wie sie der OpenCv-Lader lädt) werden mit 16 Bit
+          umgewandelt; dafür verarbeitet das optionale Paket „python-lcms2“
+          jedes Profil (ohne es nur Matrix/TRC-Profile, z. B. die
+          mitgelieferten).
 
 Sie können die Ausgabeprofile für jeden Kanal in diesem Abschnitt des
 Preferences-Plugins setzen.
