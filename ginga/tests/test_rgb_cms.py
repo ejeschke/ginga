@@ -438,3 +438,49 @@ class TestDisplay:
         np.testing.assert_array_equal(
             v.renderer.get_surface_as_array('RGBA'),
             reference(plain, cms['TestAdobe'], cms['TestWide']))
+
+
+class TestBundled:
+    """The profiles distributed with Ginga."""
+
+    names = ['AdobeCompat', 'DisplayP3', 'ProPhoto', 'Rec2020', 'sRGB']
+
+    def test_find(self):
+        profiles = rgb_cms.find_profiles([rgb_cms.bundled_profile_dir],
+                                         aliases=rgb_cms.profile_aliases)
+        assert sorted(profiles) == sorted(self.names + ['AdobeRGB'])
+        assert profiles['AdobeRGB'] is profiles['AdobeCompat']
+        for name in self.names:
+            ImageCms.ImageCmsProfile(profiles[name].path)
+
+    def test_user_profiles(self, tmp_path):
+        # the user's profiles take precedence, also over an alias
+        for name in ('sRGB', 'AdobeRGB', 'Mine'):
+            make_rgb_profile(os.path.join(tmp_path, name + '.icc'), *ADOBE)
+        profiles = rgb_cms.find_profiles([rgb_cms.bundled_profile_dir,
+                                          str(tmp_path)],
+                                         aliases=rgb_cms.profile_aliases)
+        assert sorted(profiles) == sorted(self.names + ['AdobeRGB', 'Mine'])
+        for name in ('sRGB', 'AdobeRGB', 'Mine'):
+            assert os.path.dirname(profiles[name].path) == str(tmp_path)
+        assert (os.path.dirname(profiles['AdobeCompat'].path) ==
+                rgb_cms.bundled_profile_dir)
+
+    def test_installed(self):
+        # they are among the profiles that can be chosen
+        assert set(self.names + ['AdobeRGB']) <= set(rgb_cms.get_profiles())
+
+    @pytest.mark.parametrize('name,other', [('sRGB', None),
+                                            ('AdobeCompat', ADOBE)])
+    def test_colors(self, name, other, tmp_path):
+        # the bundled sRGB is Pillow's, and AdobeCompat is Adobe RGB
+        path = os.path.join(rgb_cms.bundled_profile_dir, name + '.icc')
+        if other is None:
+            other_prof = srgb()
+        else:
+            other_prof = os.path.join(tmp_path, 'other.icc')
+            make_rgb_profile(other_prof, *other)
+        data = random_rgb((60, 60, 3))
+        res = reference(data, srgb(), path).astype(int)
+        exp = reference(data, srgb(), other_prof).astype(int)
+        assert np.abs(res - exp).max() <= 4

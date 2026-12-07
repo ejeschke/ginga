@@ -315,10 +315,16 @@ Color management
 
 ICC color profiles are handled by ``ginga.util.rgb_cms``, with Pillow's
 ``ImageCms`` module (LittleCMS).  The profiles are the ``*.icc`` files in
-``~/.ginga/profiles``, named by their file name without the extension (see
-``rgb_cms.get_profiles()``); an ``sRGB`` profile is always available, as
-Pillow builds one if there is no file of that name.  Colors are handled in
-two steps:
+``ginga/profiles`` (distributed with Ginga: ``sRGB``, ``AdobeCompat``,
+``DisplayP3``, ``Rec2020`` and ``ProPhoto``, from the public domain
+`Compact ICC Profiles <https://github.com/saucecontrol/Compact-ICC-Profiles>`_)
+and in ``~/.ginga/profiles``, which take precedence, named by their file name
+without the extension (see ``rgb_cms.get_profiles()``).  ``AdobeRGB`` is an
+alias of ``AdobeCompat``, unless there is a profile file of that name (see
+``rgb_cms.profile_aliases``), and an ``sRGB`` profile is always available, as
+Pillow builds one if there is no file of that name.  Nothing is converted
+unless a working profile is set (see below).  Colors are handled in two
+steps:
 
 * When an 8-bit RGB(A) image file is loaded (``ginga.util.io.io_rgb``), it
   is converted to the *working profile* (``rgb_cms.working_profile``; in

@@ -443,13 +443,41 @@ def get_exif_colorspace(kwds):
     return None
 
 
-# Look up all the profiles the user has available
-glob_pat = os.path.join(basedir, "profiles", "*.icc")
-for path in glob.glob(glob_pat):
-    dirname, filename = os.path.split(path)
-    profname, ext = os.path.splitext(filename)
-    profile_dict[profname] = Bunch.Bunch(name=profname,
-                                         path=os.path.abspath(path))
+# The profiles distributed with Ginga (see ginga/profiles/README.txt)
+bundled_profile_dir = os.path.join(os.path.dirname(os.path.dirname(
+    os.path.abspath(__file__))), 'profiles')
+# The user's profiles
+user_profile_dir = os.path.join(basedir, "profiles")
+# Other names for profiles, which apply if there is no profile file of
+# that name
+profile_aliases = dict(AdobeRGB='AdobeCompat')
+
+
+def find_profiles(dirs, aliases=None):
+    """Find the ICC profiles (``*.icc`` files) in the folders `dirs`.
+
+    Returns a dict of profile name (the file name without ``.icc``) ->
+    Bunch(name=, path=).  A profile in a later folder takes precedence
+    over one of the same name in an earlier one.  `aliases` is a dict of
+    other names for the profiles, added where there is no profile of that
+    name.
+    """
+    profiles = {}
+    for dirname in dirs:
+        for path in sorted(glob.glob(os.path.join(dirname, "*.icc"))):
+            profname = os.path.splitext(os.path.basename(path))[0]
+            profiles[profname] = Bunch.Bunch(name=profname,
+                                             path=os.path.abspath(path))
+    if aliases is not None:
+        for alias, profname in aliases.items():
+            if alias not in profiles and profname in profiles:
+                profiles[alias] = profiles[profname]
+    return profiles
+
+
+# Look up all the profiles available: the bundled ones and the user's
+profile_dict.update(find_profiles([bundled_profile_dir, user_profile_dir],
+                                  aliases=profile_aliases))
 
 if have_pil_lcms:
     d = dict(absolute_colorimetric=ImageCms.Intent.ABSOLUTE_COLORIMETRIC,
@@ -468,7 +496,8 @@ def have_profile(name):
 
 
 def get_profiles():
-    """Get the names of the profiles: the profile files, and 'sRGB'."""
+    """Get the names of the profiles: those of the profile files (the
+    bundled ones and the user's) and their aliases, and 'sRGB'."""
     names = set(profile_dict.keys())
     if have_cms:
         names.add('sRGB')

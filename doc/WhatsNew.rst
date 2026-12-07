@@ -4,6 +4,13 @@ What's New
 
 since 7.7.0 (unreleased)
 ========================
+- Ginga now comes with ICC color profiles: ``sRGB``, ``AdobeCompat``
+  (compatible with Adobe RGB (1998), and also available as
+  ``AdobeRGB``), ``DisplayP3``, ``Rec2020`` and ``ProPhoto``, from the
+  public domain "Compact ICC Profiles" collection.  Profiles in
+  ``~/.ginga/profiles`` of the same name take precedence.  Color
+  management is still off unless a working profile is set
+  (``icc_working_profile`` in ``general.cfg``).
 - ICC color profile fixes: a profile embedded in an image is no longer
   written to a temporary file that was left behind, nor added to the
   profiles offered in the Preferences plugin; the EXIF ``ColorSpace`` tag

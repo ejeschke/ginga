@@ -480,20 +480,38 @@ orient by WCS, at present.
 Ginga can make use of ICC (color management) profiles in the rendering
 chain using the LittleCMS library.
 
-.. note:: To make use of ICC profiles, create a "profiles" folder in the
-          Ginga "home" (usually $HOME/.ginga) and put any necessary profiles
-          there.  A working profile should be set by adding a value for
-          "icc_working_profile" in your $HOME/.ginga/general.cfg file--
-          do not include any leading path, just the filename of an ICC file
-          in the profiles folder.  This will be used to convert any RGB files
-          containing a profile to the working profile.
+.. note:: Color management is off unless a working profile is set, by
+          adding a value for "icc_working_profile" in your
+          $HOME/.ginga/general.cfg file, e.g.::
+
+              icc_working_profile = 'AdobeRGB'
+
+          The value is the name of a profile: the file name of an ICC
+          profile without its ".icc" extension and any leading path.
+          RGB image files (8-bit) are then converted to the working
+          profile when they are loaded, from the profile embedded in the
+          file, if any, or else from sRGB (or Adobe RGB, if the file's
+          EXIF data says so).
+
+          Ginga comes with the profiles "sRGB", "AdobeCompat" (compatible
+          with Adobe RGB (1998), and also available as "AdobeRGB"),
+          "DisplayP3", "Rec2020" and "ProPhoto".  To use other profiles,
+          e.g. that of your monitor, create a "profiles" folder in the
+          Ginga "home" (usually $HOME/.ginga) and put them there; they
+          take precedence over a bundled profile of the same name.
+
+          A working profile with a wider gamut than Adobe RGB (e.g.
+          Rec2020 or ProPhoto) is of little use, as images are converted
+          to it with 8 bits per channel.
 
 You can set the output profiles for any channel in this section of the
 Preferences plugin.
 
 The "Output ICC profile" control selects which profile to use for the
-output rendering to the display.  The choices are from your profile files
-in $HOME/.ginga/profiles.  Normally this should be a display profile.
+output rendering to the display: what is shown is converted from the
+working profile to it.  The choices are the bundled profiles and your
+profile files in $HOME/.ginga/profiles.  Normally this should be a display
+profile.
 
 The "Rendering intent" control chooses the algorithm used to render the
 color in the ICC conversion process.  The choices are:
