@@ -158,8 +158,8 @@ fall into two broad styles:
 
 * **Standard pixel renderers** (``pil``, ``agg``, ``opencv``, ``cairo``, the
   Qt ``qt`` renderer, ...) subclass ``StandardPipelineRenderer``.  They run a
-  CPU *pipeline* (``createbg`` -> ``overlays`` -> ``iccprofile`` ->
-  ``flipswap`` -> ``rotate`` -> ``output``) that composites the image and
+  CPU *pipeline* (``createbg`` -> ``overlays`` -> ``flipswap`` ->
+  ``rotate`` -> ``iccprofile`` -> ``output``) that composites the image and
   overlays into an RGBA array, and draw vector graphics (shapes, text) on top
   with the backend's 2D drawing API.
 
@@ -191,11 +191,15 @@ live in ``ginga.util.stages.render``:
    it with the viewer's background color.
 #. **overlays** -- draw every image on the canvas into that array (see the
    per-image sub-pipeline below).
-#. **iccprofile** -- apply an output ICC color profile, if one is configured.
 #. **flipswap** -- apply the viewer's flip/swap-axes transforms.
 #. **rotate** -- apply the viewer's rotation.
-#. **output** -- deliver the array in the RGB(A) channel order the backend
-   wants.
+#. **iccprofile** -- if an output ICC color profile is configured (the
+   ``icc_output_profile`` setting) and there is a working profile, cut out
+   the part of the array that is shown in the window and convert it from
+   the working profile to the output profile (see `Color management`_).
+#. **output** -- cut out the part of the array that is shown in the window
+   (unless **iccprofile** did) and deliver it in the RGB(A) channel order
+   the backend wants.
 
 The result is a single RGBA array; the backend then draws the vector graphics
 (shapes, text, ...) on top of it using its native 2D drawing API, via the
@@ -216,9 +220,9 @@ table and runs the pipeline from the first stage whose threshold it meets:
 whence  runs from       typically triggered by
 ======  ==============  =========================================
 <= 2.0  overlays        new data, zoom, pan, cut levels, colormap
-<= 2.3  iccprofile      ICC output profile change
 <= 2.5  flipswap        flip / swap-axes transform
 <= 2.6  rotate          rotation
+<= 2.7  iccprofile      ICC output profile change
 >= 3.0  (none)          only the vector graphics changed (e.g. fg)
 ======  ==============  =========================================
 
@@ -305,6 +309,40 @@ stage, multiplies the alpha channel by the ``alpha`` of the canvas object,
 and blends the image into the background with ``trcalc.overlay_image()``.  An image that is fully
 opaque is copied rather than blended.  The plain ``image`` type takes the
 same path without the **Cuts** and **RGBMap** stages.
+
+Color management
+^^^^^^^^^^^^^^^^
+
+ICC color profiles are handled by ``ginga.util.rgb_cms``, with Pillow's
+``ImageCms`` module (LittleCMS).  The profiles are the ``*.icc`` files in
+``~/.ginga/profiles``, named by their file name without the extension (see
+``rgb_cms.get_profiles()``); an ``sRGB`` profile is always available, as
+Pillow builds one if there is no file of that name.  Colors are handled in
+two steps:
+
+* When an 8-bit RGB(A) image file is loaded (``ginga.util.io.io_rgb``), it
+  is converted to the *working profile* (``rgb_cms.working_profile``; in
+  the reference viewer the ``icc_working_profile`` setting of
+  ``general.cfg``), from the profile embedded in the file, or from Adobe RGB
+  if its EXIF ``ColorSpace`` tag says so (and there is an ``AdobeRGB``
+  profile), or else from sRGB.  An embedded profile is kept in memory, and
+  is not added to the profiles that can be chosen.  Gray images, images of
+  more than 8 bits per channel and FITS data are not converted.
+
+* When the viewer draws, the **iccprofile** stage converts what is shown in
+  the window from the working profile to the viewer's output profile
+  (``icc_output_profile``, e.g. that of the monitor), with the intent and
+  the optional soft proofing (``icc_proof_profile``) and black point
+  compensation set in the viewer's settings.  This is done after the
+  rotation, on just the window, so that a change of colors (e.g. of the
+  color map) converts as few pixels as possible.
+
+``rgb_cms.convert_profile_fromto()`` does the conversions.  It caches the
+transforms it builds, passes an alpha channel through, and converts a large
+image in bands of rows on several threads (``rgb_cms.num_threads``; the
+transform runs without the Python GIL).  The OpenGL renderer converts the
+images it draws with it too.  The vector graphics drawn on top of the
+images are not converted.
 
 
 The Vulkan renderer

@@ -6,13 +6,14 @@
 #
 
 import os
+import sys
 import glob
 import hashlib
-import tempfile
 from io import BytesIO
+from concurrent.futures import ThreadPoolExecutor
+import threading
 import numpy as np
 
-from ginga import trcalc
 from ginga.misc import Bunch
 
 from . import paths
@@ -31,7 +32,7 @@ except ImportError:
 
 basedir = paths.ginga_home
 
-# Holds profiles
+# Holds the profile files: name -> Bunch(name=, path=)
 profile_dict = {}
 rendering_intent = 'perceptual'
 intents = dict(perceptual=0)
@@ -41,6 +42,19 @@ working_profile = None
 
 # Holds transforms
 icc_transform_dict = {}
+
+# Holds opened profiles (ImageCmsProfile), by name: those of profile_dict,
+# profiles embedded in images (see add_embedded_profile()) and the
+# built-in sRGB profile
+_profile_cache = {}
+
+# Number of threads used to apply a transform to a large image (in bands
+# of rows); 1 for none.  There are no threads under Pyodide.
+num_threads = 1 if sys.platform == 'emscripten' else min(8, os.cpu_count() or 1)
+# images smaller than this (in pixels) are transformed in one piece
+_min_band_pixels = 256 * 1024
+_pool = None
+_pool_lock = threading.Lock()
 
 
 class ColorManagerError(Exception):
@@ -56,9 +70,15 @@ class ColorManager:
         return have_cms
 
     def profile_to_working_numpy(self, image_np, kwds, intent=None):
+        """Convert an RGB[A] image (8-bit) to the working profile.
 
+        The image is assumed to be in sRGB, unless it has an embedded
+        profile (``kwds['icc_profile']``) or its EXIF color space says it
+        is Adobe RGB.  Returns the converted image, or `image_np` itself
+        if it can't be or need not be converted.
+        """
         shp = image_np.shape
-        if len(shp) != 3 or shp[2] < 3:
+        if len(shp) != 3 or shp[2] not in (3, 4):
             self.logger.info("Not an RGB image; leaving image unprofiled.")
             return image_np
 
@@ -73,16 +93,7 @@ class ColorManager:
                 "No working profile defined; leaving image unprofiled.")
             return image_np
 
-        out_profile = profile_dict[working_profile].name
-
-        if not os.path.exists(profile_dict[out_profile].path):
-            self.logger.info(
-                "Working profile '%s' (%s) not found; leaving image "
-                "unprofiled." % (out_profile, profile_dict[out_profile].path))
-            return image_np
-
         if image_np.dtype != np.uint8:
-            ## image_np = trcalc.array_convert(image_np, np.dtype(np.uint8))
             self.logger.info(
                 "Cannot profile >8 bpp images; leaving image unprofiled.")
             return image_np
@@ -92,92 +103,47 @@ class ColorManager:
 
         # Assume sRGB image, unless we learn to the contrary
         in_profile = 'sRGB'
-        try:
-            if 'icc_profile' in kwds:
-                self.logger.info("image has embedded color profile")
-                buf_profile = kwds['icc_profile']
-                # NOTE: is there a way to get a name for this embedded profile?
-                # make up a unique name
-                in_profile = hashlib.md5(buf_profile).hexdigest()  # nosec
+        if 'icc_profile' in kwds:
+            self.logger.debug("image has embedded color profile")
+            try:
+                in_profile = add_embedded_profile(kwds['icc_profile'])
+            except Exception as e:
+                self.logger.warning("Can't read embedded color profile: "
+                                    "{!r}; leaving image unprofiled".format(e))
+                return image_np
 
-                # Write out embedded profile (if needed)
-                if in_profile not in profile_dict:
-                    _fd, path = tempfile.mkstemp(suffix=".icc",
-                                                 prefix="_image_{}_".format(in_profile))
-                    with os.fdopen(_fd, 'wb') as icc_f:
-                        icc_f.write(buf_profile)
-                    profile_dict[in_profile] = Bunch.Bunch(name=in_profile,
-                                                           path=os.path.abspath(path))
-
+        else:
             # see if there is any EXIF tag about the colorspace
-            elif 'ColorSpace' in kwds:
-                csp = kwds['ColorSpace']
-                #iop = kwds.get('InteroperabilityIndex', None)
-                if (csp == 0x2) or (csp == 0xffff):
-                    # NOTE: 0xffff is really "undefined" and should be
-                    # combined with a test of EXIF tag 0x0001
-                    # ('InteropIndex') == 'R03', but PIL _getexif()
-                    # does not return the InteropIndex
-                    in_profile = 'AdobeRGB'
-                    self.logger.debug("hmm..this looks like an AdobeRGB image")
+            csp = get_exif_colorspace(kwds)
+            if csp in (0x2, 0xffff):
+                # NOTE: 0xffff is really "uncalibrated" and should be
+                # combined with a test of EXIF tag 0x0001
+                # ('InteropIndex') == 'R03'
+                self.logger.debug("hmm..this looks like an AdobeRGB image")
+                in_profile = 'AdobeRGB'
+                if not have_profile(in_profile):
+                    self.logger.warning(
+                        "Image seems to be Adobe RGB, but there is no "
+                        "'AdobeRGB' profile; leaving image unprofiled")
+                    return image_np
 
-                elif csp == 0x1:
-                    self.logger.debug("hmm..this looks like a sRGB image")
-                    in_profile = 'sRGB'
+        if in_profile == working_profile:
+            return image_np
 
-                else:
-                    self.logger.debug("no color space metadata, assuming this is an sRGB image")
-
-            # check if image has an alpha channel; if so we need to remove
-            # it before ICC transform and tack it back on afterwards
-            image_rgb, alpha = image_np, None
-            if 'A' in trcalc.guess_order(image_np.shape):
-                image_rgb, alpha = trcalc.remove_alpha(image_np)
-
-            if have_pil_lcms:
-                # fallback to LCMS bundled with pillow, if available
-                # if we have a valid profile, try the conversion
-                tr_key = get_transform_key(in_profile, out_profile, intent,
-                                           None, None, 0)
-
-                # convert numpy image to PIL format
-                image_pil = to_image(image_rgb)
-
-                if tr_key in icc_transform_dict:
-                    # We have an in-core transform already for this (faster)
-                    image_pil = convert_profile_pil_transform(image_pil,
-                                                              icc_transform_dict[tr_key],
-                                                              inPlace=True)
-                else:
-                    # Convert using profiles on disk (slower)
-                    if in_profile in profile_dict:
-                        in_profile = profile_dict[in_profile].path
-                        image_pil = convert_profile_pil(image_pil, in_profile,
-                                                        profile_dict[out_profile].path,
-                                                        intent)
-
-                # convert PIL image to numpy format
-                image_rgb = from_image(image_pil)
-
-            # reattach alpha channel if there was one
-            if alpha is not None:
-                image_rgb = trcalc.add_alpha(image_rgb, alpha=alpha)
-            image_np = image_rgb
-
+        out_np = convert_profile_fromto(image_np, in_profile,
+                                        working_profile, to_intent=intent,
+                                        logger=self.logger)
+        if out_np is not image_np:
             self.logger.info("converted from profile (%s) to profile (%s)" % (
-                in_profile, profile_dict[out_profile].name))
-
-        except Exception as e:
-            self.logger.error("Error converting from embedded color profile: {!r}".format(e),
-                              exc_info=True)
-            self.logger.warning("Leaving image unprofiled.")
-
-        return image_np
+                in_profile, working_profile))
+        return out_np
 
     def profile_to_working_pil(self, image_pil, kwds, intent=None):
-        image_np = from_image(image_pil)
-        image_np = self.profile_to_working_numpy(image_np, kwds, intent=intent)
-        return to_image(image_np)
+        image_np = np.asarray(image_pil)
+        out_np = self.profile_to_working_numpy(image_np, kwds, intent=intent)
+        if out_np is image_np:
+            return image_pil
+        return Image.fromarray(out_np)
 
 # --- Color Management conversion functions ---
 
@@ -231,10 +197,9 @@ def cmyk_to_srgb(image_pil, icc_profile, intent_name=None):
     if intent_name is None:
         intent_name = rendering_intent
     inprof = ImageCms.ImageCmsProfile(BytesIO(icc_profile))
-    outprof = ImageCms.createProfile('sRGB')
+    outprof = get_profile('sRGB')
     return ImageCms.profileToProfile(image_pil, inprof, outprof,
-                                     renderingIntent=intents.get(intent_name,
-                                                                 0),
+                                     renderingIntent=get_intent(intent_name),
                                      outputMode='RGB')
 
 
@@ -260,34 +225,34 @@ def convert_profile_numpy_transform(image_np, transform):
 
 
 def get_transform_key(from_name, to_name, to_intent, proof_name,
-                      proof_intent, flags):
-    return (from_name, to_name, to_intent, proof_name, proof_intent, flags)
+                      proof_intent, flags, mode='RGB'):
+    return (from_name, to_name, to_intent, proof_name, proof_intent, flags,
+            mode)
 
 
 def get_transform(from_name, to_name, to_intent='perceptual',
                   proof_name=None, proof_intent=None,
-                  use_black_pt=False):
+                  use_black_pt=False, mode='RGB'):
+    """Get a transform between the profiles named `from_name` and
+    `to_name` (see get_profile()), for images in Pillow mode `mode`
+    ('RGB' or 'RGBA'; alpha is passed through).  Transforms are cached.
+    """
     global icc_transform_dict
 
     if not have_cms:
-        return ColorManagerError("Either pillow is not installed, or there is "
-                                 "no ICC support in this version of pillow")
+        raise ColorManagerError("Either pillow is not installed, or there is "
+                                "no ICC support in this version of pillow")
 
     flags = 0
     if proof_name is not None:
-        if hasattr(ImageCms, 'FLAGS'):
-            # supporting multiple versions of lcms...sigh..
-            flags |= ImageCms.FLAGS['SOFTPROOFING']
-        else:
-            flags |= ImageCms.SOFTPROOFING
+        flags |= _get_flag('SOFTPROOFING')
+        if proof_intent is None:
+            proof_intent = 'perceptual'
     if use_black_pt:
-        if hasattr(ImageCms, 'FLAGS'):
-            flags |= ImageCms.FLAGS['BLACKPOINTCOMPENSATION']
-        else:
-            flags |= ImageCms.BLACKPOINTCOMPENSATION
+        flags |= _get_flag('BLACKPOINTCOMPENSATION')
 
     key = get_transform_key(from_name, to_name, to_intent, proof_name,
-                            proof_intent, flags)
+                            proof_intent, flags, mode)
 
     try:
         output_transform = icc_transform_dict[key]
@@ -297,19 +262,16 @@ def get_transform(from_name, to_name, to_intent='perceptual',
         try:
             if proof_name is not None:
                 output_transform = ImageCms.buildProofTransform(
-                    profile_dict[from_name].path,
-                    profile_dict[to_name].path,
-                    profile_dict[proof_name].path,
-                    'RGB', 'RGB',
-                    renderingIntent=intents[to_intent],
-                    proofRenderingIntent=intents[proof_intent],
+                    get_profile(from_name), get_profile(to_name),
+                    get_profile(proof_name), mode, mode,
+                    renderingIntent=get_intent(to_intent),
+                    proofRenderingIntent=get_intent(proof_intent),
                     flags=flags)
             else:
                 output_transform = ImageCms.buildTransform(
-                    profile_dict[from_name].path,
-                    profile_dict[to_name].path,
-                    'RGB', 'RGB',
-                    renderingIntent=intents[to_intent],
+                    get_profile(from_name), get_profile(to_name),
+                    mode, mode,
+                    renderingIntent=get_intent(to_intent),
                     flags=flags)
 
             # cache it so we don't have to build it later
@@ -321,38 +283,76 @@ def get_transform(from_name, to_name, to_intent='perceptual',
     return output_transform
 
 
+def _get_flag(name):
+    # supporting multiple versions of Pillow...sigh..
+    if hasattr(ImageCms, 'Flags'):
+        # Pillow >= 10
+        return int(ImageCms.Flags[name])
+    return ImageCms.FLAGS[name]
+
+
+def _get_pool():
+    global _pool
+    with _pool_lock:
+        if _pool is None:
+            _pool = ThreadPoolExecutor(max_workers=num_threads,
+                                       thread_name_prefix='rgb_cms')
+        return _pool
+
+
+def apply_transform(image_np, transform):
+    """Apply an ICC `transform` (see get_transform()) to an image.
+
+    `image_np` is an 8-bit RGB or RGBA array (with the mode the transform
+    was built for).  Returns a new array; large images are transformed in
+    bands of rows, in parallel (see `num_threads`).
+    """
+    out = np.array(image_np, dtype=np.uint8, order='C')
+    ht, wd = out.shape[:2]
+
+    def _apply(band):
+        image_pil = Image.fromarray(band)
+        ImageCms.applyTransform(image_pil, transform, True)
+        # NOTE: Pillow may share the memory of `band` (e.g. for RGBA),
+        # in which case this is a copy onto itself
+        band[...] = np.asarray(image_pil)
+
+    n = min(num_threads, max(1, (ht * wd) // _min_band_pixels), ht)
+    if n <= 1:
+        _apply(out)
+    else:
+        bands = np.array_split(out, n, axis=0)
+        # (list() to wait for all of them, and to raise any error)
+        list(_get_pool().map(_apply, bands))
+    return out
+
+
 def convert_profile_fromto(image_np, from_name, to_name,
                            to_intent='perceptual',
                            proof_name=None, proof_intent=None,
                            use_black_pt=False, logger=None):
-
-    if image_np.dtype != np.uint8:
-        ## image_np = trcalc.array_convert(image_np, np.dtype(np.uint8))
+    """Convert an 8-bit RGB or RGBA image from the profile `from_name` to
+    `to_name` (names as for get_profile()).  Returns a new array, or
+    `image_np` itself if it can't be converted.
+    """
+    if (image_np.dtype != np.uint8 or image_np.ndim != 3 or
+            image_np.shape[2] not in (3, 4)):
         if logger is not None:
-            logger.info(
-                "Cannot profile >8 bpp images; leaving image unprofiled.")
+            logger.info("Can only profile 8 bpp RGB[A] images; "
+                        "leaving image unprofiled.")
         return image_np
 
-    alpha = None
-    ht, wd, dp = image_np.shape
-    if dp > 3:
-        # color profile conversion does not handle an alpha layer
-        image_np, alpha = trcalc.remove_alpha(image_np)
-
+    # a 4th channel is taken as alpha, which is passed through
+    mode = 'RGB' if image_np.shape[2] == 3 else 'RGBA'
     try:
         output_transform = get_transform(from_name, to_name,
                                          to_intent=to_intent,
                                          proof_name=proof_name,
                                          proof_intent=proof_intent,
-                                         use_black_pt=use_black_pt)
+                                         use_black_pt=use_black_pt,
+                                         mode=mode)
 
-        out_np = convert_profile_numpy_transform(image_np, output_transform)
-
-        if alpha is not None:
-            # reattach alpha layer if there was one
-            out_np = trcalc.add_alpha(out_np, alpha)
-
-        return out_np
+        return apply_transform(image_np, output_transform)
 
     except Exception as e:
         if logger is not None:
@@ -368,12 +368,79 @@ def set_rendering_intent(intent):
 
     Parameters
     ----------
-    intent: integer
+    intent: str or int
+      The name of an intent (see get_intents()), or its number:
       0: perceptual, 1: relative colorimetric, 2: saturation,
       3: absolute colorimetric
     """
     global rendering_intent
+    get_intent(intent)
     rendering_intent = intent
+
+
+def get_intent(intent):
+    """Get the number (as used by Pillow) of a rendering intent, given by
+    name (see get_intents()) or number."""
+    if isinstance(intent, str):
+        try:
+            return intents[intent]
+        except KeyError:
+            raise ColorManagerError("No rendering intent '{}'".format(intent))
+    if int(intent) not in (0, 1, 2, 3):
+        raise ColorManagerError("No rendering intent {}".format(intent))
+    return int(intent)
+
+
+def get_profile(name):
+    """Get the (opened) color profile named `name`.
+
+    This is one of the profile files (see get_profiles()), a profile
+    embedded in an image (see add_embedded_profile()) or 'sRGB', which is
+    built in if there is no profile file of that name.
+    """
+    try:
+        return _profile_cache[name]
+    except KeyError:
+        pass
+    if name in profile_dict:
+        profile = ImageCms.ImageCmsProfile(profile_dict[name].path)
+    elif name == 'sRGB' and have_cms:
+        profile = ImageCms.ImageCmsProfile(ImageCms.createProfile('sRGB'))
+    else:
+        raise ColorManagerError("No color profile '{}'".format(name))
+    _profile_cache[name] = profile
+    return profile
+
+
+def add_embedded_profile(icc_profile):
+    """Make a profile embedded in an image (the bytes of an ICC profile)
+    available to the conversion functions, and return the name to use
+    for it.  These are not added to the profiles listed by
+    get_profiles().
+    """
+    # NOTE: is there a way to get a name for this embedded profile?
+    # make up a unique name
+    name = 'embedded-' + hashlib.md5(icc_profile).hexdigest()  # nosec
+    if name not in _profile_cache:
+        _profile_cache[name] = ImageCms.ImageCmsProfile(BytesIO(icc_profile))
+    return name
+
+
+def get_exif_colorspace(kwds):
+    """Get the value of the EXIF ColorSpace tag from the keywords of an
+    image (as read by Pillow or exifread), or None."""
+    for key in ('ColorSpace', 'EXIF ColorSpace'):
+        if key in kwds:
+            val = kwds[key]
+            # exifread gives an IfdTag
+            val = getattr(val, 'values', val)
+            if isinstance(val, (list, tuple)):
+                val = val[0] if len(val) > 0 else None
+            try:
+                return int(val)
+            except (TypeError, ValueError):
+                return None
+    return None
 
 
 # Look up all the profiles the user has available
@@ -395,13 +462,17 @@ if have_pil_lcms:
 
 
 def have_profile(name):
-    return name in profile_dict.keys()
+    """Is there a profile named `name` (a profile file, or the built-in
+    sRGB)?"""
+    return name in profile_dict or (name == 'sRGB' and have_cms)
 
 
 def get_profiles():
-    names = list(profile_dict.keys())
-    names.sort()
-    return names
+    """Get the names of the profiles: the profile files, and 'sRGB'."""
+    names = set(profile_dict.keys())
+    if have_cms:
+        names.add('sRGB')
+    return sorted(names)
 
 
 def get_intents():
@@ -413,3 +484,4 @@ def get_intents():
 def set_profile_alias(alias, profname):
     global profile_dict
     profile_dict[alias] = profile_dict[profname]
+    _profile_cache.pop(alias, None)

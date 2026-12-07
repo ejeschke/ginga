@@ -10,6 +10,7 @@ from io import BytesIO
 
 import numpy as np
 from PIL import Image
+from PIL import ExifTags
 from PIL.ExifTags import TAGS
 
 from ginga.BaseImage import Header, ImageError
@@ -592,6 +593,19 @@ class PillowFileHandler(BaseRGBFileHandler):
                     kwd = TAGS.get(tag, tag)
                     kwds[kwd] = value
 
+                # the tags of the Exif IFD (e.g. ColorSpace, exposure)
+                # are in a separate directory
+                try:
+                    exif_ifd = info.get_ifd(ExifTags.IFD.Exif)
+                except Exception:
+                    exif_ifd = {}
+                for tag, value in exif_ifd.items():
+                    kwd = TAGS.get(tag, tag)
+                    if kwd == 'MakerNote':
+                        # (vendor specific binary data)
+                        continue
+                    kwds[kwd] = value
+
         else:
             self.logger.warning("can't get EXIF data; no getexif() method")
 
@@ -620,12 +634,12 @@ class PillowFileHandler(BaseRGBFileHandler):
 
         image_pil, order = self._normalize_mode(image_pil, kwds)
 
-        # convert to working color profile, if can
-        if order in ('RGB', 'RGBA') and self.clr_mgr.can_profile():
-            image_pil = self.clr_mgr.profile_to_working_pil(image_pil, kwds)
-
         # convert from PIL to numpy
         data_np = np.array(image_pil)
+
+        # convert to working color profile, if can
+        if order in ('RGB', 'RGBA') and self.clr_mgr.can_profile():
+            data_np = self.clr_mgr.profile_to_working_numpy(data_np, kwds)
 
         data_np = narrow_int32(data_np)
 

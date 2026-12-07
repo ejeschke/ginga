@@ -4,6 +4,23 @@ What's New
 
 since 7.7.0 (unreleased)
 ========================
+- ICC color profile fixes: a profile embedded in an image is no longer
+  written to a temporary file that was left behind, nor added to the
+  profiles offered in the Preferences plugin; the EXIF ``ColorSpace`` tag
+  of an Adobe RGB image is found (it was never read by the Pillow loader);
+  images are converted to the working profile even if there is no
+  ``sRGB.icc`` profile file (Pillow's built-in sRGB profile is used);
+  soft proofing and black point compensation work again with Pillow 10 and
+  later; ``rgb_cms.get_transform()`` raises the error it used to return
+  without ICC support, and ``rgb_cms.set_rendering_intent()`` accepts an
+  intent's number, as documented, as well as its name.
+- Faster ICC color profile conversions.  With an output profile set, the
+  standard renderers now convert only the part of the image shown in the
+  window, after the rotation (the ``iccprofile`` stage now comes after
+  ``rotate`` in the pipeline, at ``whence`` 2.7), and large images are
+  converted on several threads: redrawing a full HD window takes about a
+  quarter of the time it did.  Loading an image converts it to the working
+  profile about five times faster.
 - RGB image files are loaded with the right channel order.  The Pillow
   loader took the order from Pillow's image mode, so palette (e.g. many
   GIF and PNG files), bilevel, gray with alpha, CMYK and YCbCr images
