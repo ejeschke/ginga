@@ -54,6 +54,50 @@ def load_file(filepath, idx=None, logger=None, **kwargs):
     return opener.load_file(filepath, **kwargs)
 
 
+def write_png(filepath, data_np, icc_profile=None, compress_level=6):
+    """Write an 8-bit or 16-bit image (gray, gray with alpha, RGB or RGBA)
+    as a PNG file, with an embedded ICC profile (the bytes of one).
+
+    Unlike Pillow, this writes 16-bit RGB[A] images.
+    """
+    import struct
+    import zlib
+
+    data_np = np.asarray(data_np)
+    if data_np.dtype not in (np.uint8, np.uint16):
+        raise ImageError("Can only write 8 or 16-bit images as PNG")
+    if data_np.ndim == 2:
+        data_np = data_np[..., np.newaxis]
+    ht, wd, depth = data_np.shape
+    color_type = {1: 0, 2: 4, 3: 2, 4: 6}.get(depth, None)
+    if color_type is None:
+        raise ImageError("Can't write an image of {} channels as PNG".format(
+            depth))
+    bit_depth = data_np.dtype.itemsize * 8
+
+    def chunk(kind, body):
+        return (struct.pack('>I', len(body)) + kind + body +
+                struct.pack('>I', zlib.crc32(kind + body) & 0xffffffff))
+
+    # rows of big-endian samples, each preceded by a filter type (0: none)
+    rows = data_np.astype(data_np.dtype.newbyteorder('>'), copy=False)
+    rows = rows.reshape(ht, wd * depth).view(np.uint8)
+    raw = np.empty((ht, rows.shape[1] + 1), dtype=np.uint8)
+    raw[:, 0] = 0
+    raw[:, 1:] = rows
+
+    png = [b'\x89PNG\r\n\x1a\n',
+           chunk(b'IHDR', struct.pack('>IIBBBBB', wd, ht, bit_depth,
+                                      color_type, 0, 0, 0))]
+    if icc_profile is not None:
+        png.append(chunk(b'iCCP', b'ICC profile\0\0' +
+                         zlib.compress(icc_profile)))
+    png.append(chunk(b'IDAT', zlib.compress(raw.tobytes(), compress_level)))
+    png.append(chunk(b'IEND', b''))
+    with open(filepath, 'wb') as out_f:
+        out_f.write(b''.join(png))
+
+
 def narrow_int32(data_np):
     """Return 32-bit integer data as 16-bit, if it fits.
 

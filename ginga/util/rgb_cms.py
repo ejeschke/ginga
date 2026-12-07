@@ -15,6 +15,7 @@ import threading
 import numpy as np
 
 from ginga.misc import Bunch
+from ginga.util import icc_shaper
 
 from . import paths
 
@@ -29,6 +30,18 @@ try:
     have_cms = True
 except ImportError:
     pass
+
+# python-lcms2 (optional) converts images of more than 8 bits per channel
+# (Pillow converts only 8-bit images)
+try:
+    import lcms2
+    have_lcms2 = True
+except ImportError:
+    have_lcms2 = False
+# use it, if it is installed
+use_lcms2 = have_lcms2
+_lcms2_dtypes = (np.dtype(np.uint16), np.dtype(np.float16),
+                 np.dtype(np.float32), np.dtype(np.float64))
 
 basedir = paths.ginga_home
 
@@ -47,6 +60,10 @@ icc_transform_dict = {}
 # profiles embedded in images (see add_embedded_profile()) and the
 # built-in sRGB profile
 _profile_cache = {}
+# Holds profiles as icc_shaper.ShaperProfile (or None), by name
+_shaper_cache = {}
+# Holds python-lcms2 transforms
+_lcms2_transform_dict = {}
 
 # Number of threads used to apply a transform to a large image (in bands
 # of rows); 1 for none.  There are no threads under Pyodide.
@@ -93,9 +110,10 @@ class ColorManager:
                 "No working profile defined; leaving image unprofiled.")
             return image_np
 
-        if image_np.dtype != np.uint8:
-            self.logger.info(
-                "Cannot profile >8 bpp images; leaving image unprofiled.")
+        if not (np.issubdtype(image_np.dtype, np.unsignedinteger) or
+                np.issubdtype(image_np.dtype, np.floating)):
+            self.logger.info("Cannot profile images of type {}; leaving "
+                             "image unprofiled.".format(image_np.dtype))
             return image_np
 
         if intent is None:
@@ -327,20 +345,69 @@ def apply_transform(image_np, transform):
     return out
 
 
+def get_shaper(name):
+    """Get the profile named `name` (see get_profile()) as a
+    `~ginga.util.icc_shaper.ShaperProfile`, or None if it is not a
+    matrix/TRC RGB profile."""
+    try:
+        return _shaper_cache[name]
+    except KeyError:
+        pass
+    try:
+        shaper = icc_shaper.ShaperProfile(get_profile_bytes(name))
+    except icc_shaper.ShaperError:
+        shaper = None
+    _shaper_cache[name] = shaper
+    return shaper
+
+
+def apply_shaper(image_np, src, dst, intent='perceptual'):
+    """Convert an RGB or RGBA image of any depth from the matrix/TRC
+    profile `src` to `dst` (see icc_shaper.convert()).  Returns a new
+    array; large images are converted in bands of rows, in parallel (see
+    `num_threads`).
+    """
+    out = np.empty_like(image_np)
+    ht, wd = image_np.shape[:2]
+    n = min(num_threads, max(1, (ht * wd) // _min_band_pixels), ht)
+    if n <= 1:
+        return icc_shaper.convert(image_np, src, dst, intent=intent, out=out)
+
+    rows = np.array_split(np.arange(ht), n)
+
+    def _apply(idx):
+        sl = slice(idx[0], idx[-1] + 1)
+        icc_shaper.convert(image_np[sl], src, dst, intent=intent,
+                           out=out[sl])
+
+    # (list() to wait for all of them, and to raise any error)
+    list(_get_pool().map(_apply, rows))
+    return out
+
+
 def convert_profile_fromto(image_np, from_name, to_name,
                            to_intent='perceptual',
                            proof_name=None, proof_intent=None,
                            use_black_pt=False, logger=None):
-    """Convert an 8-bit RGB or RGBA image from the profile `from_name` to
+    """Convert an RGB or RGBA image from the profile `from_name` to
     `to_name` (names as for get_profile()).  Returns a new array, or
     `image_np` itself if it can't be converted.
+
+    An 8-bit image is converted with Pillow (LittleCMS).  An image of
+    more bits per channel (unsigned integers), or of floating point values
+    (0.0-1.0), is converted at its depth: with python-lcms2 (LittleCMS),
+    if it is installed (see `use_lcms2`), or else with icc_shaper, if both
+    profiles are matrix/TRC RGB profiles and there is no soft proofing.
     """
-    if (image_np.dtype != np.uint8 or image_np.ndim != 3 or
-            image_np.shape[2] not in (3, 4)):
+    if image_np.ndim != 3 or image_np.shape[2] not in (3, 4):
         if logger is not None:
-            logger.info("Can only profile 8 bpp RGB[A] images; "
+            logger.info("Can only profile RGB[A] images; "
                         "leaving image unprofiled.")
         return image_np
+
+    if image_np.dtype != np.uint8:
+        return _convert_deep(image_np, from_name, to_name, to_intent,
+                             proof_name, proof_intent, use_black_pt, logger)
 
     # a 4th channel is taken as alpha, which is passed through
     mode = 'RGB' if image_np.shape[2] == 3 else 'RGBA'
@@ -360,6 +427,83 @@ def convert_profile_fromto(image_np, from_name, to_name,
                 from_name, to_name, e))
             logger.warning("Leaving image unprofiled")
         return image_np
+
+
+def _get_lcms2_transform(from_name, to_name, to_intent, proof_name,
+                         proof_intent, use_black_pt):
+    key = (from_name, to_name, get_intent(to_intent), proof_name,
+           None if proof_name is None else get_intent(proof_intent),
+           bool(use_black_pt))
+    try:
+        return _lcms2_transform_dict[key]
+    except KeyError:
+        pass
+    kwargs = dict(intent=key[2], bpc=key[5],
+                  # NOTE: LittleCMS's optimization (precalculated tables)
+                  # is far less accurate than 16 bits: up to ~10% of the
+                  # range off
+                  optimize=False)
+    if proof_name is not None:
+        kwargs.update(proof=lcms2.Profile(get_profile_bytes(proof_name)),
+                      proof_intent=key[4])
+    try:
+        transform = lcms2.Transform(lcms2.Profile(get_profile_bytes(from_name)),
+                                    lcms2.Profile(get_profile_bytes(to_name)),
+                                    **kwargs)
+    except Exception as e:
+        raise ColorManagerError("Failed to build profile transform: {!r}".format(e))
+    _lcms2_transform_dict[key] = transform
+    return transform
+
+
+def _convert_deep(image_np, from_name, to_name, to_intent, proof_name,
+                  proof_intent, use_black_pt, logger):
+    # convert an image of more than 8 bits per channel: with LittleCMS
+    # (python-lcms2), if it is installed, or else with icc_shaper
+    def _cant(msg):
+        if logger is not None:
+            logger.info("{}; leaving image unprofiled.".format(msg))
+        return image_np
+
+    dtype = image_np.dtype
+    if not (np.issubdtype(dtype, np.unsignedinteger) or
+            np.issubdtype(dtype, np.floating)):
+        return _cant("Can't profile images of type {}".format(dtype))
+    if proof_name is not None and proof_intent is None:
+        proof_intent = 'perceptual'
+
+    if use_lcms2 and dtype in _lcms2_dtypes:
+        try:
+            transform = _get_lcms2_transform(from_name, to_name, to_intent,
+                                             proof_name, proof_intent,
+                                             use_black_pt)
+            # (it is applied on several threads: see lcms2.set_threads())
+            out = transform.apply(np.ascontiguousarray(image_np))
+            if np.issubdtype(dtype, np.floating):
+                # LittleCMS converts floating point values "unbounded":
+                # clip the colors outside the destination gamut, as for
+                # integer data (and icc_shaper)
+                np.clip(out[..., :3], 0.0, 1.0, out=out[..., :3])
+            return out
+
+        except Exception as e:
+            if logger is not None:
+                logger.warning("Error converting profile from '{}' to '{}': "
+                               "{!r}".format(from_name, to_name, e))
+            return _cant("Conversion failed")
+
+    if proof_name is not None:
+        return _cant("Can't soft proof images of more than 8 bits per "
+                     "channel without python-lcms2")
+    try:
+        src, dst = get_shaper(from_name), get_shaper(to_name)
+    except ColorManagerError as e:
+        return _cant(str(e))
+    if src is None or dst is None:
+        return _cant("Can only profile images of more than 8 bits per "
+                     "channel between matrix/TRC RGB profiles without "
+                     "python-lcms2")
+    return apply_shaper(image_np, src, dst, intent=get_intent_name(to_intent))
 
 
 def set_rendering_intent(intent):
@@ -389,6 +533,15 @@ def get_intent(intent):
     if int(intent) not in (0, 1, 2, 3):
         raise ColorManagerError("No rendering intent {}".format(intent))
     return int(intent)
+
+
+def get_intent_name(intent):
+    """Get the name of a rendering intent, given by name or number."""
+    num = get_intent(intent)
+    for name, val in intents.items():
+        if val == num:
+            return name
+    return intent
 
 
 def get_profile(name):
@@ -554,3 +707,7 @@ def set_profile_alias(alias, profname):
     global profile_dict
     profile_dict[alias] = profile_dict[profname]
     _profile_cache.pop(alias, None)
+    _shaper_cache.pop(alias, None)
+    for key in list(_lcms2_transform_dict):
+        if alias in (key[0], key[1], key[3]):
+            del _lcms2_transform_dict[key]

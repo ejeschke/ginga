@@ -10,6 +10,7 @@ import logging
 import os
 import struct
 import tempfile
+from io import BytesIO
 
 import numpy as np
 import pytest
@@ -41,8 +42,11 @@ ADOBE = ([(0.64, 0.33), (0.21, 0.71), (0.15, 0.06)], D65, 563 / 256)
 WIDE = ([(0.708, 0.292), (0.170, 0.797), (0.131, 0.046)], D65, 2.4)
 
 
-def make_rgb_profile(path, primaries, white, gamma):
+def make_rgb_profile(path, primaries, white, gamma, table=False):
     """Write a (v2, matrix/TRC) RGB ICC profile.
+
+    The tone curves are the power `gamma`, given as a number or (`table`)
+    as a table of 1024 values.
 
     `primaries` are the xy chromaticities of R, G and B, `white` that of
     the white point and `gamma` the exponent of the tone curves.
@@ -63,8 +67,13 @@ def make_rgb_profile(path, primaries, white, gamma):
     def xyz_tag(v):
         return b'XYZ \0\0\0\0' + b''.join(s15(c) for c in v)
 
-    curv = (b'curv\0\0\0\0' + struct.pack('>IH', 1, int(round(gamma * 256))) +
-            b'\0\0')
+    if table:
+        tbl = np.round(np.linspace(0, 1, 1024) ** gamma * 65535)
+        curv = (b'curv\0\0\0\0' + struct.pack('>I', len(tbl)) +
+                struct.pack('>{}H'.format(len(tbl)), *tbl.astype(int)))
+    else:
+        curv = (b'curv\0\0\0\0' +
+                struct.pack('>IH', 1, int(round(gamma * 256))) + b'\0\0')
     text = b'test profile\0'
     desc = (b'desc\0\0\0\0' + struct.pack('>I', len(text)) + text +
             struct.pack('>IIHB', 0, 0, 0, 0) + b'\0' * 67)
@@ -107,8 +116,23 @@ def cms(profile_files, monkeypatch):
     monkeypatch.setattr(rgb_cms, 'working_profile', 'TestAdobe')
     monkeypatch.setattr(rgb_cms, 'icc_transform_dict', {})
     monkeypatch.setattr(rgb_cms, '_profile_cache', {})
+    monkeypatch.setattr(rgb_cms, '_shaper_cache', {})
+    monkeypatch.setattr(rgb_cms, '_lcms2_transform_dict', {})
+    # (see the deep fixture)
+    monkeypatch.setattr(rgb_cms, 'use_lcms2', False)
     monkeypatch.setattr(rgb_cms, 'rendering_intent', 'perceptual')
     return profile_files
+
+
+@pytest.fixture(params=['shaper', 'lcms2'])
+def deep(request, cms, monkeypatch):
+    """The ways to convert data of more than 8 bits per channel: with
+    icc_shaper, and with python-lcms2 (if installed)."""
+    if request.param == 'lcms2':
+        if not rgb_cms.have_lcms2:
+            pytest.skip("needs python-lcms2")
+        monkeypatch.setattr(rgb_cms, 'use_lcms2', True)
+    return request.param
 
 
 def random_rgb(shape, seed=0):
@@ -127,6 +151,62 @@ def reference(image_np, from_prof, to_prof):
 
 def srgb():
     return ImageCms.createProfile('sRGB')
+
+
+def srgb_shaper():
+    """The 'sRGB' profile as used by rgb_cms (here: Pillow's built-in)."""
+    return 'sRGB'
+
+
+def _srgb_decode(x):
+    return np.where(x <= 0.04045, x / 12.92, ((x + 0.055) / 1.055) ** 2.4)
+
+
+def _srgb_encode(y):
+    return np.where(y <= 0.0031308, y * 12.92,
+                    1.055 * np.power(y, 1 / 2.4) - 0.055)
+
+
+def _matrix(prof):
+    """Linear RGB -> XYZ of a profile, from Pillow's reading of it."""
+    if prof == 'sRGB':
+        # (from its bytes, as rgb_cms reads it: a profile made in memory
+        # has primaries that are not rounded to the s15.16 numbers of a
+        # profile file, which makes a difference at 16 bits)
+        builtin = ImageCms.ImageCmsProfile(ImageCms.createProfile('sRGB'))
+        prof = ImageCms.ImageCmsProfile(BytesIO(builtin.tobytes()))
+    elif not isinstance(prof, ImageCms.ImageCmsProfile):
+        prof = ImageCms.ImageCmsProfile(prof)
+    p = prof.profile
+    return np.array([p.red_colorant[0], p.green_colorant[0],
+                     p.blue_colorant[0]]).T
+
+
+def assert_close(res, exp, atol=1):
+    """(float32 arithmetic may round some values differently)"""
+    assert res.dtype == exp.dtype and res.shape == exp.shape
+    assert np.abs(res.astype(np.int64) - exp).max() <= atol
+
+
+def exact_convert(data, src, dst, src_gamma=None, dst_gamma=None):
+    """Convert integer RGB data between matrix/TRC profiles in float64,
+    independently of icc_shaper: the tone curves are the powers
+    `src_gamma` and `dst_gamma`, or the sRGB curve for None."""
+    maxv = np.iinfo(data.dtype).max
+    # (as the gammas are stored in the profiles: see make_rgb_profile())
+    if src_gamma is not None:
+        src_gamma = round(src_gamma * 256) / 256
+    if dst_gamma is not None:
+        dst_gamma = round(dst_gamma * 256) / 256
+    x = data[..., :3] / maxv
+    lin = _srgb_decode(x) if src_gamma is None else x ** src_gamma
+    mat = np.linalg.inv(_matrix(dst)) @ _matrix(src)
+    lin = np.clip(lin @ mat.T, 0.0, 1.0)
+    y = _srgb_encode(lin) if dst_gamma is None else lin ** (1 / dst_gamma)
+    out = np.rint(y * maxv).astype(data.dtype)
+    if data.shape[2] == 4:
+        out = np.dstack([out, data[..., 3]])
+    return out
 
 
 class TestConvert:
@@ -199,8 +279,8 @@ class TestConvert:
     @pytest.mark.parametrize('data', [
         np.zeros((10, 10), dtype=np.uint8),
         np.zeros((10, 10, 2), dtype=np.uint8),
-        np.zeros((10, 10, 3), dtype=np.uint16),
-        np.zeros((10, 10, 3), dtype=np.float32)])
+        np.zeros((10, 10, 2), dtype=np.uint16),
+        np.zeros((10, 10, 3), dtype=np.int16)])
     def test_unconvertible(self, cms, data):
         # data that can't be converted is returned as it is
         assert rgb_cms.convert_profile_fromto(data, 'sRGB',
@@ -365,16 +445,18 @@ class TestLoad:
             img.get_data(), reference(data, cms['TestAdobe'],
                                       cms['TestWide']))
 
-    def test_load_16bit(self, cms, tmp_path):
-        # (only 8-bit images are converted)
-        data = random_rgb((40, 50, 3)).astype(np.uint16) * 257
-        path = os.path.join(tmp_path, 'image.tif')
-        if not io_rgb.have_opencv:
-            pytest.skip("needs OpenCv")
-        import cv2
-        cv2.imwrite(path, data[..., ::-1])
+    def test_load_16bit(self, cms, deep, tmp_path):
+        # a 16-bit image is converted at 16 bits
+        data = random_rgb((40, 50, 3)).astype(np.uint16) * 257 + 100
+        path = os.path.join(tmp_path, 'image.png')
+        io_rgb.write_png(path, data)
         img = self._load(path, 'opencv')
-        np.testing.assert_array_equal(img.get_data(), data)
+        res = img.get_data()
+        assert res.dtype == np.uint16
+        assert_close(
+            res, exact_convert(data, srgb_shaper(), cms['TestAdobe'],
+                               None, 2.2))
+        assert rgb_cms.get_image_profile(img.get_header()) == 'TestAdobe'
 
 
 class TestDisplay:
@@ -516,7 +598,14 @@ class TestPipelineStages:
         path = os.path.join(tmp_path, 'out.' + fmt)
         output._save_as(path, data, format=fmt)
         saved = Image.open(path)
-        return data, np.asarray(saved), saved.info.get('icc_profile')
+        icc = saved.info.get('icc_profile')
+        if fmt == 'png' and data.dtype == np.uint16:
+            # (Pillow reads 16-bit RGB as 8-bit)
+            if not io_rgb.have_opencv:
+                pytest.skip("needs OpenCv")
+            import cv2
+            saved = cv2.imread(path, cv2.IMREAD_UNCHANGED)[..., ::-1]
+        return data, np.asarray(saved), icc
 
     def _profile_bytes(self, path):
         with open(path, 'rb') as in_f:
@@ -581,25 +670,50 @@ class TestPipelineStages:
             else:
                 assert saved.shape == data.shape[:2] + (3,)
 
-    def test_16bit(self, cms, tmp_path):
-        # 16-bit data is reduced to 8 bits for the conversion and for
-        # saving, rather than wrapping around
-        from ginga.util.stages.render import to_depth
+    def test_16bit(self, cms, deep, tmp_path):
+        # 16-bit data is converted at 16 bits, and saved as such
         data16 = random_rgb((30, 40, 3)).astype(np.uint16) * 257 + 100
         img = RGBImage(data_np=data16, logger=logger)
-        data8 = to_depth(data16, np.uint8)
-        assert np.abs(data8.astype(int) - data16 // 257).max() <= 1
-
         pipeline = self._pipeline(img, 'TestWide', 'TestAdobe')
         data, saved, icc = self._save(pipeline, tmp_path)
-        np.testing.assert_array_equal(
-            data, reference(data8, cms['TestWide'], cms['TestAdobe']))
+        assert data.dtype == np.uint16
+        assert_close(
+            data, exact_convert(data16, cms['TestWide'], cms['TestAdobe'],
+                                2.4, 2.2))
+        np.testing.assert_array_equal(saved, data)
+        assert icc == rgb_cms.get_profile_bytes('TestAdobe')
 
         # (and without conversion)
         pipeline = self._pipeline(img)
         data, saved, icc = self._save(pipeline, tmp_path)
         assert data.dtype == np.uint16
-        np.testing.assert_array_equal(saved, data8)
+        np.testing.assert_array_equal(saved, data16)
+
+    def test_16bit_proof(self, cms, deep):
+        # with soft proofing, 16-bit data is converted at 16 bits with
+        # python-lcms2; otherwise it is reduced to 8 bits (rather than
+        # wrapping around)
+        from ginga.util.stages.render import to_depth
+        data16 = random_rgb((30, 40, 3)).astype(np.uint16) * 257 + 100
+        img = RGBImage(data_np=data16, logger=logger)
+        pipeline = self._pipeline(img, 'TestWide', 'sRGB')
+        pipeline[1].icc_proof_profile = 'TestAdobe'
+        pipeline.run_all()
+        data = pipeline.get_data(pipeline[1])
+        data8 = to_depth(data16, np.uint8)
+        exp8 = rgb_cms.convert_profile_fromto(data8, 'TestWide', 'sRGB',
+                                              proof_name='TestAdobe')
+        if deep == 'lcms2':
+            import lcms2
+            assert data.dtype == np.uint16
+            prof = [lcms2.Profile(rgb_cms.get_profile_bytes(name))
+                    for name in ('TestWide', 'sRGB', 'TestAdobe')]
+            tr = lcms2.Transform(prof[0], prof[1], intent=0, proof=prof[2],
+                                 proof_intent=0, optimize=False)
+            np.testing.assert_array_equal(data, tr.apply(data16))
+        else:
+            assert data.dtype == np.uint8
+            np.testing.assert_array_equal(data, exp8)
 
     def test_removed_stage(self, cms, tmp_path):
         # the profile of the saved data follows the stages in the pipeline
@@ -616,18 +730,7 @@ class TestPipelineStages:
 def save_png16(path, data16, icc_profile=None):
     """Save 16-bit RGB data (which Pillow can't) as a PNG file, with an
     embedded ICC profile."""
-    import cv2
-    import zlib
-    cv2.imwrite(path, data16[..., ::-1])
-    if icc_profile is not None:
-        with open(path, 'rb') as in_f:
-            png = in_f.read()
-        body = b'icc\0\0' + zlib.compress(icc_profile)
-        chunk = (struct.pack('>I', len(body)) + b'iCCP' + body +
-                 struct.pack('>I', zlib.crc32(b'iCCP' + body) & 0xffffffff))
-        # after the signature (8 bytes) and IHDR chunk (25 bytes)
-        with open(path, 'wb') as out_f:
-            out_f.write(png[:33] + chunk + png[33:])
+    io_rgb.write_png(path, data16, icc_profile=icc_profile)
 
 
 @pytest.mark.skipif(not io_rgb.have_opencv, reason="needs OpenCv")
@@ -668,24 +771,35 @@ class TestOpenCv:
                                       cms['TestWide']), atol=3)
 
     @pytest.mark.parametrize('with_profile', [False, True])
-    def test_16bit(self, cms, tmp_path, with_profile):
-        # a 16-bit image is loaded as it is (it can't be converted), with
-        # its profile in the header
+    def test_16bit(self, cms, deep, tmp_path, with_profile, monkeypatch):
+        # a 16-bit image is converted at 16 bits from its profile
         data16 = random_rgb((30, 40, 3)).astype(np.uint16) * 257 + 100
         path = os.path.join(tmp_path, 'image.png')
         icc = self._profile_bytes(cms['TestWide']) if with_profile else None
         save_png16(path, data16, icc)
         img = self._load(path)
         assert img.get_order() == 'RGB'
+        src = cms['TestWide'] if with_profile else srgb_shaper()
+        assert_close(
+            img.get_data(), exact_convert(data16, src, cms['TestAdobe'],
+                                          2.4 if with_profile else None,
+                                          2.2))
+        assert rgb_cms.get_image_profile(img.get_header()) == 'TestAdobe'
+
+        # without a working profile, it is loaded as it is, with its
+        # profile in the header
+        monkeypatch.setattr(rgb_cms, 'working_profile', None)
+        img = self._load(path)
         np.testing.assert_array_equal(img.get_data(), data16)
         assert img.get_header().get('icc_profile', None) == icc
         assert (rgb_cms.get_image_profile(img.get_header()) ==
                 ('TestWide' if with_profile else None))
 
-    def test_16bit_pipeline(self, cms, tmp_path):
-        # the ICC profile stage converts a 16-bit image from its own
-        # profile (reduced to 8 bits), and it is saved with the profile it
-        # was converted to
+    def test_16bit_pipeline(self, cms, deep, tmp_path, monkeypatch):
+        # the ICC profile stage converts a 16-bit image (not converted on
+        # loading) from its own profile at 16 bits, and it is saved as a
+        # 16-bit image with the profile it was converted to
+        monkeypatch.setattr(rgb_cms, 'working_profile', None)
         data16 = random_rgb((30, 40, 3)).astype(np.uint16) * 257 + 100
         path = os.path.join(tmp_path, 'image.png')
         save_png16(path, data16, self._profile_bytes(cms['TestWide']))
@@ -693,10 +807,10 @@ class TestOpenCv:
         stages = TestPipelineStages()
         pipeline = stages._pipeline(img, 'image', 'TestAdobe')
         data, saved, icc = stages._save(pipeline, tmp_path)
-        from ginga.util.stages.render import to_depth
-        np.testing.assert_array_equal(
-            data, reference(to_depth(data16, np.uint8), cms['TestWide'],
-                            cms['TestAdobe']))
+        exp = exact_convert(data16, cms['TestWide'], cms['TestAdobe'],
+                            2.4, 2.2)
+        assert_close(data, exp)
+        np.testing.assert_array_equal(saved, data)
         assert icc == self._profile_bytes(cms['TestAdobe'])
 
     def _profile_bytes(self, path):
@@ -753,3 +867,123 @@ class TestICCProfStage:
         np.testing.assert_array_equal(
             pipeline.get_data(stages[2]),
             reference(data, srgb(), cms['TestAdobe']))
+
+
+class TestShaper:
+    """Color conversion at any depth between matrix/TRC profiles
+    (ginga.util.icc_shaper), as used by rgb_cms for data of more than 8
+    bits per channel."""
+
+    def _shaper(self, path):
+        from ginga.util import icc_shaper
+        with open(path, 'rb') as in_f:
+            return icc_shaper.ShaperProfile(in_f.read())
+
+    def test_curves(self, tmp_path):
+        # the inverse of each kind of tone curve: power, table and
+        # parametric (the bundled profiles)
+        path = os.path.join(tmp_path, 'table.icc')
+        make_rgb_profile(path, *ADOBE, table=True)
+        bundled = os.path.join(rgb_cms.bundled_profile_dir, 'sRGB.icc')
+        x = np.linspace(0, 1, 4097)
+        for prof, kind in ((self._shaper(path), 'table'),
+                           (self._shaper(bundled), 'para')):
+            curve = prof.curves[0]
+            assert curve.kind == kind
+            # (away from the start of the table, which is flat: its first
+            # values round to 0)
+            ok = curve.forward(x) > 1e-4 if kind == 'table' else x >= 0
+            np.testing.assert_allclose(curve.inverse(curve.forward(x))[ok],
+                                       x[ok], atol=2e-5)
+            # black and white stay black and white
+            np.testing.assert_allclose(curve.inverse(np.array([0.0, 1.0])),
+                                       [0.0, 1.0], atol=1e-7)
+        # the parametric sRGB curve is the sRGB formula
+        curve = self._shaper(bundled).curves[0]
+        np.testing.assert_allclose(curve.forward(x), _srgb_decode(x),
+                                   atol=1e-5)
+
+    @pytest.mark.parametrize('dtype', [np.uint8, np.uint16])
+    def test_exact(self, cms, dtype):
+        from ginga.util import icc_shaper
+        maxv = np.iinfo(dtype).max
+        data = np.random.default_rng(3).integers(0, maxv, (50, 60, 4),
+                                                 endpoint=True).astype(dtype)
+        res = icc_shaper.convert(data, self._shaper(cms['TestWide']),
+                                 self._shaper(cms['TestAdobe']))
+        assert_close(res, exact_convert(data, cms['TestWide'],
+                                        cms['TestAdobe'], 2.4, 2.2))
+        # (alpha is passed through)
+        np.testing.assert_array_equal(res[..., 3], data[..., 3])
+
+    def test_float(self, cms):
+        from ginga.util import icc_shaper
+        data16 = random_rgb((50, 60, 3)).astype(np.uint16) * 257
+        data = (data16 / 65535).astype(np.float32)
+        res = icc_shaper.convert(data, self._shaper(cms['TestWide']),
+                                 self._shaper(cms['TestAdobe']))
+        assert res.dtype == np.float32
+        exp = exact_convert(data16, cms['TestWide'], cms['TestAdobe'],
+                            2.4, 2.2) / 65535
+        np.testing.assert_allclose(res, exp, atol=2e-5)
+
+    def test_lcms(self, cms):
+        # 8-bit data: as LittleCMS (which, at 8 bits, is a little less
+        # accurate for dark colors)
+        from ginga.util import icc_shaper
+        data = random_rgb((100, 100, 3))
+        for src, dst in (('TestWide', 'TestAdobe'), ('TestAdobe', 'TestWide')):
+            res = icc_shaper.convert(data, self._shaper(cms[src]),
+                                     self._shaper(cms[dst])).astype(int)
+            diff = np.abs(res - reference(data, cms[src], cms[dst]))
+            assert diff.mean() < 0.05 and diff.max() <= 6
+
+    def test_absolute(self, cms):
+        # for v2 display profiles, the media white is taken to be D50 (as
+        # LittleCMS does), so absolute is as relative colorimetric
+        from ginga.util import icc_shaper
+        data = random_rgb((40, 40, 3)).astype(np.uint16) * 257
+        src, dst = self._shaper(cms['TestWide']), self._shaper(cms['TestAdobe'])
+        np.testing.assert_array_equal(
+            icc_shaper.convert(data, src, dst, intent='absolute_colorimetric'),
+            icc_shaper.convert(data, src, dst))
+
+    def test_not_shaper(self, cms, tmp_path):
+        # a profile that is not matrix/TRC RGB (e.g. Lab) is not used for
+        # data of more than 8 bits per channel
+        from ginga.util import icc_shaper
+        lab = ImageCms.ImageCmsProfile(ImageCms.createProfile('LAB'))
+        with pytest.raises(icc_shaper.ShaperError):
+            icc_shaper.ShaperProfile(lab.tobytes())
+        path = os.path.join(tmp_path, 'Lab.icc')
+        lab.profile.profile_description  # (it is a valid profile)
+        with open(path, 'wb') as out_f:
+            out_f.write(lab.tobytes())
+        rgb_cms.profile_dict['Lab'] = Bunch.Bunch(name='Lab', path=path)
+        assert rgb_cms.get_shaper('Lab') is None
+        data = random_rgb((10, 10, 3)).astype(np.uint16)
+        assert rgb_cms.convert_profile_fromto(data, 'TestWide', 'Lab') is data
+
+    @pytest.mark.parametrize('dtype', [np.uint16, np.float32])
+    def test_rgb_cms(self, cms, deep, dtype, monkeypatch):
+        # rgb_cms converts 16-bit and float data (in bands on several
+        # threads)
+        data16 = random_rgb((700, 900, 4)).astype(np.uint16) * 257
+        exp = exact_convert(data16, cms['TestWide'], cms['TestAdobe'],
+                            2.4, 2.2)
+        data = data16 if dtype == np.uint16 else (data16 / 65535).astype(dtype)
+        res = rgb_cms.convert_profile_fromto(data, 'TestWide', 'TestAdobe')
+        assert res.dtype == dtype
+        if dtype == np.uint16:
+            assert_close(res, exp)
+        else:
+            np.testing.assert_allclose(res, exp / 65535, atol=3e-5)
+        monkeypatch.setattr(rgb_cms, 'num_threads', 4)
+        monkeypatch.setattr(rgb_cms, '_min_band_pixels', 1000)
+        np.testing.assert_array_equal(
+            rgb_cms.convert_profile_fromto(data, 'TestWide', 'TestAdobe'),
+            res)
+        # soft proofing needs python-lcms2
+        res = rgb_cms.convert_profile_fromto(data, 'TestWide', 'TestAdobe',
+                                             proof_name='sRGB')
+        assert (res is data) == (deep == 'shaper')

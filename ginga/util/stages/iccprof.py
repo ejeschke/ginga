@@ -48,7 +48,10 @@ class ICCProf(Stage):
     The input profile 'image' (the default) is the profile the data is in:
     that of the image (see get_data_profile()), or sRGB if it has none.
     The profile 'working' is the working profile (see rgb_cms).  Data of
-    more than 8 bits per channel is reduced to 8 bits for the conversion.
+    more than 8 bits per channel is converted at its depth between
+    matrix/TRC profiles (practically all RGB working space and display
+    profiles) without soft proofing; otherwise it is reduced to 8 bits for
+    the conversion.
     """
     _stagename = 'icc-profile'
 
@@ -289,26 +292,30 @@ class ICCProf(Stage):
             self.pipeline.send(res_np=data)
             return
 
-        if data.dtype != np.uint8:
+        kwargs = dict(to_intent=self._icc_output_intent,
+                      proof_name=self._icc_proof_profile,
+                      proof_intent=self._icc_proof_intent,
+                      use_black_pt=self._icc_black_point_compensation,
+                      logger=self.logger)
+        # (an alpha channel is passed through)
+        arr = rgb_cms.convert_profile_fromto(data, input_profile,
+                                             output_profile, **kwargs)
+
+        if arr is data and data.dtype != np.uint8:
+            # Data of more than 8 bits per channel is converted at its
+            # depth between matrix/TRC profiles, without soft proofing
+            # (see rgb_cms.convert_profile_fromto()); otherwise, reduce
+            # it to 8 bits
             if not np.issubdtype(data.dtype, np.unsignedinteger):
                 self.logger.warning("Can't convert data of type {}; stage "
                                     "output left unprofiled".format(data.dtype))
                 self.pipeline.send(res_np=data)
                 return
-            # color profiling will not work with other types, currently
             self.logger.info("Reducing {} data to 8 bits per channel for "
                              "conversion".format(data.dtype))
             data = to_depth(data, np.uint8)
-
-        # (an alpha channel is passed through)
-        arr = rgb_cms.convert_profile_fromto(data,
-                                             input_profile,
-                                             output_profile,
-                                             to_intent=self._icc_output_intent,
-                                             proof_name=self._icc_proof_profile,
-                                             proof_intent=self._icc_proof_intent,
-                                             use_black_pt=self._icc_black_point_compensation,
-                                             logger=self.logger)
+            arr = rgb_cms.convert_profile_fromto(data, input_profile,
+                                                 output_profile, **kwargs)
         if arr is data:
             # (convert_profile_fromto() logged the error)
             self.logger.info("Stage output left unprofiled")

@@ -9,6 +9,7 @@ from astropy.io import fits
 
 from ginga.gw import Widgets
 from ginga.util import rgb_cms
+from ginga.util.io import io_rgb
 from ginga.util.action import AttrAction
 
 from .base import Stage
@@ -186,6 +187,13 @@ class Output(Stage):
     def _save_as(self, path, data, format='jpeg', quality=90):
         # get the color profile of the data, to embed in the file
         output_profile, profile = self._get_profile_bytes(data)
+
+        if format == 'png' and data.dtype != np.uint8:
+            # PNG has 16 bits per channel: scale data of other types (e.g.
+            # float or 32-bit) to that
+            data = to_depth(data, np.uint16)
+            io_rgb.write_png(path, data, icc_profile=profile)
+            return
 
         if format in ('jpeg', 'png'):
             # (scale, rather than truncate, data of other types)
