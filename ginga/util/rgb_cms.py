@@ -12,6 +12,7 @@ import hashlib
 from io import BytesIO
 from concurrent.futures import ThreadPoolExecutor
 import threading
+import warnings
 import numpy as np
 
 from ginga.misc import Bunch
@@ -87,7 +88,11 @@ class ColorManager:
         self.logger = logger
 
     def can_profile(self):
-        return have_cms
+        """Can (and should) images be converted to the working profile?
+        Only if there is color management and a working profile is set
+        (see `working_profile`)."""
+        return (have_cms and working_profile is not None and
+                have_profile(working_profile))
 
     def profile_to_working_numpy(self, image_np, kwds, intent=None):
         """Convert an RGB[A] image (8-bit) to the working profile.
@@ -169,21 +174,47 @@ class ColorManager:
 # --- Color Management conversion functions ---
 
 
-def to_image(image_np, flip_y=True):
+def _deprecated(name, instead):
+    warnings.warn("rgb_cms.{}() is deprecated and will be removed in a "
+                  "future release; use {} instead".format(name, instead),
+                  DeprecationWarning, stacklevel=3)
+
+
+def _to_image(image_np, flip_y=True):
     if flip_y:
         image_np = np.flipud(image_np)
     return Image.fromarray(image_np)
 
 
-def from_image(image_pil, flip_y=True):
+def _from_image(image_pil, flip_y=True):
     image_np = np.array(image_pil)
     if flip_y:
         image_np = np.flipud(image_np)
     return image_np
 
 
+def to_image(image_np, flip_y=True):
+    """Deprecated: use ``PIL.Image.fromarray()`` (and ``np.flipud()``)."""
+    _deprecated('to_image', 'PIL.Image.fromarray()')
+    return _to_image(image_np, flip_y=flip_y)
+
+
+def from_image(image_pil, flip_y=True):
+    """Deprecated: use ``np.array()`` (and ``np.flipud()``)."""
+    _deprecated('from_image', 'numpy.array()')
+    return _from_image(image_pil, flip_y=flip_y)
+
+
 def convert_profile_pil(image_pil, inprof_path, outprof_path, intent_name,
                         inPlace=False):
+    """Deprecated: use convert_profile_fromto() (with profile names)."""
+    _deprecated('convert_profile_pil', 'convert_profile_fromto()')
+    return _convert_profile_pil(image_pil, inprof_path, outprof_path,
+                                intent_name, inPlace=inPlace)
+
+
+def _convert_profile_pil(image_pil, inprof_path, outprof_path, intent_name,
+                         inPlace=False):
     if not have_cms:
         return image_pil
 
@@ -198,6 +229,13 @@ def convert_profile_pil(image_pil, inprof_path, outprof_path, intent_name,
 
 
 def convert_profile_pil_transform(image_pil, transform, inPlace=False):
+    """Deprecated: use apply_transform() (or convert_profile_fromto())."""
+    _deprecated('convert_profile_pil_transform', 'apply_transform()')
+    return _convert_profile_pil_transform(image_pil, transform,
+                                          inPlace=inPlace)
+
+
+def _convert_profile_pil_transform(image_pil, transform, inPlace=False):
     if not have_cms:
         return image_pil
 
@@ -225,30 +263,42 @@ def cmyk_to_srgb(image_pil, icc_profile, intent_name=None):
 
 
 def convert_profile_numpy(image_np, inprof_path, outprof_path, intent_name):
+    """Deprecated: use convert_profile_fromto() (with profile names)."""
+    _deprecated('convert_profile_numpy', 'convert_profile_fromto()')
     if not have_cms:
         return image_np
 
-    in_image_pil = to_image(image_np)
-    out_image_pil = convert_profile_pil(in_image_pil,
-                                        inprof_path, outprof_path, intent_name)
-    image_out = from_image(out_image_pil)
+    in_image_pil = _to_image(image_np)
+    out_image_pil = _convert_profile_pil(in_image_pil, inprof_path,
+                                         outprof_path, intent_name)
+    image_out = _from_image(out_image_pil)
     return image_out
 
 
 def convert_profile_numpy_transform(image_np, transform):
+    """Deprecated: use apply_transform() (or convert_profile_fromto())."""
+    _deprecated('convert_profile_numpy_transform', 'apply_transform()')
     if not have_cms:
         return image_np
 
-    in_image_pil = to_image(image_np)
-    convert_profile_pil_transform(in_image_pil, transform, inPlace=True)
-    image_out = from_image(in_image_pil)
+    in_image_pil = _to_image(image_np)
+    _convert_profile_pil_transform(in_image_pil, transform, inPlace=True)
+    image_out = _from_image(in_image_pil)
     return image_out
+
+
+def _transform_key(from_name, to_name, to_intent, proof_name,
+                   proof_intent, flags, mode='RGB'):
+    return (from_name, to_name, to_intent, proof_name, proof_intent, flags,
+            mode)
 
 
 def get_transform_key(from_name, to_name, to_intent, proof_name,
                       proof_intent, flags, mode='RGB'):
-    return (from_name, to_name, to_intent, proof_name, proof_intent, flags,
-            mode)
+    """Deprecated (internal)."""
+    _deprecated('get_transform_key', 'get_transform()')
+    return _transform_key(from_name, to_name, to_intent, proof_name,
+                          proof_intent, flags, mode=mode)
 
 
 def get_transform(from_name, to_name, to_intent='perceptual',
@@ -272,8 +322,8 @@ def get_transform(from_name, to_name, to_intent='perceptual',
     if use_black_pt:
         flags |= _get_flag('BLACKPOINTCOMPENSATION')
 
-    key = get_transform_key(from_name, to_name, to_intent, proof_name,
-                            proof_intent, flags, mode)
+    key = _transform_key(from_name, to_name, to_intent, proof_name,
+                         proof_intent, flags, mode)
 
     try:
         output_transform = icc_transform_dict[key]

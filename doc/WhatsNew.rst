@@ -4,6 +4,14 @@ What's New
 
 since 7.7.0 (unreleased)
 ========================
+- Deprecated the unused color management helpers of ``ginga.util.rgb_cms``
+  (``to_image``, ``from_image``, ``convert_profile_pil``,
+  ``convert_profile_pil_transform``, ``convert_profile_numpy``,
+  ``convert_profile_numpy_transform`` and ``get_transform_key``); use
+  ``convert_profile_fromto()`` (or ``get_transform()`` and
+  ``apply_transform()``).  ``ColorManager.can_profile()`` is now false
+  unless a working profile is set, so images are not inspected for
+  conversion when none is.
 - The Vulkan renderer converts what it draws to the output ICC color
   profile (``icc_output_profile``), as the other renderers do: in its
   fragment shader, for matrix/TRC profiles (and otherwise, e.g. with soft

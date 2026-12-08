@@ -325,6 +325,44 @@ class TestConvert:
         assert rgb_cms.get_profiles() == ['TestAdobe', 'TestWide', 'sRGB']
 
 
+class TestDeprecated:
+    """The old conversion helpers still work, with a warning."""
+
+    def test_helpers(self, cms):
+        data = random_rgb((10, 12, 3))
+        with pytest.warns(DeprecationWarning, match='to_image'):
+            img = rgb_cms.to_image(data)
+        with pytest.warns(DeprecationWarning, match='from_image'):
+            np.testing.assert_array_equal(rgb_cms.from_image(img), data)
+        exp = reference(data, cms['TestWide'], cms['TestAdobe'])
+        with pytest.warns(DeprecationWarning) as record:
+            res = rgb_cms.convert_profile_numpy(data, cms['TestWide'],
+                                                cms['TestAdobe'],
+                                                'perceptual')
+        # (one warning: not also those of the helpers it uses)
+        assert len(record) == 1
+        np.testing.assert_array_equal(res, exp)
+        transform = rgb_cms.get_transform('TestWide', 'TestAdobe')
+        with pytest.warns(DeprecationWarning,
+                          match='convert_profile_numpy_transform'):
+            res = rgb_cms.convert_profile_numpy_transform(data, transform)
+        np.testing.assert_array_equal(res, exp)
+        with pytest.warns(DeprecationWarning, match='get_transform_key'):
+            rgb_cms.get_transform_key('a', 'b', 0, None, None, 0)
+
+
+class TestCanProfile:
+
+    def test_can_profile(self, cms, monkeypatch):
+        mgr = rgb_cms.ColorManager(logger)
+        assert mgr.can_profile()
+        # not without a working profile (or one that doesn't exist)
+        monkeypatch.setattr(rgb_cms, 'working_profile', None)
+        assert not mgr.can_profile()
+        monkeypatch.setattr(rgb_cms, 'working_profile', 'NoSuchProfile')
+        assert not mgr.can_profile()
+
+
 class TestToWorking:
 
     def test_srgb(self, cms):
@@ -672,15 +710,16 @@ class TestPipelineStages:
         data = pipeline.get_data(output)
         path = os.path.join(tmp_path, 'out.' + fmt)
         output._save_as(path, data, format=fmt)
-        saved = Image.open(path)
-        icc = saved.info.get('icc_profile')
+        with Image.open(path) as saved_pil:
+            icc = saved_pil.info.get('icc_profile')
+            saved = np.asarray(saved_pil)
         if fmt == 'png' and data.dtype != np.uint8:
             # (saved as 16-bit, which Pillow reads as 8-bit)
             if not io_rgb.have_opencv:
                 pytest.skip("needs OpenCv")
             import cv2
             saved = cv2.imread(path, cv2.IMREAD_UNCHANGED)[..., ::-1]
-        return data, np.asarray(saved), icc
+        return data, saved, icc
 
     def _profile_bytes(self, path):
         with open(path, 'rb') as in_f:
