@@ -137,11 +137,16 @@ def unsharp(imarr, sigma, strength, minmax=None):
     # Median filtering
     image_mf = median_filter(imarr, sigma)
 
-    # Calculate the Laplacian
+    # Calculate the Laplacian (OpenCv can't make a 64-bit one of 32-bit
+    # floating point data)
+    if image_mf.dtype == np.float32:
+        image_mf = image_mf.astype(np.float64)
     lap = cv2.Laplacian(image_mf, cv2.CV_64F)
 
     # Calculate the sharpened image
     sharp = (imarr - strength * lap).clip(minmax[0], minmax[1])
+    if np.issubdtype(imarr.dtype, np.integer):
+        sharp = np.rint(sharp)
     return sharp
 
 

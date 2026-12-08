@@ -24,6 +24,13 @@ since 7.7.0 (unreleased)
 - Fixed the Pipeline plugin's preview of data of more than 8 bits per
   channel (16-bit data was drawn almost white, and floating point data
   black).
+- Fixed stages of the Pipeline plugin: "white-balance" made 8-bit data
+  black (it overflowed), failed on floating point, RGBA and gray data,
+  picked the pixel next to the one clicked half of the time, and picked
+  one on the other side of the image (or failed) for a point outside it;
+  "sharpen" failed on 32-bit floating point data; and "channel-mixer"
+  turned data of any type into 64-bit floating point (which the output
+  stage saved white).
 - Color profile fixes for the Pipeline plugin and RGB image loading:
 
   * When an image is converted to the working profile on loading, its

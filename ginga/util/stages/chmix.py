@@ -3,6 +3,7 @@
 #
 import numpy as np
 
+from ginga import trcalc
 from ginga.gw import Widgets
 
 from .base import Stage, StageAction
@@ -124,7 +125,12 @@ class ChannelMixer(Stage):
         ht, wd = data.shape[:2]
         res_np = res_np.reshape((ht, wd))
 
-        #res_np = res_np.clip(0, 255).astype(data.dtype)
+        # (keep the type of the data)
+        if np.issubdtype(data.dtype, np.integer):
+            mn, mx = trcalc.get_minmax_dtype(data.dtype)
+            res_np = np.rint(res_np).clip(mn, mx).astype(data.dtype)
+        else:
+            res_np = res_np.astype(data.dtype, copy=False)
 
         self.pipeline.send(res_np=res_np)
 

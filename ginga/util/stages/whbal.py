@@ -10,6 +10,11 @@ from ginga.gw import Widgets
 from .base import Stage, StageAction
 
 
+def _fmt(val):
+    # (white values are integers for integer data, but may be floats)
+    return '{:.6g}'.format(val)
+
+
 class WhiteBalance(Stage):
     """
     White balance a 2D image.
@@ -52,9 +57,9 @@ class WhiteBalance(Stage):
         # b.rval.set_limits(0, 255, 1)
         # b.gval.set_limits(0, 255, 1)
         # b.bval.set_limits(0, 255, 1)
-        b.rval.set_text(str(self._rval))
-        b.gval.set_text(str(self._gval))
-        b.bval.set_text(str(self._bval))
+        b.rval.set_text(_fmt(self._rval))
+        b.gval.set_text(_fmt(self._gval))
+        b.bval.set_text(_fmt(self._bval))
         self._calc_lum()
         b.lum.set_text(str(self._lum))
         b.rval.add_callback('activated', self.chval_cb)
@@ -92,7 +97,7 @@ class WhiteBalance(Stage):
     def rval(self, val):
         self._rval = val
         if self.gui_up:
-            self.w.rval.set_text(str(self._rval))
+            self.w.rval.set_text(_fmt(self._rval))
 
     @property
     def gval(self):
@@ -102,7 +107,7 @@ class WhiteBalance(Stage):
     def gval(self, val):
         self._gval = val
         if self.gui_up:
-            self.w.gval.set_text(str(self._gval))
+            self.w.gval.set_text(_fmt(self._gval))
 
     @property
     def bval(self):
@@ -112,7 +117,7 @@ class WhiteBalance(Stage):
     def bval(self, val):
         self._bval = val
         if self.gui_up:
-            self.w.bval.set_text(str(self._bval))
+            self.w.bval.set_text(_fmt(self._bval))
 
     @property
     def lum(self):
@@ -132,15 +137,33 @@ class WhiteBalance(Stage):
     def edit_cb(self, canvas, picker_obj):
         old = self._get_state()
 
+        # (pixel i covers i-0.5 to i+0.5)
         x, y = picker_obj.points[0]
-        x, y = int(x), int(y)
-        #print(f"x, y is {x},{y}")
+        x, y = int(np.floor(x + 0.5)), int(np.floor(y + 0.5))
 
         idx = self.pipeline.index(self)
         data = self.pipeline.get_data(self.pipeline[idx - 1])
         self.verify_2d(data)
+        if data.ndim != 3 or data.shape[2] < 3:
+            self.logger.warning("White balance needs RGB data")
+            return
+        # the point is picked on the input image: its position in the data
+        # is known only if no stage before changed the size of the image
+        # (as crop, scale or a rotate that doesn't clip do)
+        in_data = self.pipeline.get_data(self.pipeline[0])
+        if in_data is not None and in_data.shape[:2] != data.shape[:2]:
+            self.logger.warning("Can't pick the white point: a stage before "
+                                "this one changed the size of the image; "
+                                "enter the white values instead")
+            return
+        ht, wd = data.shape[:2]
+        if not (0 <= x < wd and 0 <= y < ht):
+            self.logger.warning("Picked point ({}, {}) is outside the "
+                                "image".format(x, y))
+            return
         tup = data[..., 0:3][y, x]
-        self.rval, self.gval, self.bval = [int(n) for n in tup]
+        # (the values may be of floating point data)
+        self.rval, self.gval, self.bval = [float(n) for n in tup]
         self._calc_lum()
         new = self._get_state()
         self.pipeline.push(StageAction(self, old, new,
@@ -149,7 +172,7 @@ class WhiteBalance(Stage):
 
     def chval_cb(self, w):
         old = self._get_state()
-        self.rval, self.gval, self.bval = [int(n)
+        self.rval, self.gval, self.bval = [float(n)
                                            for n in [self.w.rval.get_text().strip(),
                                                      self.w.gval.get_text().strip(),
                                                      self.w.bval.get_text().strip()]]
@@ -200,14 +223,34 @@ class WhiteBalance(Stage):
             self.pipeline.send(res_np=data)
             return
 
-        #imgR = imgR * lum / whiteR
-        #imgG = imgG * lum / whiteG
-        #imgB = imgB * lum / whiteB
-        mn, mx = trcalc.get_minmax_dtype(data.dtype)
-        res_np = data * self._lum / np.array((self._rval, self._gval,
-                                              self._bval))
-        res_np = res_np.clip(mn, mx).astype(data.dtype)
-        print("calculated result")
+        if data.ndim != 3 or data.shape[2] < 3:
+            self.logger.warning("White balance needs RGB data; "
+                                "stage output left unchanged")
+            self.pipeline.send(res_np=data)
+            return
+
+        # each channel is scaled so that the white (rval, gval, bval)
+        # becomes a neutral gray of luminosity lum (by default the
+        # luminance of the white, so that its brightness is kept)
+        white = np.array((self._rval, self._gval, self._bval), dtype=float)
+        if np.any(white <= 0):
+            self.logger.warning("White values must be positive; "
+                                "stage output left unchanged")
+            self.pipeline.send(res_np=data)
+            return
+        # the gain of each channel (computed in floating point, so that
+        # integer data doesn't overflow)
+        gain = self._lum / white
+        if data.ndim == 3 and data.shape[2] == 4:
+            # (an alpha channel is passed through)
+            gain = np.append(gain, 1.0)
+        if np.issubdtype(data.dtype, np.integer):
+            mn, mx = trcalc.get_minmax_dtype(data.dtype)
+            res_np = np.rint(data * gain).clip(mn, mx).astype(data.dtype)
+        else:
+            # (floating point values above 1.0 are kept: the viewer draws
+            # them clipped, and the output stage clips them)
+            res_np = (data * gain).astype(data.dtype)
 
         self.pipeline.send(res_np=res_np)
 
