@@ -17,7 +17,7 @@ platforms = ["linux-64", "osx-64", "osx-arm64", "win-64"]
 # --- runtime dependencies (mirror setup.cfg install_requires) -------------
 [dependencies]
 python = ">=3.11"
-numpy = ">=1.26"
+numpy = ">=2.1"
 qtpy = ">=2.4.1"
 astropy = ">=7.2"
 puremagic = ">=1.28"

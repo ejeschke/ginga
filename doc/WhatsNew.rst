@@ -4,6 +4,7 @@ What's New
 
 since 7.7.0 (unreleased)
 ========================
+- The minimum version of numpy is now 2.1 (it was 1.26).
 - Fixed the ``starlink`` WCS wrapper, which now gives the same results
   as the ``astropy`` one: the world coordinates of points (and those it
   converts to points) are in the coordinate system of the header (it gave

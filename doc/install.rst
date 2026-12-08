@@ -19,9 +19,9 @@ to compile anything, but as always, your mileage may vary.
 REQUIRED
 ========
 
-* python (v. 3.9 or higher)
+* python (v. 3.11 or higher)
 * setuptools-scm
-* numpy  (v. 1.14 or higher)
+* numpy  (v. 2.1 or higher)
 * astropy
 * pillow
 
