@@ -131,9 +131,13 @@ class ImageViewGtk(ImageView.ImageViewBase):
         klass = render.get_render_class(name)
         self.renderer = klass(self)
 
-        rect = self.imgwin.get_allocation()
-        x, y, wd, ht = rect.x, rect.y, rect.width, rect.height
-        self.configure_window(wd, ht)
+        if self.imgwin.get_realized():
+            # (a renderer chosen for a window that is on the screen; before
+            # that, the widget's size is a placeholder (1x1), and the
+            # configure event gives the real one)
+            rect = self.imgwin.get_allocation()
+            x, y, wd, ht = rect.x, rect.y, rect.width, rect.height
+            self.configure_window(wd, ht)
 
     def choose_best_renderer(self):
         for name in self.possible_renderers:
