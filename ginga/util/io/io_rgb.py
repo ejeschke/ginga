@@ -622,6 +622,9 @@ class PillowFileHandler(BaseRGBFileHandler):
         self.rgb_f = Image.open(filepath)
         # an OpenCv opener for an image of more than 8 bits per channel
         self._deep = self._deep_handler(self.rgb_f, filepath)
+        if self._deep is not None:
+            # (Pillow won't read the data, and so won't close the file)
+            self.rgb_f.close()
 
         idx = 0
         extver_db = {}
@@ -759,6 +762,8 @@ class PillowFileHandler(BaseRGBFileHandler):
         image_pil = Image.open(filepath)
         deep = self._deep_handler(image_pil, filepath)
         if deep is not None:
+            # (Pillow won't read the data, and so won't close the file)
+            image_pil.close()
             try:
                 return deep._imload(filepath, metadata)
             finally:
