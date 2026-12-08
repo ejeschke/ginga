@@ -11,7 +11,7 @@ from ginga.util import wcsmod
 # TODO: Add a test for native GWCS object.
 
 _logger = logging.getLogger("TestWCS")
-_wcsmods = ('kapteyn', 'starlink', 'astlib', 'astropy', 'astropy_ape14')
+_wcsmods = ('starlink', 'astropy', 'astropy_ape14')
 _hdr = {'2d': {'ADC-END': 6.28,
                'ADC-STR': 6.16,
                'ADC-TYPE': 'IN',
@@ -369,16 +369,12 @@ def test_vectorized_2d(modname):
     xy = img.wcs.wcspt_to_datapt(radec_deg_v1)
     assert_allclose(xy, xy_v1, atol=7e-5)
 
-    if modname == 'astlib':
-        with pytest.raises(NotImplementedError):
-            img.wcs.datapt_to_system(xy_v1, system='galactic')
+    gal = img.wcs.datapt_to_system(xy_v1, system='galactic')
+    if modname in ('astropy', 'astropy_ape14'):
+        assert_allclose(gal.l.degree, gal_v1[:, 0])
+        assert_allclose(gal.b.degree, gal_v1[:, 1])
     else:
-        gal = img.wcs.datapt_to_system(xy_v1, system='galactic')
-        if modname in ('astropy', 'astropy_ape14'):
-            assert_allclose(gal.l.degree, gal_v1[:, 0])
-            assert_allclose(gal.b.degree, gal_v1[:, 1])
-        else:
-            assert_allclose(gal, gal_v1, rtol=1e-4)
+        assert_allclose(gal, gal_v1, rtol=1e-4)
 
 
 @pytest.mark.parametrize('modname', _wcsmods)
@@ -392,18 +388,14 @@ def test_scalar_3d(modname):
     dec_deg_v1 = 59.79236398619401
     vel_v1 = -159000.00382
 
-    if modname == 'astlib':
-        with pytest.raises(wcsmod.common.WCSError):
-            img.spectral_coord(idxs)
+    c = img.spectral_coord(idxs)
+    if modname == 'starlink':
+        assert_allclose(c, vel_v1 * 1e-3)
+    elif modname == 'astropy_ape14':
+        # TODO: Remove rtol with load_header() is fixed.
+        assert_allclose(c, vel_v1, rtol=0.03)
     else:
-        c = img.spectral_coord(idxs)
-        if modname == 'starlink':
-            assert_allclose(c, vel_v1 * 1e-3)
-        elif modname == 'astropy_ape14':
-            # TODO: Remove rtol with load_header() is fixed.
-            assert_allclose(c, vel_v1, rtol=0.03)
-        else:
-            assert_allclose(c, vel_v1)
+        assert_allclose(c, vel_v1)
 
     # 0.01% agreement is good enough across different libraries.
     # RA can be off by 360 degrees and still be valid.
@@ -432,52 +424,30 @@ def test_vectorized_3d(modname):
     gal_v1 = np.array([(95.62934262, 11.17292729),
                        (95.72174081, 12.28825976)])
 
-    if modname == 'kapteyn':
-        vel_v1 = -159000.00382
-    else:
-        vel_v1 = -154800.004
+    vel_v1 = -154800.004
 
     # 0.01% agreement is good enough across different libraries.
     # RA can be off by 360 degrees and still be valid.
-    if modname == 'astlib':
-        with pytest.raises(NotImplementedError):
-            img.wcs.datapt_to_wcspt(xy_v1, naxispath=nxp)
+    radec = img.wcs.datapt_to_wcspt(xy_v1, naxispath=nxp)
+    assert (np.allclose(radec[:, 0], radec_deg_v1[:, 0]) or
+            np.allclose(radec[:, 0], radec_deg_v1[:, 0] + 360))
+    assert_allclose(radec[:, 1], radec_deg_v1[:, 1], rtol=1e-4)
+    if modname == 'starlink':
+        with pytest.raises(IndexError):
+            radec[:, 2]
     else:
-        radec = img.wcs.datapt_to_wcspt(xy_v1, naxispath=nxp)
-        assert (np.allclose(radec[:, 0], radec_deg_v1[:, 0]) or
-                np.allclose(radec[:, 0], radec_deg_v1[:, 0] + 360))
-        assert_allclose(radec[:, 1], radec_deg_v1[:, 1], rtol=1e-4)
-        if modname == 'starlink':
-            with pytest.raises(IndexError):
-                radec[:, 2]
-        else:
-            assert_allclose(radec[:, 2], vel_v1, rtol=1e-4)
+        assert_allclose(radec[:, 2], vel_v1, rtol=1e-4)
 
-    if modname == 'astlib':
-        with pytest.raises(NotImplementedError):
-            img.wcs.wcspt_to_datapt(radec_deg_v1, naxispath=nxp)
-    else:
-        xy = img.wcs.wcspt_to_datapt(radec_deg_v1, naxispath=nxp)
-        assert_allclose(xy[:, :2], xy_v1, atol=3e-6)
-        if modname == 'kapteyn':
-            assert_allclose(xy[:, 2], 36.85715, atol=3e-6)
+    xy = img.wcs.wcspt_to_datapt(radec_deg_v1, naxispath=nxp)
+    assert_allclose(xy[:, :2], xy_v1, atol=3e-6)
 
-    if modname == 'astlib':
-        with pytest.raises(NotImplementedError):
-            img.wcs.datapt_to_system([(0, 0, 0), (120, 100, 0)],
-                                     system='galactic')
-    elif modname == 'kapteyn':
-        with pytest.raises(Exception):
-            img.wcs.datapt_to_system([(0, 0, 0), (120, 100, 0)],
-                                     system='galactic')
+    gal = img.wcs.datapt_to_system([(0, 0, 0), (120, 100, 0)],
+                                   system='galactic')
+    if modname in ('astropy', 'astropy_ape14'):
+        assert_allclose(gal.l.degree, gal_v1[:, 0])
+        assert_allclose(gal.b.degree, gal_v1[:, 1])
     else:
-        gal = img.wcs.datapt_to_system([(0, 0, 0), (120, 100, 0)],
-                                       system='galactic')
-        if modname in ('astropy', 'astropy_ape14'):
-            assert_allclose(gal.l.degree, gal_v1[:, 0])
-            assert_allclose(gal.b.degree, gal_v1[:, 1])
-        else:
-            assert_allclose(gal, gal_v1, rtol=1e-4)
+        assert_allclose(gal, gal_v1, rtol=1e-4)
 
 
 def test_fixheader():

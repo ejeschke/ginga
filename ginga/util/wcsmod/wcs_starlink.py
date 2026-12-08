@@ -16,7 +16,7 @@ class StarlinkWCS(common.BaseWCS):
     """
     A WCS interface for Starlink
     You need to install python module 'starlink-pyast'
-    (http://www.astro.rug.nl/software/kapteyn/)
+    (https://github.com/Starlink/starlink-pyast)
     if you want to use this version.
 
     """

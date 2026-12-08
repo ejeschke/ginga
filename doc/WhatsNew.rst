@@ -4,6 +4,10 @@ What's New
 
 since 7.7.0 (unreleased)
 ========================
+- Removed the WCS wrappers for the ``kapteyn`` and ``astLib`` packages:
+  Kapteyn has not had a release on PyPI since 2016 (nor one for a Python
+  newer than 3.10), and astLib's WCS now uses astropy's.  The WCS packages
+  are ``astropy`` (the default; also ``astropy_ape14``) and ``starlink``.
 - RGB image files with a World Coordinate System in their AVM (Astronomy
   Visualization Metadata), e.g. many images of observatories' press
   releases, are loaded as an AstroImage with that WCS (with the data in

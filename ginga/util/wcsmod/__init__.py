@@ -5,20 +5,17 @@
 # Please see the file LICENSE.txt for details.
 #
 """
-We are fortunate to have several possible choices for a python WCS package
-compatible with Ginga: astlib, kapteyn, starlink and astropy.
-kapteyn and astropy wrap Mark Calabretta's "WCSLIB", astLib wraps
-Jessica Mink's "wcstools", and I'm not sure what starlink uses (their own?).
-
-Note that astlib requires pyfits (or astropy) in order to create a WCS
-object from a FITS header.
+There are two choices of Python WCS package for Ginga: astropy (the
+default, which wraps Mark Calabretta's "WCSLIB"; also with its APE 14
+interface, 'astropy_ape14', which supports GWCS), and starlink (the
+"starlink-pyast" package, which wraps the Starlink AST library).
 
 To force the use of one, do:
 
 .. code-block:: python
 
     from ginga.util import wcsmod
-    wcsmod.use('kapteyn')
+    wcsmod.use('starlink')
 
 before you load any images.  Otherwise Ginga will try to pick one for
 you.
@@ -56,8 +53,7 @@ display_types = ['sexagesimal', 'degrees']
 
 # try to load them in this order until we find one that works.
 # If none can be loaded, we default to the BareBones dummy WCS
-wcs_try_order = ('astropy', 'astropy_ape14', 'kapteyn', 'starlink', 'astlib',
-                 'barebones')
+wcs_try_order = ('astropy', 'astropy_ape14', 'starlink', 'barebones')
 
 wcs_home = os.path.split(sys.modules[__name__].__file__)[0]
 
@@ -103,7 +99,7 @@ if not wcs_configured:
         dirname, filename = os.path.split(path)
         modname, ext = os.path.splitext(filename)
         modname = modname[4:]   # strip off "wcs_"
-        if use(name, raise_err=False):
+        if use(modname, raise_err=False):
             break
 
 

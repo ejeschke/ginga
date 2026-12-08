@@ -39,9 +39,7 @@ For `WCS <https://fits.gsfc.nasa.gov/fits_wcs.html>`_ resolution
 you will need one of the following packages:
 
 * astropy (requirement)
-* kapteyn
-* astLib
-* starlink
+* starlink-pyast
 
 BACKENDS (one or more)
 ======================

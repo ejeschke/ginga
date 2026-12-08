@@ -109,25 +109,20 @@ World Coordinate System
 
 What library are you using for WCS?
 -----------------------------------
-We are lucky to have several possible choices for a Python WCS package
-compatible with Ginga:
-`AstLib <http://astlib.sourceforge.net/>`_,
-`Kapteyn <http://www.astro.rug.nl/software/kapteyn/>`_,
-`Starlink <https://github.com/timj/starlink-pyast>`_, and
-:ref:`Astropy WCS <astropy:astropy-wcs>`.
-
-Kapteyn and Astropy wrap Mark Calabretta's "WCSLIB", AstLib wraps
-Jessica Mink's "wcstools", and I'm not sure what Starlink uses.
-Note that AstLib and Starlink require Astropy to be
-installed in order to create a WCS object from a FITS header.
+Ginga uses :ref:`Astropy WCS <astropy:astropy-wcs>` (which wraps Mark
+Calabretta's "WCSLIB"), by default, or, if you prefer,
+`Starlink <https://github.com/Starlink/starlink-pyast>`_ (the
+``starlink-pyast`` package, which wraps the Starlink AST library).
+Astropy WCS can also be used through its APE 14 interface
+(``'astropy_ape14'``), which supports GWCS.
 
 To force the use of a particular one add this to your "general.cfg"
 in ``$HOME/.ginga``::
 
   WCSpkg = 'package'
 
-Replace ``'package'`` with one of ``'Astropy'``, ``'Kapteyn'``, ``'Starlink'``,
-``'astlib'``, or ``'choose'``.  If you pick ``'choose'``, Ginga will try to
+Replace ``'package'`` with one of ``'astropy'``, ``'astropy_ape14'``,
+``'starlink'``, or ``'choose'``.  If you pick ``'choose'``, Ginga will try to
 pick one for you.
 
 How easy is it for Ginga to support a custom WCS?
