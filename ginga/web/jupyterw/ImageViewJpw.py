@@ -162,6 +162,7 @@ class JpwEventMixin:
     def __init__(self):
 
         self._button = 0
+        self._modifiers = frozenset([])
 
         # maps EventListener events to callback handlers
         self._evt_dispatch = {
