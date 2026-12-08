@@ -4,117 +4,54 @@
 # This is open-source software licensed under a BSD license.
 # Please see the file LICENSE.txt for details.
 #
-import time
-import random
-import datetime
+import asyncio
 import threading
 
-from ginga.misc import Bunch, Callback, log
-from ginga.util.evloop import get_ioloop
-
-default_timer_interval_msec = 10
-
-
-class TimerFactory:
-    """
-    As long as Jupyter notebooks use Tornado we can count on using the
-    tornado io loop to help us implement a timer.  But if that ever changes
-    we need to update this class to use a new mechanism.
-    """
-
-    def __init__(self, logger=None):
-        self.timer_lock = threading.RLock()
-        self.timer_cnt = 0
-        self.timer = {}
-        self.base_interval_msec = default_timer_interval_msec
-        self._timeout = None
-        if logger is None:
-            # substitute a null logger if user didn't provide one
-            logger = log.get_logger(name='timerfactory', null=True,
-                                    level=50)
-        self.logger = logger
-
-    def wind(self):
-        # randomize the first timeout so we don't get every timer
-        # expiring at the same time
-        interval = random.randint(1, self.base_interval_msec)  # nosec
-        delta = datetime.timedelta(milliseconds=interval)
-        self._timeout = get_ioloop().add_timeout(delta, self.timer_tick)
-
-    def timer_tick(self):
-        """Callback executed every self.base_interval_msec to check timer
-        expirations.
-        """
-        # TODO: should exceptions thrown from this be caught and ignored
-        self.process_timers()
-
-        delta = datetime.timedelta(milliseconds=self.base_interval_msec)
-        self._timeout = get_ioloop().add_timeout(delta, self.timer_tick)
-
-    def process_timers(self):
-        self.logger.debug("check timers")
-        funcs = []
-        with self.timer_lock:
-            for key, bnch in self.timer.items():
-                if (bnch.deadline is not None) and \
-                   (time.time() >= bnch.deadline):
-                    bnch.deadline = None
-                    funcs.append(bnch.func)
-
-        for func in funcs:
-            try:
-                func()
-            except Exception:
-                pass
-            # self.logger.debug("update should have been called.")
-
-    def add_timer(self, func):
-        with self.timer_lock:
-            if self._timeout is None:
-                self.wind()
-
-            name = self.timer_cnt
-            self.timer_cnt += 1
-            timer = Bunch.Bunch(deadline=None, func=func, name=name)
-            self.timer[name] = timer
-            return timer
-
-    def remove_timer(self, timer):
-        with self.timer_lock:
-            name = timer.name
-            del self.timer[name]
-
-    def reset_timer(self, timer, time_sec):
-        with self.timer_lock:
-            if timer.name not in self.timer:
-                self.timer[timer.name] = timer
-            self.logger.debug("setting timer...")
-            timer.deadline = time.time() + time_sec
-
-
-default_timer_factory = TimerFactory()
+from ginga.misc import Bunch, Callback
+from ginga.util.evloop import get_event_loop
 
 
 class Timer(Callback.Callbacks):
-    """Abstraction of a GUI-toolkit implemented timer."""
+    """Abstraction of a GUI-toolkit implemented timer.
 
-    def __init__(self, duration=0.0, timer_factory=None):
+    The timer runs on the asyncio event loop of the Jupyter kernel (the
+    loop running when the timer is first set, e.g. in a notebook cell or a
+    widget callback), or on `loop` if one is given.  It can be set or
+    stopped from another thread.
+    """
+
+    def __init__(self, duration=0.0, loop=None):
         """Create a timer set to expire after `duration` sec.
         """
         super(Timer, self).__init__()
-
-        if timer_factory is None:
-            timer_factory = default_timer_factory
-        self.timer_factory = timer_factory
 
         self.duration = duration
         # For storing aritrary data with timers
         self.data = Bunch.Bunch()
 
-        self._timer = self.timer_factory.add_timer(self._redirect_cb)
+        self._loop = loop
+        self._handle = None
+        self._lock = threading.RLock()
 
         for name in ('expired', 'canceled'):
             self.enable_callback(name)
+
+    def _get_loop(self):
+        if self._loop is None:
+            self._loop = get_event_loop()
+        return self._loop
+
+    def _in_loop(self, func):
+        # call `func` in the loop's thread
+        loop = self._get_loop()
+        try:
+            running = asyncio.get_running_loop()
+        except RuntimeError:
+            running = None
+        if running is loop or not loop.is_running():
+            func()
+        else:
+            loop.call_soon_threadsafe(func)
 
     def start(self, duration=None):
         """Start the timer.  If `duration` is not None, it should
@@ -126,18 +63,32 @@ class Timer(Callback.Callbacks):
         self.set(duration)
 
     def set(self, duration):
-        self.stop()
+        def _set():
+            with self._lock:
+                self._cancel_handle()
+                self._handle = self._get_loop().call_later(duration,
+                                                           self._expired)
+        self._in_loop(_set)
 
-        self.timer_factory.reset_timer(self._timer, duration)
+    def _cancel_handle(self):
+        if self._handle is not None:
+            self._handle.cancel()
+            self._handle = None
 
-    def _redirect_cb(self):
+    def _expired(self):
+        with self._lock:
+            self._handle = None
         self.make_callback('expired')
 
+    def is_set(self):
+        with self._lock:
+            return self._handle is not None
+
     def stop(self):
-        try:
-            self.timer_factory.remove_timer(self._timer)
-        except Exception:
-            pass
+        def _stop():
+            with self._lock:
+                self._cancel_handle()
+        self._in_loop(_stop)
 
     def cancel(self):
         """Cancel this timer.  If the timer is not running, there

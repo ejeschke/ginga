@@ -6,12 +6,15 @@ mouse and keyboard events from an ipyevents Event listener on it.
 
 These tests use the real widget models (which work without a running
 notebook: the front end is what is missing), and deliver events the way
-ipyevents does, as the messages its front end sends.  Deferred redraws use
-a timer on the notebook's event loop, which isn't running here, so the
-tests redraw explicitly.
+ipyevents does, as the messages its front end sends.  Deferred redraws and
+other timers run on the kernel's asyncio event loop: most tests redraw
+explicitly, and those of the timers run a loop of their own.
 """
+import asyncio
 import io
 import logging
+import threading
+import time
 
 import numpy as np
 import pytest
@@ -21,6 +24,7 @@ pytest.importorskip('ipyevents')
 
 from PIL import Image  # noqa: E402
 
+from ginga.web.jupyterw import JpHelp  # noqa: E402
 from ginga.web.jupyterw.ImageViewJpw import EnhancedCanvasView  # noqa: E402
 
 logger = logging.getLogger('test_jupyter_backend')
@@ -158,3 +162,64 @@ def test_mouse_buttons(dom_button, button):
     viewer.add_callback('button-press', lambda v, btn, x, y: got.append(btn))
     _send(viewer, type='mousedown', dataX=5, dataY=5, button=dom_button)
     assert got == [button]
+
+
+# ---------------------------------------------------------- timers --
+
+def test_deferred_redraw_on_the_event_loop():
+    # (as in a notebook: the viewer is used from code running on the
+    # kernel's event loop, and its deferred redraws run there)
+    async def main():
+        viewer = _viewer()
+        viewer.load_data(np.arange(2500, dtype=np.float32).reshape(50, 50))
+        viewer.redraw_now()
+        before = viewer.get_widget().value
+        viewer.set_color_map('rainbow3')
+        viewer.redraw(whence=0)
+        # (deferred: not redrawn yet)
+        deferred = viewer.get_widget().value == before
+        await asyncio.sleep(viewer.defer_lagtime + 0.2)
+        return deferred, before, viewer.get_widget().value
+
+    deferred, before, after = asyncio.run(main())
+    assert deferred
+    assert after != before
+
+
+def test_onscreen_message_is_cleared_on_the_event_loop():
+    async def main():
+        viewer = _viewer()
+        viewer.load_data(np.zeros((50, 50), dtype=np.float32))
+        viewer.onscreen_message("hello", delay=0.1)
+        shown = viewer.msgtask.is_set()
+        await asyncio.sleep(0.3)
+        return shown, viewer.msgtask.is_set()
+
+    shown, still_set = asyncio.run(main())
+    assert shown and not still_set
+
+
+def test_timer_set_and_stopped_from_another_thread():
+    async def main():
+        fired = []
+        timer = JpHelp.Timer()
+        timer.add_callback('expired', lambda t: fired.append(time.time()))
+        # (the timer belongs to this loop once it is first used here)
+        timer.stop()
+
+        # set from another thread: it expires on the loop
+        t0 = time.time()
+        threading.Thread(target=timer.set, args=(0.05,)).start()
+        await asyncio.sleep(0.3)
+        n_fired = len(fired)
+        delay = fired[0] - t0 if fired else None
+
+        # set, then stopped from another thread before it expires
+        timer.set(0.2)
+        threading.Thread(target=timer.stop).start()
+        await asyncio.sleep(0.4)
+        return n_fired, delay, len(fired)
+
+    n_fired, delay, n_after_stop = asyncio.run(main())
+    assert n_fired == 1 and delay >= 0.04
+    assert n_after_stop == 1
