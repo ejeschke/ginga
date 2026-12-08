@@ -159,9 +159,11 @@ def fit_output_wcs(wcs_in, shape_in, wcs_out, max_factor=16.0):
     # (the edges of the image are the edges of its reprojection, for any
     # continuous mapping; sampled, as a distortion can bend them)
     x, y = _edge_points(shape_in)
-    world = wcs_in.pixel_to_world_values(x, y)
+    # (as sky coordinates, converted to the frame of the output, e.g.
+    # galactic to equatorial, as 'reproject' does)
+    sky = wcs_in.pixel_to_world(x, y)
     with np.errstate(invalid='ignore'):
-        ox, oy = wcs_out.world_to_pixel_values(*world)
+        ox, oy = wcs_out.world_to_pixel(sky)
     ok = np.isfinite(ox) & np.isfinite(oy)
     if not np.any(ok):
         raise ValueError("the image does not fall in the output projection")

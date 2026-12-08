@@ -18,10 +18,11 @@ logger = logging.getLogger('test_reproject_plugin')
 logger.addHandler(logging.NullHandler())
 
 
-def _wcs(crval, rot_deg, scale, shape, sip=None):
+def _wcs(crval, rot_deg, scale, shape, sip=None,
+         ctype=('RA---TAN', 'DEC--TAN')):
     ht, wd = shape
     w = WCS(naxis=2)
-    w.wcs.ctype = ['RA---TAN', 'DEC--TAN']
+    w.wcs.ctype = list(ctype)
     w.wcs.crval = crval
     w.wcs.crpix = [wd / 2 + 0.5, ht / 2 + 0.5]
     t = np.radians(rot_deg)
@@ -73,8 +74,9 @@ def _all_there(image, out, margin=2):
     ht, wd = out.get_data().shape
     y, x = np.mgrid[0:ht, 0:wd]
     w_in = image.wcs.wcs
-    ix, iy = w_in.world_to_pixel_values(
-        *out.wcs.wcs.pixel_to_world_values(x.ravel(), y.ravel()))
+    # (through sky coordinates, which may be in different frames)
+    ix, iy = w_in.world_to_pixel(
+        out.wcs.wcs.pixel_to_world(x.ravel(), y.ravel()))
     ht_in, wd_in = image.get_data().shape
     inside = ((ix > margin - 0.5) & (ix < wd_in - 0.5 - margin) &
               (iy > margin - 0.5) & (iy < ht_in - 0.5 - margin))
@@ -86,10 +88,11 @@ def _all_there(image, out, margin=2):
 def _center_maps_back(image, out):
     """The center of `image` is at the same sky position in `out`."""
     ht, wd = image.get_data().shape
-    ra, dec = image.pixtoradec(wd / 2, ht / 2)
-    x, y = out.radectopix(ra, dec)
+    sky = image.wcs.wcs.pixel_to_world(wd / 2, ht / 2)
+    x, y = out.wcs.wcs.world_to_pixel(sky)
     data = out.get_data()
-    assert data[int(round(y)), int(round(x))] == pytest.approx(1.0)
+    assert data[int(round(float(y))), int(round(float(x)))] == \
+        pytest.approx(1.0)
 
 
 def test_fit_output_wcs():
@@ -228,3 +231,25 @@ def test_plugin_reports_progress():
         progress_cb=fractions.append)
     assert fractions[-1] == 1.0 and len(fractions) > 1
     _all_there(img, out)
+
+
+@pytest.mark.parametrize('to_galactic', [True, False])
+def test_reproject_other_frame(to_galactic):
+    # an equatorial image reprojected to a galactic WCS, and the reverse
+    # (e.g. the 2MASS and MSX images of the Galactic Center)
+    gal = ('GLON-CAR', 'GLAT-CAR')
+    shape = (120, 160)
+    if to_galactic:
+        # (the Galactic Center, in RA/Dec)
+        img = _image(_wcs([266.4, -28.93], 0.0, 1.5e-3, shape), shape)
+        ref = _image(_wcs([0.0, 0.0], 0.0, 6.7e-3, (149, 149), ctype=gal),
+                     (149, 149))
+    else:
+        img = _image(_wcs([0.0, 0.0], 0.0, 6.7e-3, shape, ctype=gal), shape)
+        ref = _image(_wcs([266.4, -28.93], 0.0, 1.5e-3, (300, 300)),
+                     (300, 300))
+    out = _plugin('interp', 'bilinear', ref=ref).reproject(img,
+                                                           cache_dir=None)
+    assert out.get_header()['CTYPE1'] == ref.get_header()['CTYPE1']
+    _all_there(img, out)
+    _center_maps_back(img, out)
