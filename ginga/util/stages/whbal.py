@@ -161,6 +161,17 @@ class WhiteBalance(Stage):
             self.logger.warning("Picked point ({}, {}) is outside the "
                                 "image".format(x, y))
             return
+        # a stage before this one that moves the pixels without changing
+        # the size of the image (a flip, or a rotation that clips) makes
+        # the point a different pixel of the data than the one picked
+        movers = [stage for stage in self.pipeline[1:idx]
+                  if stage._stagename in ('flip-swap', 'rotate') and
+                  not stage._bypass]
+        if len(movers) > 0:
+            self.logger.warning("A stage before this one ({}) may move the "
+                                "pixels: the white point may not be the "
+                                "pixel that was picked".format(
+                                    ', '.join(str(st) for st in movers)))
         tup = data[..., 0:3][y, x]
         # (the values may be of floating point data)
         self.rval, self.gval, self.bval = [float(n) for n in tup]
@@ -232,6 +243,16 @@ class WhiteBalance(Stage):
         # each channel is scaled so that the white (rval, gval, bval)
         # becomes a neutral gray of luminosity lum (by default the
         # luminance of the white, so that its brightness is kept)
+        #
+        # NOTE: this scales the data as it is, i.e. gamma-encoded values,
+        # not linear light.  For a profile with a pure power (gamma) tone
+        # curve, e.g. Adobe RGB, that is the same as scaling linear light
+        # (by other gains: (k * x)^g = k^g * x^g), but for one with a
+        # linear segment, e.g. sRGB, it is slightly off in the shadows (the
+        # white still becomes neutral).  The luminosity of the white is
+        # also computed from the encoded values.  Doing it in linear light
+        # would mean converting with the tone curves of the profile of the
+        # data (see ginga.util.icc_shaper) and back.
         white = np.array((self._rval, self._gval, self._bval), dtype=float)
         if np.any(white <= 0):
             self.logger.warning("White values must be positive; "

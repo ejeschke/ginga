@@ -144,6 +144,24 @@ class TestWhiteBalance:
         before = (st.rval, st.gval, st.bval)
         assert self._pick(st, 3.0, 3.0) == before
 
+    def test_pick_moved(self, caplog):
+        # a flip before it: the point is picked, with a warning
+        from ginga.util.stages.flipswap import FlipSwap
+        flip = FlipSwap()
+        flip.flip_x = True
+        st = WhiteBalance()
+        run([flip, st], DATA8)
+        with caplog.at_level(logging.WARNING, logger=logger.name):
+            assert self._pick(st, 5.0, 7.0) == tuple(
+                float(v) for v in DATA8[7, -6])
+        assert 'flip-swap' in caplog.text
+        # (not if it is bypassed)
+        caplog.clear()
+        flip.bypass(True)
+        with caplog.at_level(logging.WARNING, logger=logger.name):
+            self._pick(st, 5.0, 7.0)
+        assert 'flip-swap' not in caplog.text
+
 
 class TestSharpen:
 
