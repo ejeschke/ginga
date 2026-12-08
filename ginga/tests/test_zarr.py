@@ -2,7 +2,8 @@ import hashlib
 import numpy as np
 import pytest
 
-zarr = pytest.importorskip('zarr')
+# (zarr 2 is no longer maintained)
+zarr = pytest.importorskip('zarr', minversion='3')
 
 from ginga import AstroImage, trcalc
 from ginga.misc import log
@@ -16,7 +17,7 @@ class TestZarr:
         if data_np is None:
             data_np = np.min(np.indices(shape), axis=0)
         data_np = data_np.reshape(shape)
-        data_z = zarr.creation.array(data_np, chunks=10)
+        data_z = zarr.array(data_np, chunks=10)
         return data_z
 
     def test_zarr_slice_trcalc(self):
