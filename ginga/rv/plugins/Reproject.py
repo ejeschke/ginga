@@ -2,7 +2,7 @@
 # Please see the file LICENSE.txt for details.
 """
 ``Reproject`` reprojects an image to another World Coordinate System (WCS),
-or removes the SIP distortion of its WCS, using the Astropy-affiliated
+or removes the distortion of its WCS, using the Astropy-affiliated
 'reproject' package.
 
 **Plugin Type: Local**
@@ -13,7 +13,8 @@ An instance can be opened for each channel.
 **Requirements**
 
 The 'reproject' package must be installed (e.g. ``pip install reproject``).
-The images must have a celestial WCS that astropy can read.
+The images must have a celestial WCS that astropy can read (whichever
+WCS package Ginga is set to use: astropy is used for the reprojection).
 
 **Usage**
 
@@ -54,20 +55,21 @@ saved image (its pixel scale and WCS, including any SIP distortion):
   whole pixels (its WCS gives the offset).  A result with more than 16
   times the pixels of the larger of the two images is refused.
 
-*Removing SIP distortion*
+*Removing distortion*
 
-If the image in the channel has a WCS with SIP distortion coefficients
-(e.g. many HST images), click "Undistort" to reproject it to its own WCS
-without the distortion; "Set WCS" is not needed for this.  The result is
-made large enough to hold all of the corrected image.
+If the WCS of the image in the channel has a distortion (SIP polynomial
+coefficients, or the lookup tables of HST images, which are read from the
+image's file), click "Undistort" to reproject it to its own WCS without
+the distortion; "Set WCS" is not needed for this.  The result is made
+large enough to hold all of the corrected image.
 
 **Controls**
 
 - "Reproject" reprojects the channel image to the saved WCS (it is enabled
   once a WCS has been saved).
 - "Set WCS" saves the WCS of the channel image as the one to reproject to.
-- "Undistort" removes the SIP distortion of the channel image (it is
-  enabled only if its WCS has SIP distortion).
+- "Undistort" removes the distortion of the channel image's WCS (it is
+  enabled only if its WCS has a distortion).
 - "Type" chooses the reprojection algorithm of the 'reproject' package:
 
   - "interp": interpolation (the fastest);
@@ -92,10 +94,11 @@ the system's temporary directory.
 import os.path
 import tempfile
 import threading
+import weakref
 import numpy as np
 #np.set_printoptions(threshold=np.inf)
 from astropy.io import fits
-from astropy.wcs import Sip
+from astropy.wcs import WCS, Sip
 from astropy.wcs.utils import proj_plane_pixel_scales
 
 have_reproject = False
@@ -108,9 +111,11 @@ except ImportError:
 from ginga import GingaPlugin, AstroImage
 from ginga.misc import Future
 from ginga.gw import Widgets, Viewers
+from ginga.util.wcsmod import common
 from ginga.locale.localize import _tr, N_
 
-__all__ = ['Reproject', 'fit_output_wcs', 'scaled_wcs',
+__all__ = ['Reproject', 'astropy_wcs', 'has_distortion',
+           'fit_output_wcs', 'scaled_wcs',
            'reproject_in_strips', 'ReprojectInterrupted']
 
 # for each type of reprojection: its function and the choices for its
@@ -135,6 +140,68 @@ else:
 _grids = [('image', N_('Image scale')),
           ('saved', N_('Saved grid')),
           ('extended', N_('Saved grid, extended'))]
+
+
+# astropy WCS objects made for images whose WCS is of another package
+_wcs_cache = weakref.WeakKeyDictionary()
+
+
+def astropy_wcs(image):
+    """Return an astropy WCS of `image` (an AstroImage), or None if it has
+    none.  This is the image's own WCS object if Ginga uses astropy for
+    WCS; otherwise (e.g. "WCSpkg = 'starlink'" in general.cfg) one is made
+    from the image's header, with the lookup-table distortions read from
+    the image's file if it has them (as HST images do).
+    """
+    if image is None or image.wcs is None:
+        return None
+    wcs = image.wcs.wcs
+    if wcs is None or isinstance(wcs, WCS):
+        return wcs
+    try:
+        return _wcs_cache[image]
+    except KeyError:
+        pass
+
+    hdr = common.fits_header(image.get_header())
+    try:
+        path = image.get('path', None)
+        if path is not None and os.path.isfile(path):
+            try:
+                with fits.open(path) as fobj:
+                    wcs = WCS(hdr, fobj=fobj, relax=True)
+            except OSError:
+                # (not a FITS file)
+                wcs = WCS(hdr, relax=True)
+        else:
+            wcs = WCS(hdr, relax=True)
+        if not wcs.has_celestial:
+            wcs = None
+    except Exception as e:
+        image.logger.warning("can't make an astropy WCS: {}".format(e))
+        wcs = None
+    _wcs_cache[image] = wcs
+    return wcs
+
+
+def has_distortion(wcs):
+    """True if the astropy WCS `wcs` has a distortion (SIP polynomials, or
+    the lookup tables of HST images) that "Undistort" can remove.
+    """
+    # (astropy's test: a detector-to-image table counts only if there is
+    # one for both axes, as in HST images; astropy inverts it only then)
+    return wcs is not None and wcs.has_distortion
+
+
+def without_distortion(wcs):
+    """Return a copy of the celestial part of the astropy WCS `wcs`
+    without its distortion.
+    """
+    wcs = wcs.celestial.deepcopy()
+    wcs.sip = None
+    wcs.cpdis1 = wcs.cpdis2 = None
+    wcs.det2im1 = wcs.det2im2 = None
+    return wcs
 
 
 class ReprojectInterrupted(Exception):
@@ -252,10 +319,7 @@ def scaled_wcs(wcs_ref, wcs_in):
     """A copy of the celestial WCS `wcs_ref` (its projection, reference
     point and orientation), with the pixel scale of `wcs_in` and without
     distortion (which is in terms of the reference's pixels)."""
-    wcs_out = wcs_ref.celestial.deepcopy()
-    wcs_out.sip = None
-    wcs_out.cpdis1 = wcs_out.cpdis2 = None
-    wcs_out.det2im1 = wcs_out.det2im2 = None
+    wcs_out = without_distortion(wcs_ref)
     factor = (proj_plane_pixel_scales(wcs_in.celestial) /
               proj_plane_pixel_scales(wcs_out))
     # (the columns of the matrix are the pixel axes)
@@ -336,7 +400,8 @@ class Reproject(GingaPlugin.LocalPlugin):
         b.set_wcs.add_callback('activated', self.set_wcs_cb)
         b.set_wcs.set_tooltip("Click to save channel image as reprojection WCS")
         b.undistort.add_callback('activated', self.reproject_cb, True)
-        b.undistort.set_tooltip("Click to correct SIP distortion")
+        b.undistort.set_tooltip("Click to remove the distortion of the "
+                                "image's WCS (SIP, or HST lookup tables)")
         #b.undistort.set_enabled(False)
 
         captions = (("Type:", 'label', "Reproject type", 'combobox'),
@@ -429,22 +494,21 @@ class Reproject(GingaPlugin.LocalPlugin):
         if not self.gui_up:
             return
         image = self.fitsimage.get_image()
-        if (self._busy or image is None or image.wcs is None or
-                image.wcs.wcs is None):
+        wcs = astropy_wcs(image)
+        if self._busy or wcs is None:
             # (also while a reprojection is running)
-            has_wcs = image is not None and image.wcs is not None
-            self.w.set_wcs.set_enabled(has_wcs and not self._busy)
+            self.w.set_wcs.set_enabled(wcs is not None and not self._busy)
             self.w.reproject.set_enabled(False)
             self.w.undistort.set_enabled(False)
         else:
             self.w.set_wcs.set_enabled(True)
             self.w.reproject.set_enabled(self.img_out is not None)
-            self.w.undistort.set_enabled(image.wcs.wcs.sip is not None)
+            self.w.undistort.set_enabled(has_distortion(wcs))
 
-    def reproject(self, image, name=None, undistort_sip=False, cache_dir=None,
+    def reproject(self, image, name=None, undistort=False, cache_dir=None,
                   order=None, progress_cb=None, ev_intr=None, grid=None):
-        """Reproject `image` (to the saved WCS, or without its SIP
-        distortion if `undistort_sip`).  `order` is the setting of the
+        """Reproject `image` (to the saved WCS, or without the distortion
+        of its WCS if `undistort`).  `order` is the setting of the
         "Order" control (read from it if `None`); `progress_cb` and
         `ev_intr` are as for `reproject_in_strips`.  `grid` is the output
         grid ('image', 'saved' or 'extended'; the setting of the "Grid"
@@ -452,27 +516,29 @@ class Reproject(GingaPlugin.LocalPlugin):
         """
         if grid is None:
             grid = self._grid
-        if image is None or image.wcs is None:
-            self.fv.show_error("Reproject: null target image or WCS")
-            return
-        wcs_in = image.wcs.wcs
+        wcs_in = astropy_wcs(image)
+        if wcs_in is None:
+            raise ValueError("the image has no WCS")
         data_in = image.get_data()
 
-        if undistort_sip:
+        if undistort:
             # the image's own WCS, without the distortion
-            proj_out = wcs_in.celestial.deepcopy()
-            proj_out.sip = None
-            proj_out.cpdis1 = proj_out.cpdis2 = None
-            proj_out.det2im1 = proj_out.det2im2 = None
+            if not has_distortion(wcs_in):
+                raise ValueError("the WCS of the image has no distortion")
+            proj_out = without_distortion(wcs_in)
             grid = 'image'
-        elif grid in ('saved', 'extended'):
-            # the WCS (and pixels) of the saved image
-            proj_out = self.img_out.wcs.wcs.celestial.deepcopy()
-            shape = self.img_out.get_data().shape[:2]
         else:
-            # the projection, reference point and orientation of the
-            # saved WCS, at the pixel scale of the image
-            proj_out = scaled_wcs(self.img_out.wcs.wcs, wcs_in)
+            wcs_ref = astropy_wcs(self.img_out)
+            if wcs_ref is None:
+                raise ValueError("no WCS has been saved")
+            if grid in ('saved', 'extended'):
+                # the WCS (and pixels) of the saved image
+                proj_out = wcs_ref.celestial.deepcopy()
+                shape = self.img_out.get_data().shape[:2]
+            else:
+                # the projection, reference point and orientation of the
+                # saved WCS, at the pixel scale of the image
+                proj_out = scaled_wcs(wcs_ref, wcs_in)
 
         if grid != 'saved':
             # an output grid that holds all of the reprojected image (for
@@ -532,7 +598,7 @@ class Reproject(GingaPlugin.LocalPlugin):
 
     def set_wcs_cb(self, w):
         image = self.fitsimage.get_image()
-        if image is None or image.wcs is None:
+        if astropy_wcs(image) is None:
             return
 
         self.rpt_image.set_image(image)
@@ -573,7 +639,7 @@ class Reproject(GingaPlugin.LocalPlugin):
         if self.gui_up:
             self.fv.gui_do(self.w.progress.set_value, fraction)
 
-    def reproject_cb(self, w, undistort_sip):
+    def reproject_cb(self, w, undistort):
         image = self.fitsimage.get_image()
         # (the controls are read here, in the GUI thread)
         order = self.w.order.get_text()
@@ -581,7 +647,7 @@ class Reproject(GingaPlugin.LocalPlugin):
         self.ev_intr.clear()
         future = Future.Future()
         future.freeze(self.reproject, image, cache_dir=self.cache_dir,
-                      undistort_sip=undistort_sip, order=order,
+                      undistort=undistort, order=order,
                       progress_cb=self._update_progress,
                       ev_intr=self.ev_intr, grid=self._grid)
         future.add_callback('resolved', self._reproject_cont)

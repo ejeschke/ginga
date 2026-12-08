@@ -165,7 +165,7 @@ def test_undistort_not_clipped():
     # a barrel distortion moves the corners out by about 8 pixels
     shape = (200, 200)
     img = _image(_wcs([150.0, 2.0], 0.0, 2e-4, shape, sip=4e-6), shape)
-    out = _plugin('interp', 'bilinear').reproject(img, undistort_sip=True,
+    out = _plugin('interp', 'bilinear').reproject(img, undistort=True,
                                                   cache_dir=None)
     data = out.get_data()
     assert data.shape[0] > shape[0] + 10 and data.shape[1] > shape[1] + 10
@@ -228,7 +228,7 @@ def test_plugin_reports_progress():
     img = _image(_wcs([150.0, 2.0], 0.0, 2e-4, shape, sip=4e-6), shape)
     fractions = []
     out = _plugin('interp', 'bilinear').reproject(
-        img, undistort_sip=True, cache_dir=None, order='nearest-neighbor',
+        img, undistort=True, cache_dir=None, order='nearest-neighbor',
         progress_cb=fractions.append)
     assert fractions[-1] == 1.0 and len(fractions) > 1
     _all_there(img, out)
@@ -353,3 +353,98 @@ def test_reproject_extended_grid_coarse_image():
         img, cache_dir=None, grid='extended')
     assert out.get_data().size > 16 * img.get_data().size
     _all_there(img, out)
+
+
+def _d2im_file(tmp_path, shift=2.0):
+    # an image whose only distortion is HST-style lookup tables (a shift
+    # of `shift` pixels along X everywhere, none along Y), read from the
+    # file
+    from astropy.io import fits
+    hdr = fits.Header()
+    for kwd, val in (('CTYPE1', 'RA---TAN'), ('CTYPE2', 'DEC--TAN'),
+                     ('CRVAL1', 150.0), ('CRVAL2', 2.0),
+                     ('CRPIX1', 50.5), ('CRPIX2', 40.5),
+                     ('CD1_1', -1e-4), ('CD1_2', 0.0),
+                     ('CD2_1', 0.0), ('CD2_2', 1e-4),
+                     ('D2IMDIS1', 'LOOKUP'), ('D2IMERR1', shift),
+                     ('D2IM1.EXTVER', 1.0), ('D2IM1.NAXES', 2.0),
+                     ('D2IM1.AXIS.1', 1.0), ('D2IM1.AXIS.2', 2.0),
+                     ('D2IMDIS2', 'LOOKUP'), ('D2IMERR2', 0.0),
+                     ('D2IM2.EXTVER', 2.0), ('D2IM2.NAXES', 2.0),
+                     ('D2IM2.AXIS.1', 1.0), ('D2IM2.AXIS.2', 2.0)):
+        hdr[kwd] = val
+    tables = []
+    for extver, value in ((1, shift), (2, 0.0)):
+        table = fits.ImageHDU(np.full((10, 10), value, dtype=np.float32),
+                              name='D2IMARR')
+        table.header['EXTVER'] = extver
+        for kwd, val in (('CRPIX1', 0.0), ('CRPIX2', 0.0), ('CRVAL1', 0.0),
+                         ('CRVAL2', 0.0), ('CDELT1', 11.0), ('CDELT2', 11.0)):
+            table.header[kwd] = val
+        tables.append(table)
+    data = np.zeros((80, 100), dtype=np.float32)
+    data[30:33, 40:43] = 1.0     # a "star"
+    path = str(tmp_path / 'd2im.fits')
+    fits.HDUList([fits.PrimaryHDU(),
+                  fits.ImageHDU(data, header=hdr, name='SCI')] +
+                 tables).writeto(path)
+    return path
+
+
+def _undistort_lookup(path):
+    from ginga.util.io import io_fits
+    img = io_fits.load_file(path, idx=1, logger=logger)
+    wcs = rp.astropy_wcs(img)
+    assert isinstance(wcs, WCS)
+    assert wcs.sip is None and wcs.det2im1 is not None
+    assert rp.has_distortion(wcs)
+    out = _plugin('interp', 'nearest-neighbor').reproject(
+        img, undistort=True, cache_dir=None)
+    w_out = rp.astropy_wcs(out)
+    assert not rp.has_distortion(w_out)
+    # the star is where the distortion puts it on the sky
+    d = np.nan_to_num(out.get_data())
+    y, x = np.nonzero(d > 0.5)
+    sky = w_out.pixel_to_world(x.mean(), y.mean())
+    sx, sy = wcs.world_to_pixel(sky)
+    np.testing.assert_allclose([sx, sy], [41, 31], atol=0.5)
+    # (and 2 pixels from where it would be without the distortion)
+    nx, ny = rp.without_distortion(wcs).world_to_pixel(sky)
+    np.testing.assert_allclose([nx, ny], [43, 31], atol=0.5)
+
+
+def test_undistort_lookup_table(tmp_path):
+    # "Undistort" removes a lookup-table distortion too (no SIP)
+    _undistort_lookup(_d2im_file(tmp_path))
+
+
+def test_has_distortion():
+    shape = (50, 60)
+    assert not rp.has_distortion(None)
+    assert not rp.has_distortion(_wcs([150.0, 2.0], 0.0, 1e-4, shape))
+    assert rp.has_distortion(_wcs([150.0, 2.0], 0.0, 1e-4, shape, sip=1e-7))
+
+
+def test_other_wcs_package(tmp_path):
+    # with another WCS package (starlink), an astropy WCS is made from the
+    # header (and the file, for the lookup tables)
+    pytest.importorskip('starlink.Ast')
+    from ginga.util import wcsmod
+    old = wcsmod.WCS, wcsmod.coord_types
+    try:
+        wcsmod.use('starlink')
+        path = _d2im_file(tmp_path)
+        from ginga.util.io import io_fits
+        img = io_fits.load_file(path, idx=1, logger=logger)
+        assert not isinstance(img.wcs.wcs, WCS)
+        _undistort_lookup(path)
+
+        # reprojecting to a saved image works too
+        shape = (60, 70)
+        ref = _image(_wcs([150.0, 2.0], 20.0, 1e-4, shape), shape)
+        assert not isinstance(ref.wcs.wcs, WCS)
+        out = _plugin('interp', 'bilinear', ref=ref).reproject(
+            img, cache_dir=None)
+        assert rp.astropy_wcs(out) is not None
+    finally:
+        wcsmod.WCS, wcsmod.coord_types = old
