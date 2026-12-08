@@ -594,3 +594,80 @@ def test_wcsaxes(modname):
     v.get_canvas().add(axes)
     v.redraw_now(whence=0)
     assert len(axes.objects) > 0
+
+
+@pytest.mark.parametrize('modname', ['astropy', 'astropy_ape14'])
+def test_lookup_table_distortion(tmp_path, modname):
+    # the record-valued keywords of a lookup-table distortion, as in HST
+    # images (D2IM1 = 'AXIS.1: 1', ...), are kept in the header that the
+    # WCS is made from, so the WCS (with the distortion) can be made
+    from astropy.io import fits
+    from ginga.util.io import io_fits
+    from ginga.util.wcsmod import common
+
+    hdr = fits.Header()
+    for kwd, val in (('CTYPE1', 'RA---TAN'), ('CTYPE2', 'DEC--TAN'),
+                     ('CRVAL1', 150.0), ('CRVAL2', 2.0),
+                     ('CRPIX1', 50.5), ('CRPIX2', 50.5),
+                     ('CD1_1', -1e-4), ('CD1_2', 0.0),
+                     ('CD2_1', 0.0), ('CD2_2', 1e-4),
+                     ('D2IMDIS1', 'LOOKUP'), ('D2IMERR1', 2.0),
+                     ('D2IM1.EXTVER', 1.0), ('D2IM1.NAXES', 2.0),
+                     ('D2IM1.AXIS.1', 1.0), ('D2IM1.AXIS.2', 2.0)):
+        hdr[kwd] = val
+    # (a shift of 2 pixels along X everywhere)
+    table = fits.ImageHDU(np.full((10, 10), 2.0, dtype=np.float32),
+                          name='D2IMARR')
+    table.header['EXTVER'] = 1
+    for kwd, val in (('CRPIX1', 0.0), ('CRPIX2', 0.0), ('CRVAL1', 0.0),
+                     ('CRVAL2', 0.0), ('CDELT1', 11.0), ('CDELT2', 11.0)):
+        table.header[kwd] = val
+    path = str(tmp_path / 'd2im.fits')
+    fits.HDUList([fits.PrimaryHDU(),
+                  fits.ImageHDU(np.zeros((100, 100), dtype=np.float32),
+                                header=hdr, name='SCI'),
+                  table]).writeto(path)
+
+    # (they are kept by fits_header)
+    hdr_in = fits.getheader(path, 1)
+    assert 'D2IM1.AXIS.1' in common.fits_header(hdr_in)
+
+    wcsmod.use(modname)
+    img = io_fits.load_file(path, idx=1, logger=_logger)
+    assert img.wcs.wcs is not None
+    assert img.wcs.wcs.det2im1 is not None
+    # the distortion moves the pixels 2 pixels along X
+    ra, dec = img.pixtoradec(20, 30)
+    plain = img.wcs.wcs.wcs_pix2world([[20, 30]], 0)[0]
+    nodist = img.wcs.wcs.wcs_world2pix([[ra, dec]], 0)[0]
+    np.testing.assert_allclose(nodist, [22, 30], atol=1e-6)
+    assert not np.allclose((ra, dec), plain, rtol=0, atol=1e-6)
+
+
+def test_fits_header_keeps_all_keywords(tmp_path):
+    # none of the keywords of a FITS file are left out of the header that
+    # the WCS is made from
+    from astropy.io import fits
+    from ginga.util.io import io_fits
+    from ginga.util.wcsmod import common
+
+    hdr = fits.Header()
+    hdr['CTYPE1'] = 'RA---TAN'
+    hdr['CTYPE2'] = 'DEC--TAN'
+    hdr['HIERARCH ESO DET CHIP NAME'] = 'CCD-44'
+    hdr['D2IM1.EXTVER'] = 1.0
+    hdr['LONGSTR'] = 'x' * 100
+    hdr['COMMENT'] = 'a comment'
+    hdr['HISTORY'] = 'a history'
+    path = str(tmp_path / 'kwds.fits')
+    fits.PrimaryHDU(np.zeros((10, 10), dtype=np.float32),
+                    header=hdr).writeto(path)
+
+    img = io_fits.load_file(path, logger=_logger)
+    with warnings.catch_warnings():
+        warnings.simplefilter('error')
+        fhdr = common.fits_header(img.get_header())
+    orig = fits.getheader(path)
+    assert list(fhdr.keys()) == list(orig.keys())
+    for kwd in ('ESO DET CHIP NAME', 'D2IM1.EXTVER', 'LONGSTR'):
+        assert fhdr[kwd] == orig[kwd]

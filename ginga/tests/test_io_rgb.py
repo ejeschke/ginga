@@ -509,4 +509,7 @@ def test_fits_header():
         hdr[kwd] = val
     hdr['FNumber'] = Image.Exif   # (not a FITS value)
     fhdr = common.fits_header(hdr)
-    assert list(fhdr.keys()) == ['CTYPE1', 'CRVAL1', 'NAXIS', 'MAKE']
+    # (all of the keywords are kept; only values that can't be in a FITS
+    # card are left out)
+    assert list(fhdr.keys()) == ['CTYPE1', 'CRVAL1', 'NAXIS',
+                                 'ExifImageWidth', 'MAKE']

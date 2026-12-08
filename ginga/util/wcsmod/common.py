@@ -470,20 +470,27 @@ def get_astropy_frame(to_class):
 
 def fits_header(header):
     """Make an astropy FITS header of the items of `header` (e.g. a ginga
-    AstroHeader), leaving out those that can't be FITS cards, e.g. the EXIF
-    tags (and the embedded color profile) of an RGB image that has a WCS
-    (see ginga.util.io.io_rgb).
+    AstroHeader).
+
+    All of the keywords are kept (a name longer than 8 characters becomes a
+    HIERARCH card, and record-valued ones such as HST's 'D2IM1.AXIS.1' stay
+    as they are).  Only an item whose value can't be in a FITS card at all
+    is left out, e.g. the embedded color profile (bytes) or an EXIF tag
+    object of an RGB image that has a WCS (see ginga.util.io.io_rgb); a
+    header read from a FITS file has none.
     """
+    import warnings
     from astropy.io import fits
+    from astropy.io.fits.verify import VerifyWarning
 
     hdr = fits.Header()
-    for kwd, val in header.items():
-        if len(kwd) > 8 and ' ' not in kwd:
-            # (not a FITS keyword, nor a HIERARCH one)
-            continue
-        try:
-            hdr.append((kwd, val), end=True)
-        except (ValueError, TypeError):
-            # (a value that can't be in a FITS card)
-            continue
+    with warnings.catch_warnings():
+        # (astropy warns that a long name becomes a HIERARCH card)
+        warnings.simplefilter('ignore', VerifyWarning)
+        for kwd, val in header.items():
+            try:
+                hdr.append((kwd, val), end=True)
+            except (ValueError, TypeError):
+                # (a value that can't be in a FITS card)
+                continue
     return hdr
