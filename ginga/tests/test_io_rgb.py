@@ -385,7 +385,7 @@ class TestAVM:
             warnings.simplefilter('ignore')
             avm = pyavm.AVM.from_wcs(w, shape=wcs_shape)
         avm.Subject.Name = ['M 42']
-        avm.Facility = ['HST']
+        avm.Facility = ['HST', 'Spitzer', 'HST']
         avm.embed(base, path)
         return w
 
@@ -407,7 +407,8 @@ class TestAVM:
                                    rtol=1e-12)
         hdr = img.get_header()
         assert hdr['OBJECT'] == 'M 42'
-        assert hdr['TELESCOP'] == 'HST'
+        # (without repeats)
+        assert hdr['TELESCOP'] == 'HST, Spitzer'
         # (and by the loader)
         img2 = loader.load_data(path, logger=logger)
         assert isinstance(img2, AstroImage)
@@ -438,6 +439,27 @@ class TestAVM:
                                    w.all_pix2world([[24.5, 10.5]], 0)[0],
                                    rtol=1e-12)
 
+    @pytest.mark.parametrize('orient', [1, 6])
+    def test_orientation(self, tmp_path, orient, caplog):
+        # the EXIF orientation is not used: the WCS is of the pixels as
+        # stored (a warning, unless it is the default)
+        path = str(tmp_path / 'avm.png')
+        exif = Image.Exif()
+        exif[0x0112] = orient
+        self._write(path, RGB[::-1])
+        with Image.open(path) as image_pil:
+            image_pil.load()
+            info = dict(image_pil.info)
+        Image.fromarray(RGB).save(path, exif=exif, pnginfo=_xmp_info(info))
+        with caplog.at_level(logging.WARNING, logger=logger.name):
+            img = load(path, 'pillow')
+        assert isinstance(img, AstroImage)
+        assert 'Orientation' not in img.get_header()
+        assert ('EXIF orientation' in caplog.text) == (orient != 1)
+        res = _draw(img, False)
+        exp = _draw(RGBImage(data_np=RGB, logger=logger), False)
+        np.testing.assert_array_equal(res, exp)
+
     def test_drawn(self, tmp_path):
         # it is drawn as the RGB image would be
         path = str(tmp_path / 'avm.png')
@@ -458,6 +480,16 @@ class TestAVM:
         Image.fromarray(RGB).save(str(tmp_path / 'plain.png'))
         assert isinstance(load(str(tmp_path / 'plain.png'), 'pillow'),
                           RGBImage)
+
+
+def _xmp_info(info):
+    # (a PNG chunk with the XMP packet of `info`)
+    from PIL import PngImagePlugin
+    pnginfo = PngImagePlugin.PngInfo()
+    xmp = info['xmp']
+    pnginfo.add_itxt('XML:com.adobe.xmp',
+                     xmp.decode('utf-8') if isinstance(xmp, bytes) else xmp)
+    return pnginfo
 
 
 def test_fits_header():

@@ -327,7 +327,8 @@ class BaseRGBFileHandler(io_base.BaseIOHandler):
                 val = getattr(val, avm_kwd.split('.')[1])
             if val:
                 if isinstance(val, (list, tuple)):
-                    val = ', '.join([str(v) for v in val])
+                    # (e.g. one per color channel: without repeats)
+                    val = ', '.join(dict.fromkeys([str(v) for v in val]))
                 hdr.set_card(kwd, str(val), comment='from AVM ' + avm_kwd)
         quality = avm.Spatial.Quality
         if quality is not None and quality != 'Full':
@@ -355,7 +356,9 @@ class BaseRGBFileHandler(io_base.BaseIOHandler):
         # RGB image file has it at the top
         data_np = np.ascontiguousarray(data_np[::-1])
         kwds = metadata.get('header', {})
-        orient = kwds.pop('Orientation', None)
+        orient = kwds.get('Orientation', None)
+        if orient is not None:
+            del kwds['Orientation']
         if orient not in (None, 1):
             # (its WCS is of the pixels as stored)
             self.logger.warning("ignoring the EXIF orientation ({}) of "
