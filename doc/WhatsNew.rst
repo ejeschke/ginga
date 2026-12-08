@@ -12,6 +12,9 @@ since 7.7.0 (unreleased)
   ``pip install ginga[ipywidgets]``).
 - The timers of the Jupyter notebook viewer run on the kernel's asyncio
   event loop (they used tornado's), without a periodic polling task.
+- ``ginga.util.evloop.get_ioloop()`` (tornado's IOLoop) is pending
+  deprecation: ginga no longer uses it.  Use ``get_event_loop()`` (the
+  asyncio event loop) instead.
 - The scrollbars of a viewer behave as usual: when all of the image is
   visible (e.g. zoomed to fit, or smaller than the window), their thumbs
   fill them and can't move, and at either end of their travel an edge of

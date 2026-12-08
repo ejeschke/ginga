@@ -5,6 +5,7 @@
 # Please see the file LICENSE.txt for details.
 #
 import asyncio
+import warnings
 
 
 def get_event_loop():
@@ -19,7 +20,16 @@ def get_event_loop():
 
 
 def get_ioloop():
-    """Get the current tornado ioloop."""
+    """Get the current tornado ioloop.
+
+    .. deprecated::
+        Ginga no longer uses tornado's IOLoop; use `get_event_loop` (the
+        asyncio event loop, which tornado's IOLoop wraps) instead.
+    """
+    warnings.warn("ginga.util.evloop.get_ioloop() is pending deprecation "
+                  "and will be removed in a future release; use "
+                  "get_event_loop() instead", PendingDeprecationWarning,
+                  stacklevel=2)
     from tornado.ioloop import IOLoop
 
     loop = get_event_loop()
