@@ -2332,6 +2332,13 @@ class ImageViewBase(ViewerBase):
         """Calculate values for vertical/horizontal panning by percentages
         from the current pan position.  Mostly used by scrollbar callbacks.
 
+        A scrollbar spans the limits and the visible range (the extent
+        is larger than the limits if the view is panned beyond them):
+        the thumb length is the ratio of the visible range to that, so it
+        fills the scrollbar (which can't move) when all of the limits are
+        visible, and the travel of the thumb goes from the visible range
+        at one end of that to the other end (see `pan_by_scroll_pct`).
+
         Parameters
         ----------
         pad : int (optional, defaults to 0)
@@ -2345,6 +2352,7 @@ class ImageViewBase(ViewerBase):
         -------
         res : `~ginga.misc.Bunch.Bunch`
             calculation results, which include the following attributes:
+
             - rng_x : the range of X of the limits (including padding)
             - rng_y : the range of Y of the limits (including padding)
             - vis_x : the visually shown range of X in the viewer
@@ -2357,13 +2365,6 @@ class ImageViewBase(ViewerBase):
               of its travel
             - scr_pct_y : the position of a Y scrollbar thumb as a ratio
               of its travel
-
-        A scrollbar spans the limits and the visible range (the extent
-        is larger than the limits if the view is panned beyond them):
-        the thumb length is the ratio of the visible range to that, so it
-        fills the scrollbar (which can't move) when all of the limits are
-        visible, and the travel of the thumb goes from the visible range
-        at one end of that to the other end (see `pan_by_scroll_pct`).
         """
         res = self._scroll_geometry(pad)
         x_min, x_max, y_min, y_max = res.x_min, res.x_max, res.y_min, res.y_max

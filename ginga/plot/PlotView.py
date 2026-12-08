@@ -1112,6 +1112,7 @@ class PlotViewBase(ViewerBase):
         -------
         res : `~ginga.misc.Bunch.Bunch`
             calculation results, which include the following attributes:
+
             - rng_x : the range of X of the limits (including padding)
             - rng_y : the range of Y of the limits (including padding)
             - vis_x : the visually shown range of X in the viewer
@@ -1125,7 +1126,7 @@ class PlotViewBase(ViewerBase):
             - scr_pct_y : the position of a Y scrollbar thumb as a ratio
               of its travel
 
-        See `ginga.ImageView.ImageViewBase.calc_pan_pct`.
+            (see `ginga.ImageView.ImageViewBase.calc_pan_pct`)
         """
         limits = self.get_limits()
         pan_x, pan_y = self.get_pan()[:2]
