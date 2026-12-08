@@ -533,14 +533,23 @@ class Mosaic(GingaPlugin.LocalPlugin):
         self.mosaicer.reset()
         self.fitsimage.clear()
 
-    def mosaic(self, paths, image_loader=None, preprocess=None,
-               new_mosaic=False, name=None):
+    def mosaic(self, paths, new_mosaic=False, name=None, image_loader=None,
+               preprocess=None):
         """Mosaic images obtained by loading ``paths`` using optional
         ``image_loader`` and ``proprocess`` (post-load, pre-mosaic)
         functions.  A new mosaic is started if ``new_mosaic`` is True
         otherwise an existing mosaic is built on.
+
+        This can be called from any thread: it starts the work in the GUI
+        thread, and loads and mosaics the images in non-GUI threads.
+        (It used to have to be called from a non-GUI thread, and plugins
+        built on this one, e.g. stginga's MosaicAuto, still do that.)
         """
-        self.fv.assert_gui_thread()
+        if not self.fv.is_gui_thread():
+            self.fv.gui_do(self.fv.error_wrap, self.mosaic, paths,
+                           new_mosaic=new_mosaic, name=name,
+                           image_loader=image_loader, preprocess=preprocess)
+            return
 
         if image_loader is None:
             image_loader = self.fv.load_image

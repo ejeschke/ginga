@@ -121,3 +121,34 @@ def test_reuse_image_changes_alpha():
     img = mosaicer.prepare_mosaic(_tile(0.0, 5, np.float32))
     assert img.get_data().ndim == 2
     assert np.all(np.isnan(img.get_data()))
+
+
+def test_plugin_mosaic_from_nongui_thread():
+    # Plugins built on Mosaic (e.g. stginga's MosaicAuto) call mosaic()
+    # from a non-GUI thread (with fv.nongui_do), as it once required; it
+    # hands the call over to the GUI thread
+    from ginga.rv.plugins.Mosaic import Mosaic
+
+    class FakeShell:
+        def __init__(self):
+            self.calls = []
+
+        def is_gui_thread(self):
+            return False
+
+        def gui_do(self, method, *args, **kwargs):
+            self.calls.append((method, args, kwargs))
+
+        def error_wrap(self, method, *args, **kwargs):
+            return method(*args, **kwargs)
+
+    plugin = Mosaic.__new__(Mosaic)
+    plugin.fv = FakeShell()
+    plugin.mosaic(['a.fits', 'b.fits'], new_mosaic=True)
+
+    assert len(plugin.fv.calls) == 1
+    method, args, kwargs = plugin.fv.calls[0]
+    assert method == plugin.fv.error_wrap
+    assert args == (plugin.mosaic, ['a.fits', 'b.fits'])
+    assert kwargs == dict(new_mosaic=True, name=None, image_loader=None,
+                          preprocess=None)
