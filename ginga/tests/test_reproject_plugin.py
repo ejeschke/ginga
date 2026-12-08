@@ -1,0 +1,170 @@
+"""Tests of the reprojection done by the Reproject plugin."""
+
+import logging
+
+import numpy as np
+import pytest
+
+pytest.importorskip('reproject')
+
+from astropy.wcs import WCS, Sip  # noqa: E402
+from astropy.wcs.utils import proj_plane_pixel_scales  # noqa: E402
+
+from ginga.AstroImage import AstroImage  # noqa: E402
+from ginga.misc import Bunch  # noqa: E402
+from ginga.rv.plugins import Reproject as rp  # noqa: E402
+
+logger = logging.getLogger('test_reproject_plugin')
+logger.addHandler(logging.NullHandler())
+
+
+def _wcs(crval, rot_deg, scale, shape, sip=None):
+    ht, wd = shape
+    w = WCS(naxis=2)
+    w.wcs.ctype = ['RA---TAN', 'DEC--TAN']
+    w.wcs.crval = crval
+    w.wcs.crpix = [wd / 2 + 0.5, ht / 2 + 0.5]
+    t = np.radians(rot_deg)
+    w.wcs.cd = scale * np.array([[-np.cos(t), np.sin(t)],
+                                 [np.sin(t), np.cos(t)]])
+    if sip is not None:
+        # (a barrel distortion)
+        a = np.zeros((4, 4))
+        b = np.zeros((4, 4))
+        a[3, 0] = a[1, 2] = b[0, 3] = b[2, 1] = sip
+        w.sip = Sip(a, b, None, None, w.wcs.crpix)
+        w.wcs.ctype = ['RA---TAN-SIP', 'DEC--TAN-SIP']
+    w.pixel_shape = (wd, ht)
+    return w
+
+
+def _image(w, shape):
+    hdr = w.to_header(relax=True)
+    hdr['NAXIS'] = 2
+    hdr['NAXIS1'] = shape[1]
+    hdr['NAXIS2'] = shape[0]
+    img = AstroImage(np.ones(shape, dtype=np.float32), logger=logger)
+    img.update_keywords(dict(hdr.items()))
+    img.set(name='img')
+    return img
+
+
+class _Combo:
+    def __init__(self, text):
+        self.text = text
+
+    def get_text(self):
+        return self.text
+
+
+def _plugin(proj_type, param, ref=None):
+    plugin = rp.Reproject.__new__(rp.Reproject)
+    plugin.logger = logger
+    plugin.count = 1
+    plugin.img_out = ref
+    plugin._proj_type = proj_type
+    plugin.w = Bunch.Bunch(order=_Combo(param))
+    return plugin
+
+
+def _all_there(image, out, margin=2):
+    """Every pixel of `out` whose center is inside `image` (more than
+    `margin` pixels from its edges, where the methods differ) has data."""
+    ht, wd = out.get_data().shape
+    y, x = np.mgrid[0:ht, 0:wd]
+    w_in = image.wcs.wcs
+    ix, iy = w_in.world_to_pixel_values(
+        *out.wcs.wcs.pixel_to_world_values(x.ravel(), y.ravel()))
+    ht_in, wd_in = image.get_data().shape
+    inside = ((ix > margin - 0.5) & (ix < wd_in - 0.5 - margin) &
+              (iy > margin - 0.5) & (iy < ht_in - 0.5 - margin))
+    assert inside.sum() > 0.8 * (wd_in - 2 * margin) * (ht_in - 2 * margin)
+    np.testing.assert_allclose(out.get_data().ravel()[inside], 1.0,
+                               rtol=1e-5)
+
+
+def _center_maps_back(image, out):
+    """The center of `image` is at the same sky position in `out`."""
+    ht, wd = image.get_data().shape
+    ra, dec = image.pixtoradec(wd / 2, ht / 2)
+    x, y = out.radectopix(ra, dec)
+    data = out.get_data()
+    assert data[int(round(y)), int(round(x))] == pytest.approx(1.0)
+
+
+def test_fit_output_wcs():
+    # an image far from the reference point of the output WCS and rotated
+    shape = (100, 200)
+    w_in = _wcs([150.03, 2.01], 30.0, 1e-4, shape)
+    w_out = _wcs([150.0, 2.0], 0.0, 1e-4, (10, 10))
+    crpix = w_out.wcs.crpix.copy()
+    w_fit, (ht, wd) = rp.fit_output_wcs(w_in, shape, w_out)
+    # (a copy)
+    np.testing.assert_array_equal(w_out.wcs.crpix, crpix)
+    # the bounding box of the rotated image
+    t = np.radians(30.0)
+    assert wd == pytest.approx(200 * np.cos(t) + 100 * np.sin(t), abs=1.5)
+    assert ht == pytest.approx(200 * np.sin(t) + 100 * np.cos(t), abs=1.5)
+    # the corners of the image are inside the output grid, near its edges
+    x, y = rp._edge_points(shape)
+    ox, oy = w_fit.world_to_pixel_values(*w_in.pixel_to_world_values(x, y))
+    assert ox.min() >= -0.5 - 1e-6 and ox.max() <= wd - 0.5 + 1e-6
+    assert oy.min() >= -0.5 - 1e-6 and oy.max() <= ht - 0.5 + 1e-6
+    assert ox.min() < 0.5 and ox.max() > wd - 1.5
+    assert oy.min() < 0.5 and oy.max() > ht - 1.5
+
+
+def test_fit_output_wcs_too_large():
+    shape = (100, 100)
+    w_in = _wcs([150.0, 2.0], 0.0, 1e-4, shape)
+    # 10x finer pixels: 100x the pixels
+    w_out = _wcs([150.0, 2.0], 0.0, 1e-5, shape)
+    with pytest.raises(ValueError, match="too large"):
+        rp.fit_output_wcs(w_in, shape, w_out)
+
+
+def test_scaled_wcs():
+    w_ref = _wcs([150.0, 2.0], 20.0, 1e-4, (300, 300), sip=1e-7)
+    w_in = _wcs([150.03, 2.01], 30.0, 2.5e-4, (100, 100))
+    w = rp.scaled_wcs(w_ref, w_in)
+    np.testing.assert_allclose(proj_plane_pixel_scales(w), [2.5e-4, 2.5e-4])
+    # (the orientation and reference point of the reference)
+    np.testing.assert_allclose(w.pixel_scale_matrix / 2.5,
+                               w_ref.pixel_scale_matrix)
+    np.testing.assert_array_equal(w.wcs.crval, w_ref.wcs.crval)
+    assert w.sip is None
+    # (the reference is unchanged)
+    assert w_ref.sip is not None
+    np.testing.assert_allclose(proj_plane_pixel_scales(w_ref), [1e-4, 1e-4])
+
+
+@pytest.mark.parametrize('proj_type,param', [('interp', 'bilinear'),
+                                             ('interp', 'nearest-neighbor'),
+                                             ('adaptive', 'gaussian'),
+                                             ('exact', 'n/a')])
+def test_reproject_not_clipped(proj_type, param):
+    # an image away from the reference point of the saved WCS, rotated
+    # and at another scale, is reprojected whole
+    shape = (100, 200)
+    img = _image(_wcs([150.03, 2.01], 30.0, 2e-4, shape), shape)
+    ref = _image(_wcs([150.0, 2.0], 0.0, 1e-4, (300, 300)), (300, 300))
+    ref_hdr = dict(ref.get_header().items())
+
+    out = _plugin(proj_type, param, ref=ref).reproject(img, cache_dir=None)
+    _all_there(img, out)
+    _center_maps_back(img, out)
+    # the saved image is unchanged
+    assert dict(ref.get_header().items()) == ref_hdr
+
+
+def test_undistort_not_clipped():
+    # a barrel distortion moves the corners out by about 8 pixels
+    shape = (200, 200)
+    img = _image(_wcs([150.0, 2.0], 0.0, 2e-4, shape, sip=4e-6), shape)
+    out = _plugin('interp', 'bilinear').reproject(img, undistort_sip=True,
+                                                  cache_dir=None)
+    data = out.get_data()
+    assert data.shape[0] > shape[0] + 10 and data.shape[1] > shape[1] + 10
+    _all_there(img, out)
+    assert out.wcs.wcs.sip is None
+    _center_maps_back(img, out)

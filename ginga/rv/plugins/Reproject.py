@@ -27,13 +27,21 @@ image.  You can keep loading images and reprojecting them.  If you want to
 do a different reprojection, simply repeat the "Set WCS", "Reproject"
 sequence at any time.
 
-The parameters for the reprojection can be set in the GUI controls.
+The reprojected image has the projection, reference point and orientation
+of the saved WCS, but the pixel scale of the image being reprojected, and
+it is made large enough to hold all of the image (it is not clipped).
+
+The parameters for the reprojection can be set in the GUI controls: the
+type of reprojection ("interp", "adaptive" or "exact"; see the documentation
+of the 'reproject' module), and its interpolation order ("interp") or kernel
+("adaptive").
 
 **Undistort**
 
 Clicking the "Undistort" button will attempt to "undistort" the image by
 doing a reprojection based on the current image's WCS with SIP distortion
-information removed.
+information removed.  The result is made large enough to hold all of
+the corrected image.
 
 In this case there is no need to click "Set WCS".  The WCS from the channel
 image will be used to create the reprojection WCS.  To use this feature the
@@ -41,10 +49,10 @@ WCS must contain SIP distortion information.
 """
 import os.path
 import tempfile
-import copy
 import numpy as np
 #np.set_printoptions(threshold=np.inf)
 from astropy.io import fits
+from astropy.wcs.utils import proj_plane_pixel_scales
 
 have_reproject = False
 try:
@@ -56,21 +64,96 @@ except ImportError:
 from ginga import GingaPlugin, AstroImage
 from ginga.misc import Future
 from ginga.gw import Widgets, Viewers
-from ginga.util import wcs
 
-__all__ = ['Reproject']
+__all__ = ['Reproject', 'fit_output_wcs', 'scaled_wcs']
 
+# for each type of reprojection: its function and the choices for its
+# parameter (`param`; none for 'exact') shown in the "Order" control
 if have_reproject:
-    _choose = {'adaptive': dict(order=['nearest-neighbor', 'bilinear'],
+    _choose = {'adaptive': dict(param='kernel', order=['gaussian', 'hann'],
                                 method=reproject.reproject_adaptive),
-               'interp': dict(order=['nearest-neighbor', 'bilinear',
+               'interp': dict(param='order',
+                              order=['nearest-neighbor', 'bilinear',
                                      'biquadratic', 'bicubic'],
                               method=reproject.reproject_interp),
-               'exact': dict(order=['n/a'],
+               'exact': dict(param=None, order=['n/a'],
                              method=reproject.reproject_exact),
                }
 else:
     _choose = {}
+
+
+def _edge_points(shape, num=64):
+    """Points (x, y) along the outer edges of the pixels of an image of
+    shape `shape` (0-based pixel coordinates)."""
+    ht, wd = shape[:2]
+    xs = np.linspace(-0.5, wd - 0.5, num)
+    ys = np.linspace(-0.5, ht - 0.5, num)
+    x = np.concatenate([xs, xs, np.full(num, -0.5), np.full(num, wd - 0.5)])
+    y = np.concatenate([np.full(num, -0.5), np.full(num, ht - 0.5), ys, ys])
+    return x, y
+
+
+def fit_output_wcs(wcs_in, shape_in, wcs_out, max_factor=16.0):
+    """Fit the output grid of a reprojection to the image.
+
+    Returns a copy of `wcs_out` (an astropy WCS), with its reference pixel
+    moved, and the shape (ht, wd) of an output array that holds all of an
+    image of shape `shape_in` with WCS `wcs_in` (including its distortion,
+    if any), so that the reprojected image is not clipped.
+
+    Raises ValueError if the image does not fall in the output projection,
+    or if the output would have more than `max_factor` times the pixels of
+    the image (e.g. a much finer pixel scale).
+    """
+    wcs_out = wcs_out.deepcopy()
+    # (the edges of the image are the edges of its reprojection, for any
+    # continuous mapping; sampled, as a distortion can bend them)
+    x, y = _edge_points(shape_in)
+    world = wcs_in.pixel_to_world_values(x, y)
+    with np.errstate(invalid='ignore'):
+        ox, oy = wcs_out.world_to_pixel_values(*world)
+    ok = np.isfinite(ox) & np.isfinite(oy)
+    if not np.any(ok):
+        raise ValueError("the image does not fall in the output projection")
+
+    # the output pixels (centered on integers) covering the region
+    x0 = int(np.floor(ox[ok].min() + 0.5))
+    x1 = int(np.ceil(ox[ok].max() - 0.5))
+    y0 = int(np.floor(oy[ok].min() + 0.5))
+    y1 = int(np.ceil(oy[ok].max() - 0.5))
+    wd, ht = x1 - x0 + 1, y1 - y0 + 1
+
+    ht_in, wd_in = shape_in[:2]
+    if wd * ht > max_factor * wd_in * ht_in:
+        raise ValueError("the reprojected image would be too large "
+                         "({}x{} pixels)".format(wd, ht))
+
+    # pixel (0, 0) of the output is pixel (x0, y0) of the original grid
+    wcs_out.wcs.crpix = wcs_out.wcs.crpix - np.array([x0, y0])
+    wcs_out.pixel_shape = (wd, ht)
+    return wcs_out, (ht, wd)
+
+
+def scaled_wcs(wcs_ref, wcs_in):
+    """A copy of the celestial WCS `wcs_ref` (its projection, reference
+    point and orientation), with the pixel scale of `wcs_in` and without
+    distortion (which is in terms of the reference's pixels)."""
+    wcs_out = wcs_ref.celestial.deepcopy()
+    wcs_out.sip = None
+    wcs_out.cpdis1 = wcs_out.cpdis2 = None
+    wcs_out.det2im1 = wcs_out.det2im2 = None
+    factor = (proj_plane_pixel_scales(wcs_in.celestial) /
+              proj_plane_pixel_scales(wcs_out))
+    # (the columns of the matrix are the pixel axes)
+    matrix = wcs_out.pixel_scale_matrix * factor[np.newaxis, :]
+    if wcs_out.wcs.has_cd():
+        wcs_out.wcs.cd = matrix
+    else:
+        wcs_out.wcs.pc = matrix
+        wcs_out.wcs.cdelt = [1.0, 1.0]
+    wcs_out.wcs.set()
+    return wcs_out
 
 
 class Reproject(GingaPlugin.LocalPlugin):
@@ -128,10 +211,10 @@ class Reproject(GingaPlugin.LocalPlugin):
         vbox2.add_widget(w, stretch=0)
 
         b.reproject.add_callback('activated', self.reproject_cb, False)
-        b.reproject.set_tooltip("Click to save channel image as reprojection WCS")
+        b.reproject.set_tooltip("Click to reproject channel image using saved WCS")
         b.reproject.set_enabled(False)
         b.set_wcs.add_callback('activated', self.set_wcs_cb)
-        b.set_wcs.set_tooltip("Click to reproject channel image using saved WCS")
+        b.set_wcs.set_tooltip("Click to save channel image as reprojection WCS")
         b.undistort.add_callback('activated', self.reproject_cb, True)
         b.undistort.set_tooltip("Click to correct SIP distortion")
         #b.undistort.set_enabled(False)
@@ -216,39 +299,25 @@ class Reproject(GingaPlugin.LocalPlugin):
         data_in = image.get_data()
 
         if undistort_sip:
-            proj_out = copy.deepcopy(wcs_in)
+            # the image's own WCS, without the distortion
+            proj_out = wcs_in.celestial.deepcopy()
             proj_out.sip = None
-            shape = data_in.shape
-
+            proj_out.cpdis1 = proj_out.cpdis2 = None
+            proj_out.det2im1 = proj_out.det2im2 = None
         else:
-            hdr_in = image.get_header()
+            # the projection, reference point and orientation of the
+            # saved WCS, at the pixel scale of the image
+            proj_out = scaled_wcs(self.img_out.wcs.wcs, wcs_in)
 
-            header = self.img_out.get_header()
+        # an output grid that holds all of the reprojected image
+        proj_out, shape = fit_output_wcs(wcs_in, data_in.shape, proj_out)
 
-            ((_xr, _yr),
-             (cdelt1, cdelt2)) = wcs.get_xy_rotation_and_scale(hdr_in)
-
-            # preserve transformed image's pixel scale
-            header['CDELT1'] = cdelt1
-            header['CDELT2'] = cdelt2
-
-            # create shape big enough to handle rotation
-            ht, wd = data_in.shape[:2]
-            side = int(np.ceil(np.sqrt(wd ** 2 + ht ** 2)))
-            header['NAXIS1'] = side
-            header['NAXIS2'] = side
-            header['CRPIX1'] = side / 2
-            header['CRPIX2'] = side / 2
-
-            proj_out = fits.Header(header)
-            shape = (side, side)
-
-        method = _choose[self._proj_type]['method']
+        _ch = _choose[self._proj_type]
+        method = _ch['method']
 
         kwargs = dict(return_footprint=True, shape_out=shape)
-        order = self.w.order.get_text()
-        if order != 'n/a':
-            kwargs['order'] = order
+        if _ch['param'] is not None:
+            kwargs[_ch['param']] = self.w.order.get_text()
 
         # do reprojection
         data_out, mask = method((data_in, wcs_in), proj_out, **kwargs)
@@ -256,12 +325,9 @@ class Reproject(GingaPlugin.LocalPlugin):
         # TODO: use mask (probably as alpha mask)
         hdu = fits.PrimaryHDU(data_out)
 
-        # Add WCS to the new image
+        # Add WCS to the new image (the one it was reprojected to)
         # TODO: carry over other keywords besides WCS?
-        if undistort_sip:
-            hdu.header.update(proj_out.to_header())
-        else:
-            hdu.header.update(self.img_out.wcs.wcs.to_header())
+        hdu.header.update(proj_out.to_header())
 
         if name is None:
             name = self.get_name(image.get('name'), cache_dir)
