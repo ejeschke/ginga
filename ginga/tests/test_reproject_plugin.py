@@ -64,7 +64,7 @@ def _plugin(proj_type, param, ref=None):
     plugin.count = 1
     plugin.img_out = ref
     plugin._proj_type = proj_type
-    plugin._same_grid = False
+    plugin._grid = 'image'
     plugin.w = Bunch.Bunch(order=_Combo(param))
     return plugin
 
@@ -258,7 +258,7 @@ def test_reproject_other_frame(to_galactic):
 
 @pytest.mark.parametrize('ref_sip', [None, 1e-7])
 def test_reproject_same_grid(ref_sip):
-    # "Keep saved grid": the result is on the pixel grid of the saved image
+    # "Saved grid": the result is on the pixel grid of the saved image
     # (its shape and WCS, including any SIP distortion), at its scale
     shape = (100, 200)
     img = _image(_wcs([150.01, 2.005], 30.0, 2e-4, shape), shape)
@@ -266,7 +266,7 @@ def test_reproject_same_grid(ref_sip):
     ref = _image(_wcs([150.0, 2.0], 0.0, 1e-4, ref_shape, sip=ref_sip),
                  ref_shape)
     out = _plugin('interp', 'bilinear', ref=ref).reproject(
-        img, cache_dir=None, same_grid=True)
+        img, cache_dir=None, grid='saved')
     assert out.get_data().shape == ref_shape
     w_out, w_ref = out.wcs.wcs, ref.wcs.wcs
     np.testing.assert_allclose(w_out.wcs.crpix, w_ref.wcs.crpix)
@@ -289,7 +289,7 @@ def test_reproject_same_grid_no_overlap():
     ref = _image(_wcs([150.0, 2.0], 0.0, 1e-4, shape), shape)
     with pytest.raises(ValueError, match="does not overlap"):
         _plugin('interp', 'bilinear', ref=ref).reproject(
-            img, cache_dir=None, same_grid=True)
+            img, cache_dir=None, grid='saved')
 
 
 def test_strips_with_sip_output():
@@ -306,3 +306,50 @@ def test_strips_with_sip_output():
     # (to rounding: the distortion is computed from a shifted origin)
     np.testing.assert_array_equal(np.isnan(strips), np.isnan(whole))
     np.testing.assert_allclose(strips, whole, rtol=1e-9)
+
+
+@pytest.mark.parametrize('ref_sip', [None, 1e-7])
+def test_reproject_extended_grid(ref_sip):
+    # "Saved grid, extended": the pixels of the saved image, extended to
+    # hold all of the image (which sticks out of the saved image) and the
+    # saved image (which the image covers only part of)
+    shape = (100, 200)
+    img = _image(_wcs([150.012, 2.006], 30.0, 2e-4, shape), shape)
+    ref_shape = (300, 260)
+    ref = _image(_wcs([150.0, 2.0], 0.0, 1e-4, ref_shape, sip=ref_sip),
+                 ref_shape)
+    out = _plugin('interp', 'bilinear', ref=ref).reproject(
+        img, cache_dir=None, grid='extended')
+    w_out, w_ref = out.wcs.wcs, ref.wcs.wcs
+    # the saved image's pixels, offset by whole pixels
+    offset = w_ref.wcs.crpix - w_out.wcs.crpix
+    np.testing.assert_allclose(offset, np.round(offset))
+    assert np.all(offset <= 0)
+    dx, dy = -np.round(offset).astype(int)
+    ht, wd = out.get_data().shape
+    # (it covers the saved image, and more on the side the image sticks out)
+    assert ht >= dy + ref_shape[0] and wd >= dx + ref_shape[1]
+    assert ht * wd > ref_shape[0] * ref_shape[1]
+    np.testing.assert_allclose(w_out.pixel_scale_matrix,
+                               w_ref.pixel_scale_matrix)
+    assert (w_out.sip is None) == (ref_sip is None)
+    y, x = np.mgrid[0:ref_shape[0]:10, 0:ref_shape[1]:10]
+    np.testing.assert_allclose(
+        w_out.pixel_to_world_values(x.ravel() + dx, y.ravel() + dy),
+        w_ref.pixel_to_world_values(x.ravel(), y.ravel()), atol=1e-10)
+    # nothing of the image is cut off
+    _all_there(img, out)
+    _center_maps_back(img, out)
+
+
+def test_reproject_extended_grid_coarse_image():
+    # a much coarser image onto the extended grid of a finer saved image
+    # (e.g. MSX onto 2MASS) is allowed: the limit is from the larger image
+    shape = (60, 60)
+    img = _image(_wcs([150.0, 2.0], 0.0, 1e-3, shape), shape)
+    ref_shape = (200, 200)
+    ref = _image(_wcs([150.01, 2.0], 0.0, 2e-4, ref_shape), ref_shape)
+    out = _plugin('interp', 'bilinear', ref=ref).reproject(
+        img, cache_dir=None, grid='extended')
+    assert out.get_data().size > 16 * img.get_data().size
+    _all_there(img, out)
