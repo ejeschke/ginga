@@ -11,11 +11,11 @@ Plugin per creare un mosaico di immagini costruendo un'immagine composita.
 
 Questo plugin serve a costruire automaticamente un'immagine mosaico nel canale
 usando immagini fornite dall'utente (ad es. usando ``FBrowser``).
-La posizione di un'immagine nel mosaico è determinata dal suo WCS senza
-correzione della distorsione.  È pensato come uno strumento di visione rapida,
-non come un sostituto del « drizzling » di immagini che tiene conto della
-distorsione dell'immagine, ecc.  Il mosaico esiste solo in memoria, ma puoi
-salvarlo in un file FITS usando ``SaveImage``.
+La posizione di un'immagine nel mosaico è determinata dal suo WCS (vedi
+« Metodo » più sotto per come viene gestita la distorsione).  È pensato come uno
+strumento di visione rapida, non come un sostituto del « drizzling » di immagini
+che ricampiona e combina correttamente le immagini.  Il mosaico esiste solo in
+memoria, ma puoi salvarlo in un file FITS usando ``SaveImage``.
 
 Quando un mosaico esce dalla memoria, non è più accessibile in Ginga.  Per
 evitarlo, devi configurare la sessione in modo che la cache dati di Ginga sia
@@ -24,6 +24,32 @@ sufficientemente grande (vedi « Customizing Ginga » nel manuale).
 Per creare un nuovo mosaico, imposta il FOV e trascina i file sulla finestra di
 visualizzazione.  Le immagini devono avere un WCS funzionante.  Il WCS della
 prima immagine verrà usato per orientare le altre tessere.
+
+**Controlli**
+
+Il controllo « Metodo » serve a scegliere un metodo per comporre a mosaico le
+immagini del mosaico.  Ha due valori: 'simple' e 'warp':
+
+- 'simple' tenterà di ruotare e capovolgere le immagini secondo il WCS.  È un
+  metodo veloce, a scapito della precisione.  Non gestirà le distorsioni vicino
+  al bordo del campo che dovrebbero deformare l'immagine.
+- 'warp' userà il WCS di ogni immagine per proiettare ogni pixel nel sistema
+  del WCS dell'immagine di riferimento (prendendo il pixel più vicino), il che
+  corregge le differenze di scala e di rotazione, e la distorsione descritta
+  dal WCS.  Di solito è un po' più lento del metodo semplice.
+
+La casella « Numero di thread » imposta quanti thread vengono usati per caricare
+i file e trasformare le tessere.  Il pulsante « Ferma » interrompe il
+caricamento o la composizione del mosaico; le tessere composte fino a quel
+momento vengono mantenute.
+
+« Livello alfa » dà al mosaico un livello alfa (di trasparenza) che è
+trasparente dove nessuna tessera lo copre, così negli spazi tra le tessere si
+vede lo sfondo del visualizzatore.  Senza di esso, il mosaico ha le stesse
+dimensioni delle tessere (ad es. un'immagine 2D, che è ciò che serve per
+salvarlo in un file FITS), e gli spazi contengono un valore di riempimento: NaN
+per i dati in virgola mobile, o 0 per i dati interi (che non possono contenere
+NaN).  Ha effetto con il prossimo nuovo mosaico.
 
 **Differenza rispetto al plugin `Collage`**
 

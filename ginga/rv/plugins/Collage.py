@@ -12,9 +12,10 @@ channel.  An instance can be opened for each channel.
 
 This plugin is used to automatically create a mosaic collage in the
 channel viewer using images provided by the user. The position of an image
-on the collage is determined by its WCS without distortion correction.
-This is meant as a quick-look tool, not a replacement for image drizzling
-that takes account of image distortion, etc.
+on the collage is determined by its WCS (see "Method" below for how
+distortion is handled).  This is meant as a quick-look tool, not a
+replacement for image drizzling that resamples and combines the images
+properly.
 
 The collage only exists as a plot on the Ginga canvas.  No new single image
 is actually built (if you want that, see the "Mosaic" plugin).  Some plugins
@@ -35,11 +36,10 @@ the collage.  It has two values: 'simple' and 'warp':
 - 'simple' will attempt to rotate and flip the images according to the WCS.
   It is a fast method, at the expense of accuracy.  It will not handle
   distortions near the edge of the field that should skew the image.
-- 'warp' will use the WCS to completely move each pixel in the image
-  according to the reference image's WCS.  This may leave empty pixels in
-  the image that are filled in by sampling from surrounding pixels.
-  This will be slower than the simple method, and the time increases
-  linearly with the size of the images.
+- 'warp' will use the WCS of each image to map every pixel into the frame
+  of the reference image's WCS (taking the nearest pixel), which corrects
+  for differences in scale and rotation, and for distortion described by
+  the WCS.  It is usually somewhat slower than the simple method.
 
 Check the "Collage HDUs" button to have `Collage` attempt to plot all the
 image HDUs in a dragged file instead of just the first found one.
@@ -50,9 +50,10 @@ plotted tile.
 If "Match bg" is checked, the background of each tile is adjusted relative
 to the median of the first tile plotted (a kind of rough smoothing).
 
-The "Num Threads" box assigns how many threads will be used from the thread
-pool to load the data.  Using several threads will usually speed up loading
-of many files.
+The "Num Threads" box sets how many threads are used to load the files and
+to transform the tiles.  Using several threads will usually speed up making
+a collage of many files.  The "Stop" button stops the loading or
+transforming; the tiles done until then are plotted.
 
 **Difference from `Mosaic` plugin**
 
@@ -69,7 +70,7 @@ import threading
 from ginga.AstroImage import AstroImage
 from ginga.util import dp
 from ginga.util.io import io_fits
-from ginga.util.mosaic import CanvasMosaicer
+from ginga.util.mosaic import CanvasMosaicer, MosaicInterrupted
 from ginga import GingaPlugin
 from ginga.gw import Widgets
 
@@ -156,7 +157,7 @@ class Collage(GingaPlugin.LocalPlugin):
         method = self.settings.get('collage_method', 'simple')
         combobox.set_text(method)
         combobox.add_callback('activated', self.set_collage_method_cb)
-        combobox.set_tooltip("Choose collage method: %s" % ','.join(options))
+        combobox.set_tooltip(_tr("Choose collage method: %s") % ','.join(options))
 
         collage_hdus = self.settings.get('collage_hdus', False)
         b.collage_hdus.set_tooltip(_tr("Collage data HDUs in each file"))
@@ -180,7 +181,15 @@ class Collage(GingaPlugin.LocalPlugin):
         b.set_num_threads.set_tooltip(_tr("Number of threads to use for mosaicing"))
         b.set_num_threads.add_callback('activated', self.set_num_threads_cb)
 
-        fr.set_widget(w)
+        # (how to add images)
+        fr_vbox = Widgets.VBox()
+        fr_vbox.set_spacing(4)
+        fr_vbox.add_widget(w, stretch=0)
+        lbl = Widgets.Label(_tr("Drag images from a file manager or the\n"
+                                "FBrowser plugin into the channel viewer\n"
+                                "window to add them to the collage"))
+        fr_vbox.add_widget(lbl, stretch=0)
+        fr.set_widget(fr_vbox)
         vbox.add_widget(fr, stretch=0)
 
         vbox2 = Widgets.VBox()
@@ -395,10 +404,42 @@ class Collage(GingaPlugin.LocalPlugin):
             return
 
         self.w.eval_pgs.set_value(0.0)
+        # transform the tiles (the slow part) off the GUI thread; the Stop
+        # button stays enabled meanwhile
+        self.fv.nongui_do(self._transform_images, images)
 
-        self.mosaicer.mosaic(self.fitsimage, images, canvas=self.canvas,
-                             ev_intr=self.ev_intr)
-        self.w.btn_intr_eval.set_enabled(False)
+    def _transform_images(self, images):
+        """Transform ``images`` for the collage (in a non-GUI thread), and
+        then plot them (in the GUI thread)."""
+        self.fv.assert_nongui_thread()
+        try:
+            new_images = self.mosaicer.transform_images(images,
+                                                        ev_intr=self.ev_intr)
+
+        except MosaicInterrupted as e:
+            # plot what we have
+            self.fv.gui_do(self._plot_images, e.images,
+                           status="collage stopped!")
+            return
+
+        except Exception as e:
+            self.logger.error("error making collage: {}".format(e),
+                              exc_info=True)
+            self.update_status("error making collage: {}".format(e))
+            self.end_progress()
+            return
+
+        self.fv.gui_do(self._plot_images, new_images)
+
+    def _plot_images(self, new_images, status=None):
+        self.fv.assert_gui_thread()
+        try:
+            self.mosaicer.plot_images(self.fitsimage, new_images,
+                                      canvas=self.canvas)
+            if status is not None:
+                self.update_status(status)
+        finally:
+            self.end_progress()
 
     def collage(self, paths, image_loader=None, preprocess=None,
                 new_collage=False):
@@ -456,9 +497,12 @@ class Collage(GingaPlugin.LocalPlugin):
             self.fv.gui_do(self.fv.update_pending)
 
     def _plot_progress_cb(self, mosaicer, category, pct):
-        if self.gui_up:
-            self.w.eval_status.set_text(category + '...')
-            self.w.eval_pgs.set_value(pct)
+        # may be called from a non-GUI thread
+        def _update():
+            if self.gui_up:
+                self.w.eval_status.set_text(category + '...')
+                self.w.eval_pgs.set_value(pct)
+        self.fv.gui_do(_update)
 
     def _plot_finished_cb(self, mosaicer, t_sec):
         total = self.load_time + t_sec
