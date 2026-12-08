@@ -181,7 +181,15 @@ class Collage(GingaPlugin.LocalPlugin):
         b.set_num_threads.set_tooltip(_tr("Number of threads to use for mosaicing"))
         b.set_num_threads.add_callback('activated', self.set_num_threads_cb)
 
-        fr.set_widget(w)
+        # (how to add images)
+        fr_vbox = Widgets.VBox()
+        fr_vbox.set_spacing(4)
+        fr_vbox.add_widget(w, stretch=0)
+        lbl = Widgets.Label(_tr("Drag images from a file manager or the\n"
+                                "FBrowser plugin into the channel viewer\n"
+                                "window to add them to the collage"))
+        fr_vbox.add_widget(lbl, stretch=0)
+        fr.set_widget(fr_vbox)
         vbox.add_widget(fr, stretch=0)
 
         vbox2 = Widgets.VBox()

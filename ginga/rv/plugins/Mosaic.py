@@ -242,7 +242,15 @@ class Mosaic(GingaPlugin.LocalPlugin):
         b.alpha_layer.set_state(alpha_layer)
         b.alpha_layer.add_callback('activated', self.alpha_layer_cb)
 
-        fr.set_widget(w)
+        # (how to add images)
+        fr_vbox = Widgets.VBox()
+        fr_vbox.set_spacing(4)
+        fr_vbox.add_widget(w, stretch=0)
+        lbl = Widgets.Label(_tr("Drag images from a file manager or the "
+                                "FBrowser\nplugin into the channel viewer "
+                                "window to mosaic them"))
+        fr_vbox.add_widget(lbl, stretch=0)
+        fr.set_widget(fr_vbox)
         vbox.add_widget(fr, stretch=0)
 
         vbox2 = Widgets.VBox()
