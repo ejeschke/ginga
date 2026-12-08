@@ -93,6 +93,7 @@ is the graphical way to start an operation.
    plugins_local/catalogs
    plugins_local/mosaic
    plugins_local/collage
+   plugins_local/reproject
    plugins_local/drawing
    plugins_local/fbrowser
    plugins_local/colormappicker
