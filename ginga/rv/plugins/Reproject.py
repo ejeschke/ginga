@@ -59,11 +59,31 @@ result's file):
 
 *Removing distortion*
 
-If the WCS of the image in the channel has a distortion (SIP polynomial
-coefficients, or the lookup tables of HST images, which are read from the
-image's file), click "Undistort" to reproject it to its own WCS without
-the distortion; "Set WCS" is not needed for this.  The result is made
-large enough to hold all of the corrected image.
+The WCS of some images includes a distortion: the sky is not mapped onto
+the pixels by the projection alone, but also by polynomials (SIP
+coefficients, as in HST and Spitzer images and many others) or lookup
+tables (as in HST images; they are read from the image's file).  Ginga
+uses the distortion for the sky coordinates of the image, but the pixels
+themselves are distorted: e.g. stars are not where a simple projection
+would put them, and the image does not line up with others pixel for
+pixel.  "Undistort" makes a copy of the image without the distortion:
+
+1. Start the plugin on a channel and load the image into it.  "Undistort"
+   is enabled if its WCS has a distortion ("Set WCS" is not needed).
+2. Choose the type and order of the reprojection (as for "Reproject") and
+   click "Undistort".
+3. When it is done, the corrected image is added to the channel, with the
+   name of the image followed by "-rpjt-<n>".
+
+The corrected image has the WCS of the image without the distortion: the
+same projection, reference point, orientation and pixel scale, so its
+pixels are where the image's WCS without distortion puts them.  It is
+made just large enough to hold all of the corrected image (the pixels
+that the image does not cover are NaN), so it is usually a little larger
+than the image, and its reference pixel is moved to match.  As its WCS is
+a simple projection, it can be used with tools that don't handle the
+distortion, or saved with "Set WCS" to reproject other images to it.  The
+"Grid" control is not used.
 
 **Controls**
 
@@ -71,7 +91,7 @@ large enough to hold all of the corrected image.
   once a WCS has been saved).
 - "Set WCS" saves the WCS of the channel image as the one to reproject to.
 - "Undistort" removes the distortion of the channel image's WCS (it is
-  enabled only if its WCS has a distortion).
+  enabled only if its WCS has a distortion; see above).
 - "Type" chooses the reprojection algorithm of the 'reproject' package:
 
   - "interp": interpolation (the fastest);
