@@ -391,7 +391,6 @@ class PlotViewBase(ViewerBase):
         # we can avoid extra work
         self.reschedule_resize(wd_px, ht_px)
 
-
     def delayed_resize(self):
         """Called when the timer for a delayed resize expires."""
         with self._resize_lock:
