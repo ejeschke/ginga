@@ -355,10 +355,11 @@ def test_reproject_extended_grid_coarse_image():
     _all_there(img, out)
 
 
-def _d2im_file(tmp_path, shift=2.0):
+def _d2im_file(tmp_path, shift=2.0, varying=False):
     # an image whose only distortion is HST-style lookup tables (a shift
     # of `shift` pixels along X everywhere, none along Y), read from the
-    # file
+    # file; if `varying`, the shift along X goes from 0 to `shift` across
+    # the image
     from astropy.io import fits
     hdr = fits.Header()
     for kwd, val in (('CTYPE1', 'RA---TAN'), ('CTYPE2', 'DEC--TAN'),
@@ -375,8 +376,10 @@ def _d2im_file(tmp_path, shift=2.0):
         hdr[kwd] = val
     tables = []
     for extver, value in ((1, shift), (2, 0.0)):
-        table = fits.ImageHDU(np.full((10, 10), value, dtype=np.float32),
-                              name='D2IMARR')
+        values = np.full((10, 10), value, dtype=np.float32)
+        if varying:
+            values *= np.linspace(0, 1, 10, dtype=np.float32)[np.newaxis, :]
+        table = fits.ImageHDU(values, name='D2IMARR')
         table.header['EXTVER'] = extver
         for kwd, val in (('CRPIX1', 0.0), ('CRPIX2', 0.0), ('CRVAL1', 0.0),
                          ('CRVAL2', 0.0), ('CDELT1', 11.0), ('CDELT2', 11.0)):
@@ -448,3 +451,32 @@ def test_other_wcs_package(tmp_path):
         assert rp.astropy_wcs(out) is not None
     finally:
         wcsmod.WCS, wcsmod.coord_types = old
+
+
+@pytest.mark.parametrize('grid', ['saved', 'extended'])
+def test_saved_grid_lookup_tables(tmp_path, grid):
+    # the lookup tables of a saved (HST-style) image are kept in the WCS of
+    # the result, both of the image added to the channel and in its file,
+    # moved with the grid for the extended one
+    from ginga.util.io import io_fits
+    ref = io_fits.load_file(_d2im_file(tmp_path, shift=3.0, varying=True),
+                            idx=1, logger=logger)
+    w_ref = rp.astropy_wcs(ref)
+    shape = (60, 80)
+    img = _image(_wcs([150.0005, 2.0003], 25.0, 1e-4, shape), shape)
+    out = _plugin('interp', 'bilinear', ref=ref).reproject(
+        img, cache_dir=str(tmp_path), grid=grid)
+    reloaded = io_fits.load_file(out.get('path'), logger=logger)
+    for result in (out, reloaded):
+        w_out = rp.astropy_wcs(result)
+        assert w_out.det2im1 is not None and w_out.det2im2 is not None
+        offset = np.round(w_ref.wcs.crpix - w_out.wcs.crpix)
+        if grid == 'saved':
+            assert np.all(offset == 0)
+        else:
+            assert np.any(offset != 0)
+        x, y = np.meshgrid(np.arange(0, 100, 7.0), np.arange(0, 80, 7.0))
+        np.testing.assert_allclose(
+            w_out.all_pix2world(x.ravel() - offset[0], y.ravel() - offset[1],
+                                0),
+            w_ref.all_pix2world(x.ravel(), y.ravel(), 0), rtol=0, atol=1e-10)

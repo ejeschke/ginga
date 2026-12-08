@@ -43,7 +43,9 @@ clipped; the pixels that the image does not cover are NaN.  A reprojection
 that would have more than 16 times the pixels of the image is refused.
 
 The "Grid" control can instead put the result on the pixel grid of the
-saved image (its pixel scale and WCS, including any SIP distortion):
+saved image (its pixel scale and WCS, including any distortion: SIP
+polynomials, or HST lookup tables, which are written as extensions of the
+result's file):
 
 - "Saved grid": the result is the same size as the saved image, so the
   two line up pixel for pixel (e.g. to compare them, or to use one as a
@@ -98,7 +100,7 @@ import weakref
 import numpy as np
 #np.set_printoptions(threshold=np.inf)
 from astropy.io import fits
-from astropy.wcs import WCS, Sip
+from astropy.wcs import WCS, Sip, DistortionLookupTable
 from astropy.wcs.utils import proj_plane_pixel_scales
 
 have_reproject = False
@@ -311,6 +313,13 @@ def fit_output_wcs(wcs_in, shape_in, wcs_out, max_factor=16.0,
         # (the distortion is relative to its own reference pixel)
         sip = wcs_out.sip
         wcs_out.sip = Sip(sip.a, sip.b, sip.ap, sip.bp, sip.crpix - offset)
+    for attr in ('cpdis1', 'cpdis2', 'det2im1', 'det2im2'):
+        # (and the lookup tables, to the pixel of their reference value)
+        table = getattr(wcs_out, attr)
+        if table is not None:
+            setattr(wcs_out, attr, DistortionLookupTable(
+                table.data, table.crpix,
+                tuple(np.array(table.crval) - offset), table.cdelt))
     wcs_out.pixel_shape = (wd, ht)
     return wcs_out, (ht, wd)
 
@@ -572,12 +581,13 @@ class Reproject(GingaPlugin.LocalPlugin):
             raise ValueError("the image does not overlap the saved image")
 
         # TODO: use mask (probably as alpha mask)
-        hdu = fits.PrimaryHDU(data_out)
-
-        # Add WCS to the new image (the one it was reprojected to,
-        # with any SIP distortion of the saved image's)
+        # Add WCS to the new image (the one it was reprojected to, with
+        # any distortion of the saved image's: the lookup tables of an HST
+        # image are extensions of the file)
         # TODO: carry over other keywords besides WCS?
-        hdu.header.update(proj_out.to_header(relax=True))
+        hdulst = proj_out.to_fits(relax=True)
+        hdu = hdulst[0]
+        hdu.data = data_out
 
         if name is None:
             name = self.get_name(image.get('name'), cache_dir)
@@ -586,13 +596,16 @@ class Reproject(GingaPlugin.LocalPlugin):
         path = None
         if cache_dir is not None:
             path = os.path.join(cache_dir, name + '.fits')
-            hdulst = fits.HDUList([hdu])
             hdulst.writeto(path)
             self.logger.info("wrote {}".format(path))
 
         img_out = AstroImage.AstroImage(logger=self.logger)
-        img_out.load_hdu(hdu)
+        # (the WCS reads the lookup tables from the other HDUs)
+        img_out.load_hdu(hdu, fobj=hdulst)
         img_out.set(name=name, path=path)
+        if not isinstance(img_out.wcs.wcs, WCS):
+            # (for a WCS package other than astropy: the WCS of the result)
+            _wcs_cache[img_out] = proj_out
 
         return img_out
 
