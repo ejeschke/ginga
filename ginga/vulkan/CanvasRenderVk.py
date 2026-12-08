@@ -234,11 +234,17 @@ class VulkanReplayEngine:
     def has_image(self, image_id):
         return self.image.has_image(image_id)
 
+    def set_icc(self, tables):
+        """Set the tables of the ICC profile conversion of the images (see
+        :meth:`MultiImagePipeline.set_icc`); not while recording."""
+        self.image.set_icc(tables)
+
     def record_image(self, image_id, quad_pos, quad_uv, loval, hival,
-                     image_type, obj_alpha, cmap_key, interp):
+                     image_type, obj_alpha, cmap_key, interp, icc=False):
         """Record an image draw using the cached texture for ``image_id``."""
         self.image.record(self._cmd, image_id, quad_pos, quad_uv, loval, hival,
-                          image_type, obj_alpha, cmap_key, interp, self._push)
+                          image_type, obj_alpha, cmap_key, interp, self._push,
+                          icc=icc)
 
     def record_shapes(self, shapes, push=None):
         if len(shapes) > 0:
@@ -355,6 +361,15 @@ class CanvasRendererGPU(vec.VectorRenderMixin, render.StandardPipelineRenderer):
     wide/dashed lines by the :class:`~ginga.vulkan.pipelines.ShapePipeline`,
     and text by the :class:`~ginga.vulkan.pipelines.GlyphPipeline`.  A 3D
     camera mode is available via the ``mode3d`` attribute.
+
+    Color management (see :class:`~ginga.canvas.render.RendererBase`): the
+    images are converted to the output ICC profile in the fragment shader,
+    if the working and output profiles are matrix/TRC profiles and there is
+    no soft proofing (``rgb_cms.get_shaper_tables()``), and the colors of
+    the background and graphics are converted from sRGB to the output
+    profile.  Otherwise the whole frame is converted when it is read back
+    (as the CPU renderers convert the window), and the colors of the
+    background and graphics from sRGB to the working profile.
     """
 
     def __init__(self, viewer):
@@ -386,6 +401,13 @@ class CanvasRendererGPU(vec.VectorRenderMixin, render.StandardPipelineRenderer):
         # GPU upload gating (like GL: upload only on change, not on zoom/pan)
         self._img_dirty = set()       # image_ids needing (re)upload
         self._cmap_dirty = set()      # colormap keys needing (re)build
+        # ICC profile conversion (see _update_icc()): None (none), 'shader'
+        # or 'frame'
+        self._icc_mode = None
+        self._icc_key = None
+        self._icc_settings = None
+        self._icc_tables = None
+        self._icc_engine = None       # the engine the tables were set in
 
         # 3D camera (as in the OpenGL renderer).  Off by default: 2D image
         # viewing uses the window-pixel ortho path.  When enabled (mode3d),
@@ -484,10 +506,62 @@ class CanvasRendererGPU(vec.VectorRenderMixin, render.StandardPipelineRenderer):
     def fg_change(self, fg):
         self.viewer.redraw(whence=2.5)
 
+    def icc_profile_change(self):
+        # (the conversion is set up again by initialize())
+        self.viewer.redraw(whence=2.5)
+
+    # ---- color management ------------------------------------------------
+
+    @property
+    def ui_colors_converted(self):
+        # converted with the frame (see RendererBase.convert_ui_color())
+        return self._icc_mode == 'frame'
+
+    @property
+    def bg_color_converted(self):
+        return self._icc_mode == 'frame'
+
+    def _update_icc(self):
+        """Set up the ICC profile conversion of this frame, from the viewer
+        settings (see the class docstring)."""
+        settings = self.get_icc_settings()
+        key = None if settings is None else tuple(sorted(settings.items()))
+        if key == self._icc_key:
+            return
+        self._icc_key, self._icc_settings = key, settings
+        self._icc_engine = None
+        if settings is None:
+            self._icc_mode, self._icc_tables = None, None
+            return
+        from ginga.util import rgb_cms
+        self._icc_tables = rgb_cms.get_shaper_tables(
+            settings.working_profile, settings.output_profile,
+            to_intent=settings.to_intent, proof_name=settings.proof_name)
+        if self._icc_tables is not None:
+            self._icc_mode = 'shader'
+        else:
+            self._icc_mode = 'frame'
+            self.logger.info("ICC profile conversion from '{}' to '{}' (with "
+                             "proofing '{}') done on the CPU".format(
+                                 settings.working_profile,
+                                 settings.output_profile,
+                                 settings.proof_name))
+
+    def _convert_frame(self, arr):
+        from ginga.util import rgb_cms
+        st = self._icc_settings
+        return rgb_cms.convert_profile_fromto(
+            arr, st.working_profile, st.output_profile,
+            to_intent=st.to_intent, proof_name=st.proof_name,
+            proof_intent=st.proof_intent, use_black_pt=st.use_black_pt,
+            logger=self.logger)
+
     # ---- vector render mixin hooks ---------------------------------------
 
     def initialize(self):
         self.rl = []
+        # (before the graphics are recorded, as their colors depend on it)
+        self._update_icc()
 
     def finalize(self):
         # actual GPU paint happens in get_surface_as_array (as in GL)
@@ -882,7 +956,13 @@ class CanvasRendererGPU(vec.VectorRenderMixin, render.StandardPipelineRenderer):
         # in 3D mode the camera's view/projection drive the scene; otherwise
         # the fixed window-pixel orthographic transform is used
         push = camera_push(self.camera) if self._mode3d else None
-        r, g, b = self.viewer.img_bg[:3]
+        r, g, b = self.convert_bg_color(self.viewer.img_bg[:3])
+        if self._icc_engine is not self._engine:
+            # (the tables of the images' ICC profile conversion, in a new
+            # engine or when they changed)
+            self._engine.set_icc(self._icc_tables)
+            self._icc_engine = self._engine
+        icc = self._icc_mode == 'shader'
         self._engine.begin((r, g, b, 1.0), push)
         for im in self._images:
             # (re)build this image's colormap when its rgbmap changed or the
@@ -900,7 +980,7 @@ class CanvasRendererGPU(vec.VectorRenderMixin, render.StandardPipelineRenderer):
                 self._img_dirty.discard(im.image_id)
             self._engine.record_image(im.image_id, im.quad_pos, im.quad_uv,
                                       im.loval, im.hival, im.image_type,
-                                      im.obj_alpha, ckey, im.interp)
+                                      im.obj_alpha, ckey, im.interp, icc=icc)
         self._engine.record_shapes(self._shapes)
         self._engine.record_texts(self._texts)     # text on top
         # screen-fixed overlays (onscreen message, etc.): drawn last with the
@@ -912,6 +992,8 @@ class CanvasRendererGPU(vec.VectorRenderMixin, render.StandardPipelineRenderer):
         self._engine.end()
 
         arr = self._engine.get_surface_as_array('RGBA')
+        if self._icc_mode == 'frame':
+            arr = self._convert_frame(arr)
         dst = 'RGBA' if order is None else order.upper()
         if dst == 'RGBA':
             return arr

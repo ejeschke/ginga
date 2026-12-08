@@ -158,6 +158,11 @@ class RenderContext(render.RenderContextBase):
 
 class CanvasRenderer(vec.VectorRenderMixin, render.StandardPipelineRenderer):
 
+    # (see RendererBase.convert_bg_color(): the background (the clear
+    # color) is not converted with the images, which are converted before
+    # they are uploaded)
+    bg_color_converted = False
+
     def __init__(self, viewer):
         render.StandardPipelineRenderer.__init__(self, viewer)
         vec.VectorRenderMixin.__init__(self)
@@ -1003,7 +1008,8 @@ class CanvasRenderer(vec.VectorRenderMixin, render.StandardPipelineRenderer):
                 gl.glDepthFunc(gl.GL_LEQUAL)
                 gl.glEnable(gl.GL_DEPTH_TEST)
 
-                r, g, b = self.viewer.img_bg
+                # (an sRGB color: see RendererBase.convert_bg_color())
+                r, g, b = self.convert_bg_color(self.viewer.img_bg)
                 gl.glClearColor(r, g, b, 1.0)
                 gl.glClearDepth(1.0)
                 gl.glClear(gl.GL_COLOR_BUFFER_BIT | gl.GL_DEPTH_BUFFER_BIT)

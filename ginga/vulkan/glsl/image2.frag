@@ -9,6 +9,8 @@
  *       stay interactive
  * Bits 4-5 (image_type >> 4) select the display interpolation:
  *   0 = nearest, 1 = bilinear, 2 = bicubic (Catmull-Rom), 3 = Lanczos-3.
+ * Bit 6 (0x40) converts the color to the output ICC profile, with the
+ * tables of the icc_data texel buffer (see rgb_cms.get_shaper_tables()).
  * All are done in-shader (a NEAREST sampler is used -- float textures cannot
  * rely on hardware linear filtering), gathering the source texels manually.
  *
@@ -21,6 +23,11 @@ layout(location = 0) out vec4 outColor;
 
 layout(set = 0, binding = 0) uniform sampler2D img_texture;
 layout(set = 0, binding = 1) uniform usamplerBuffer color_map;
+// ICC profile conversion between matrix/TRC profiles: N rows of the linear
+// values of the source tone curves, N rows of the device values of the
+// destination tone curves (indexed by the square root of the linear
+// value), and the 3 columns of the matrix (see rgb_cms.get_shaper_tables())
+layout(set = 0, binding = 2) uniform samplerBuffer icc_data;
 
 layout(push_constant) uniform Params {
     layout(offset = 128) float loval;
@@ -115,6 +122,30 @@ vec4 lanczos3(vec2 uv)
     return sum / wsum;
 }
 
+// look up value t (0..1) in the table of channel ch at rows base..base+n-1,
+// interpolating linearly
+float icc_lookup(int base, int n, int ch, float t)
+{
+    float p = clamp(t, 0.0, 1.0) * float(n - 1);
+    int i = min(int(floor(p)), n - 2);
+    float f = p - float(i);
+    return mix(texelFetch(icc_data, base + i)[ch],
+               texelFetch(icc_data, base + i + 1)[ch], f);
+}
+
+vec3 icc_convert(vec3 c)
+{
+    int n = (textureSize(icc_data) - 3) / 2;
+    vec3 lin = vec3(icc_lookup(0, n, 0, c.r), icc_lookup(0, n, 1, c.g),
+                    icc_lookup(0, n, 2, c.b));
+    mat3 m = mat3(texelFetch(icc_data, 2 * n).rgb,
+                  texelFetch(icc_data, 2 * n + 1).rgb,
+                  texelFetch(icc_data, 2 * n + 2).rgb);
+    vec3 u = sqrt(clamp(m * lin, 0.0, 1.0));
+    return vec3(icc_lookup(n, n, 0, u.r), icc_lookup(n, n, 1, u.g),
+                icc_lookup(n, n, 2, u.b));
+}
+
 vec4 sample_img(vec2 uv, int interp)
 {
     if (interp == 1) return bilinear(uv);
@@ -154,5 +185,9 @@ void main()
         int idx = int(cut_levels(texel.r, imax));
         uvec4 clr = texelFetch(color_map, idx);
         outColor = vec4(vec3(clr.rgb) / 255.0, a);
+    }
+
+    if ((prm.image_type & 0x40) != 0) {
+        outColor.rgb = icc_convert(outColor.rgb);
     }
 }

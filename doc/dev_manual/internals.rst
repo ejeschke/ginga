@@ -352,12 +352,30 @@ steps:
   rotation, on just the window, so that a change of colors (e.g. of the
   color map) converts as few pixels as possible.
 
+* The colors of the background and of the graphics (shapes, text) are
+  taken to be sRGB, and are converted to the output profile too
+  (``RendererBase.convert_ui_color()`` and ``convert_bg_color()``, with
+  ``rgb_cms.convert_color()``, which caches them).  The CPU renderers
+  convert the background color to the working profile (it is converted
+  to the output profile with the window), and the colors of the graphics,
+  which are drawn after that, to the output profile.
+
+The Vulkan renderer converts the images in its fragment shader, if the
+working and output profiles are matrix/TRC profiles and there is no soft
+proofing: with tables of their tone curves and a matrix
+(``rgb_cms.get_shaper_tables()``), which give colors within about 0.15 of
+an 8-bit level of the exact conversion.  (A 3D lookup table of the
+conversion, interpolated, would be off by tens of levels for colors that
+are out of the gamut of the output profile.)  Otherwise it converts the
+frame it reads back, as the CPU renderers convert the window, and the
+colors of the background and graphics to the working profile.  The OpenGL
+renderer converts the RGB images it draws before it uploads them (but not
+colormapped images).
+
 ``rgb_cms.convert_profile_fromto()`` does the conversions.  It caches the
 transforms it builds, passes an alpha channel through, and converts a large
-image on several threads (the transforms run without the Python GIL).  The
-OpenGL renderer converts the images it draws with it too.  The vector
-graphics drawn on top of the images are not converted.  It converts an
-image at its depth:
+image on several threads (the transforms run without the Python GIL).  It
+converts an image at its depth:
 
 * 8-bit images with Pillow (in bands of rows, on ``rgb_cms.num_threads``
   threads).

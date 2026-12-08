@@ -4,6 +4,14 @@ What's New
 
 since 7.7.0 (unreleased)
 ========================
+- The Vulkan renderer converts what it draws to the output ICC color
+  profile (``icc_output_profile``), as the other renderers do: in its
+  fragment shader, for matrix/TRC profiles (and otherwise, e.g. with soft
+  proofing, the frame it reads back).
+- The colors of the background and of the graphics (shapes, text) are
+  taken to be sRGB, and are converted to the output ICC color profile by
+  all renderers (they were not converted, or the background was taken to
+  be in the working profile).
 - ICC color profile conversion of images of more than 8 bits per channel
   (e.g. 16-bit RGB images, as loaded by the OpenCv loader), at their
   depth: they are converted to the working profile when loaded, the

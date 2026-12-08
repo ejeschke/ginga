@@ -461,7 +461,8 @@ class MultiImagePipeline:
     ``image_type`` push constant (``image2.frag``).
 
     Descriptor set 0: binding 0 image sampler (R32F mono or RGBA8 native),
-    binding 1 the image's colormap texel buffer.  Colormaps are cached by an
+    binding 1 the image's colormap texel buffer, binding 2 the tables of the
+    ICC profile conversion (shared by all images; see :meth:`set_icc`).  Colormaps are cached by an
     opaque key (the renderer uses the rgbmap identity), so images that share a
     colormap share one GPU buffer while an image with its own rgbmap gets its
     own.  Push constants: view/proj (vertex, 0..128, ``image.vert``) +
@@ -477,6 +478,7 @@ class MultiImagePipeline:
         # image_id -> dict(image, mem, view, dset, cmap_key, cmap_gen)
         self._images = {}
         self._cmaps = {}      # cmap_key -> dict(buf, mem, view, gen)
+        self._icc = None      # dict(buf, mem, view, gen) (see set_icc())
         self._scratch = []    # per-frame vertex buffers
 
         att = vk.VkAttachmentDescription(
@@ -513,13 +515,16 @@ class MultiImagePipeline:
         frag = vk.VK_SHADER_STAGE_FRAGMENT_BIT
         self.dsl = vk.vkCreateDescriptorSetLayout(
             ctx.device, vk.VkDescriptorSetLayoutCreateInfo(
-                sType=_s('DESCRIPTOR_SET_LAYOUT_CREATE_INFO'), bindingCount=2,
+                sType=_s('DESCRIPTOR_SET_LAYOUT_CREATE_INFO'), bindingCount=3,
                 pBindings=[
                     vk.VkDescriptorSetLayoutBinding(
                         binding=0, descriptorCount=1, stageFlags=frag,
                         descriptorType=vk.VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER),
                     vk.VkDescriptorSetLayoutBinding(
                         binding=1, descriptorCount=1, stageFlags=frag,
+                        descriptorType=vk.VK_DESCRIPTOR_TYPE_UNIFORM_TEXEL_BUFFER),
+                    vk.VkDescriptorSetLayoutBinding(
+                        binding=2, descriptorCount=1, stageFlags=frag,
                         descriptorType=vk.VK_DESCRIPTOR_TYPE_UNIFORM_TEXEL_BUFFER)]),
             None)
         self.pool = vk.vkCreateDescriptorPool(
@@ -531,7 +536,7 @@ class MultiImagePipeline:
                         descriptorCount=max_images),
                     vk.VkDescriptorPoolSize(
                         type=vk.VK_DESCRIPTOR_TYPE_UNIFORM_TEXEL_BUFFER,
-                        descriptorCount=max_images)]), None)
+                        descriptorCount=2 * max_images)]), None)
         self.layout = vk.vkCreatePipelineLayout(
             ctx.device, vk.VkPipelineLayoutCreateInfo(
                 sType=_s('PIPELINE_LAYOUT_CREATE_INFO'), setLayoutCount=1,
@@ -547,6 +552,31 @@ class MultiImagePipeline:
         self.pipeline = _textured_quad_pipeline(
             ctx, self.vmod, self.fmod, self.layout, self.render_pass,
             self.width, self.height)
+        # (a descriptor must be valid even when the shader doesn't use it)
+        self.set_icc(None)
+
+    def set_icc(self, tables):
+        """Set the tables of the ICC profile conversion (a float32 array of
+        shape ``(2 * N + 3, 4)``, see ``rgb_cms.get_shaper_tables()``), used
+        by images recorded with ``icc=True``; or None for none."""
+        if tables is None:
+            # a placeholder (N = 2: identity)
+            tables = np.zeros((7, 4), dtype=np.float32)
+            tables[:4, :3] = [[0.0] * 3, [1.0] * 3, [0.0] * 3, [1.0] * 3]
+            tables[4:7, :3] = np.eye(3)
+        arr = np.ascontiguousarray(tables, dtype=np.float32)
+        old = self._icc
+        gen = 0 if old is None else old['gen'] + 1
+        if old is not None:
+            self._destroy_icc()
+        buf, mem = self.ctx.create_buffer(
+            arr.nbytes, vk.VK_BUFFER_USAGE_UNIFORM_TEXEL_BUFFER_BIT,
+            vk.VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+            vk.VK_MEMORY_PROPERTY_HOST_COHERENT_BIT)
+        self.ctx.upload(mem, arr)
+        view = self.ctx.create_buffer_view(
+            buf, vk.VK_FORMAT_R32G32B32A32_SFLOAT, arr.nbytes)
+        self._icc = dict(buf=buf, mem=mem, view=view, gen=gen)
 
     def set_colormap(self, cmap_key, rgba_u8):
         """(Re)build the colormap buffer for ``cmap_key`` (an ``(N, 4)`` uint8
@@ -603,7 +633,7 @@ class MultiImagePipeline:
                     descriptorPool=self.pool, descriptorSetCount=1,
                     pSetLayouts=[self.dsl]))[0]
             ent = dict(dset=dset, image=None, mem=None, view=None,
-                       cmap_key=None, cmap_gen=-1)
+                       cmap_key=None, cmap_gen=-1, icc_gen=-1)
             self._images[image_id] = ent
         else:
             self._destroy_tex(ent)
@@ -618,9 +648,11 @@ class MultiImagePipeline:
             0, None)
 
     def record(self, cmd, image_id, quad_pos, quad_uv, loval, hival,
-               image_type, obj_alpha, cmap_key, interp, mats_bytes):
+               image_type, obj_alpha, cmap_key, interp, mats_bytes,
+               icc=False):
         """Record one image draw (image must have been uploaded, and its
-        ``cmap_key`` colormap set via :meth:`set_colormap`)."""
+        ``cmap_key`` colormap set via :meth:`set_colormap`).  With `icc`,
+        its colors are converted with the tables set by :meth:`set_icc`."""
         ent = self._images.get(image_id)
         if ent is None:
             return
@@ -635,6 +667,14 @@ class MultiImagePipeline:
                 descriptorType=vk.VK_DESCRIPTOR_TYPE_UNIFORM_TEXEL_BUFFER,
                 pTexelBufferView=[cm['view']])], 0, None)
             ent['cmap_key'], ent['cmap_gen'] = cmap_key, cm['gen']
+        # (re)bind the ICC tables if they changed
+        if ent['icc_gen'] != self._icc['gen']:
+            vk.vkUpdateDescriptorSets(ctx.device, 1, [vk.VkWriteDescriptorSet(
+                sType=_s('WRITE_DESCRIPTOR_SET'), dstSet=ent['dset'],
+                dstBinding=2, descriptorCount=1,
+                descriptorType=vk.VK_DESCRIPTOR_TYPE_UNIFORM_TEXEL_BUFFER,
+                pTexelBufferView=[self._icc['view']])], 0, None)
+            ent['icc_gen'] = self._icc['gen']
 
         pos = np.ascontiguousarray(quad_pos, np.float32).reshape(-1, 2)
         uv = np.ascontiguousarray(quad_uv, np.float32).reshape(-1, 2)
@@ -647,6 +687,8 @@ class MultiImagePipeline:
         self._scratch.append((vbuf, vmem))
         # pack the display interpolation (0=nearest..3=lanczos) into bits 4-5
         itype = (int(image_type) & 0xF) | ((int(interp) & 0x3) << 4)
+        if icc:
+            itype |= 0x40
         params = (np.array([loval, hival], np.float32).tobytes() +
                   np.array([itype], np.int32).tobytes() +
                   np.array([obj_alpha], np.float32).tobytes())
@@ -678,6 +720,13 @@ class MultiImagePipeline:
             vk.vkFreeMemory(d, ent['mem'], None)
             ent['image'] = ent['mem'] = ent['view'] = None
 
+    def _destroy_icc(self):
+        d = self.ctx.device
+        icc, self._icc = self._icc, None
+        vk.vkDestroyBufferView(d, icc['view'], None)
+        vk.vkDestroyBuffer(d, icc['buf'], None)
+        vk.vkFreeMemory(d, icc['mem'], None)
+
     def _destroy_cmap(self, cmap_key):
         d = self.ctx.device
         cm = self._cmaps.pop(cmap_key)
@@ -693,6 +742,8 @@ class MultiImagePipeline:
         self._images = {}
         for key in list(self._cmaps.keys()):
             self._destroy_cmap(key)
+        if self._icc is not None:
+            self._destroy_icc()
         vk.vkDestroyPipeline(d, self.pipeline, None)
         vk.vkDestroyShaderModule(d, self.vmod, None)
         vk.vkDestroyShaderModule(d, self.fmod, None)

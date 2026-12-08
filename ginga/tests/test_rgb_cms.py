@@ -118,6 +118,7 @@ def cms(profile_files, monkeypatch):
     monkeypatch.setattr(rgb_cms, '_profile_cache', {})
     monkeypatch.setattr(rgb_cms, '_shaper_cache', {})
     monkeypatch.setattr(rgb_cms, '_lcms2_transform_dict', {})
+    monkeypatch.setattr(rgb_cms, '_color_cache', {})
     # (see the deep fixture)
     monkeypatch.setattr(rgb_cms, 'use_lcms2', False)
     monkeypatch.setattr(rgb_cms, 'rendering_intent', 'perceptual')
@@ -468,7 +469,9 @@ class TestDisplay:
         v.configure(200, 150)
         v.enable_autozoom('off')
         v.enable_autocuts('off')
-        v.set_bg(0.2, 0.3, 0.4)
+        # (black in any profile: the background color is sRGB, see
+        # TestUIColors)
+        v.set_bg(0.0, 0.0, 0.0)
         v.set_color_map('rainbow3')
         yy, xx = np.indices((150, 200))
         img = AstroImage(logger=logger)
@@ -520,6 +523,78 @@ class TestDisplay:
         np.testing.assert_array_equal(
             v.renderer.get_surface_as_array('RGBA'),
             reference(plain, cms['TestAdobe'], cms['TestWide']))
+
+
+class TestUIColors:
+    """The colors of the graphics and the background, which are sRGB, are
+    converted to the output profile too."""
+
+    def _render(self, profile):
+        v = CanvasView(logger=logger)
+        v.configure(60, 40)
+        v.set_bg(0.2, 0.4, 0.6)
+        v.get_settings().set(icc_output_profile=profile)
+        canvas = v.get_canvas()
+        canvas.add(canvas.get_draw_class('rectangle')(
+            5, 5, 25, 25, color='red', fill=True, fillcolor='red',
+            coord='window'))
+        v.redraw_now(whence=0)
+        return v
+
+    def _colors(self, v):
+        arr = v.renderer.get_surface_as_array('RGB').astype(int)
+        # (the shape, the background)
+        return arr[15, 15], arr[35, 50]
+
+    def _expected(self, rgb, profile):
+        rgb = rgb_cms.convert_color(rgb, 'sRGB', profile)
+        return np.rint(np.array(rgb) * 255)
+
+    def test_convert_color(self, cms):
+        # (as an image)
+        rgb = (0.2, 0.4, 0.6)
+        res = rgb_cms.convert_color(rgb, 'sRGB', 'TestWide')
+        exp = reference(np.array([[[51, 102, 153]]], np.uint8), srgb(),
+                        cms['TestWide'])[0, 0] / 255
+        np.testing.assert_allclose(res, exp, atol=0.6 / 255)
+        # (cached)
+        assert rgb_cms.convert_color(rgb, 'sRGB', 'TestWide') is res
+        # (unconvertible: as it is)
+        assert rgb_cms.convert_color(rgb, 'sRGB', 'NoSuchProfile') == rgb
+
+    def test_colors(self, cms):
+        shape, bg = self._colors(self._render(None))
+        np.testing.assert_array_equal(shape, [255, 0, 0])
+        np.testing.assert_array_equal(bg, [51, 102, 153])
+        shape, bg = self._colors(self._render('TestWide'))
+        np.testing.assert_allclose(shape,
+                                   self._expected((1, 0, 0), 'TestWide'),
+                                   atol=1)
+        # (the background goes through the working profile, at 8 bits)
+        np.testing.assert_allclose(bg,
+                                   self._expected((0.2, 0.4, 0.6), 'TestWide'),
+                                   atol=2)
+
+    def test_no_working_profile(self, cms, monkeypatch):
+        # nothing is converted without a working profile
+        monkeypatch.setattr(rgb_cms, 'working_profile', None)
+        shape, bg = self._colors(self._render('TestWide'))
+        np.testing.assert_array_equal(shape, [255, 0, 0])
+        np.testing.assert_array_equal(bg, [51, 102, 153])
+
+    def test_profile_change(self, cms):
+        # the background is remade when it is converted differently
+        v = self._render('TestWide')
+        v.get_settings().set(icc_output_profile=None)
+        v.redraw_now(whence=0)
+        shape, bg = self._colors(v)
+        np.testing.assert_array_equal(bg, [51, 102, 153])
+        v.get_settings().set(icc_output_profile='TestWide')
+        v.redraw_now(whence=0)
+        shape, bg = self._colors(v)
+        np.testing.assert_allclose(bg,
+                                   self._expected((0.2, 0.4, 0.6), 'TestWide'),
+                                   atol=2)
 
 
 class TestBundled:

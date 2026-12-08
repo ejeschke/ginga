@@ -51,8 +51,15 @@ class CreateBg(Stage):
         ncx, ncy = wd // 2, ht // 2
         depth = len(state.order)
 
-        # make backing image with the background color
+        # make backing image with the background color (an sRGB color,
+        # converted to the working profile if the window is converted to an
+        # output profile: see RendererBase.convert_bg_color())
         r, g, b = self.viewer.get_bg()
+        renderer = getattr(self.viewer, 'renderer', None)
+        if renderer is not None:
+            r, g, b = renderer.convert_bg_color((r, g, b))
+            if hasattr(renderer, '_bg_icc_key'):
+                renderer._bg_icc_key = renderer._get_bg_icc_key()
         res_np = trcalc.make_filled_array((ht, wd, depth), self.dtype,
                                           state.order, r, g, b, 1.0)
 

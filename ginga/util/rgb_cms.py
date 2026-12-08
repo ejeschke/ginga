@@ -64,6 +64,9 @@ _profile_cache = {}
 _shaper_cache = {}
 # Holds python-lcms2 transforms
 _lcms2_transform_dict = {}
+# Holds converted single colors (see convert_color())
+_color_cache = {}
+_color_cache_max = 4096
 
 # Number of threads used to apply a transform to a large image (in bands
 # of rows); 1 for none.  There are no threads under Pyodide.
@@ -517,6 +520,84 @@ def _convert_deep(image_np, from_name, to_name, to_intent, proof_name,
                         clip=clip)
 
 
+def get_shaper_tables(from_name, to_name, to_intent='perceptual',
+                      proof_name=None, size=1024):
+    """The tables for a GPU shader to convert colors from the profile
+    `from_name` to `to_name`, if both are matrix/TRC RGB profiles and there
+    is no soft proofing (otherwise None).
+
+    The conversion is: linearize each channel (``r, g, b``) with the source
+    tone curves, multiply by a 3x3 matrix, clip to 0.0-1.0 and encode each
+    channel with the destination tone curves.  The result is a float32
+    array of shape ``(2 * size + 3, 4)``:
+
+    - rows ``0`` to ``size - 1``: the linear values of the source curves
+      at ``size`` device values evenly spaced from 0.0 to 1.0 (in columns
+      0-2, for r, g and b);
+    - rows ``size`` to ``2 * size - 1``: the device values of the
+      destination curves at linear values ``u ** 2`` for ``size`` values
+      ``u`` evenly spaced from 0.0 to 1.0 (the table is indexed by the
+      square root of the linear value, which spreads the dark values,
+      where the curves are steep);
+    - rows ``2 * size`` to ``2 * size + 2``: the columns of the matrix.
+
+    Interpolated linearly, the tables give colors within about 0.15 of an
+    8-bit level of the exact conversion (see icc_shaper).
+    """
+    if proof_name is not None:
+        return None
+    src, dst = get_shaper(from_name), get_shaper(to_name)
+    if src is None or dst is None:
+        return None
+    mat = np.linalg.inv(dst.matrix)
+    if get_intent_name(to_intent) == 'absolute_colorimetric':
+        mat = mat @ np.diag(src.white / dst.white)
+    mat = mat @ src.matrix
+    u = np.linspace(0.0, 1.0, size)
+    out = np.zeros((2 * size + 3, 4), dtype=np.float32)
+    for i in range(3):
+        out[:size, i] = src.curves[i].forward(u)
+        out[size:2 * size, i] = dst.curves[i].inverse(u ** 2)
+        out[2 * size + i, :3] = mat[:, i]
+    return out
+
+
+def convert_color(rgb, from_name, to_name, to_intent='perceptual',
+                  proof_name=None, proof_intent=None, use_black_pt=False):
+    """Convert a single color `rgb` (r, g, b, as floats 0.0-1.0) from the
+    profile `from_name` to `to_name` (see convert_profile_fromto()).
+    Returns the converted (r, g, b), or `rgb` itself if it can't be
+    converted.  The results are cached."""
+    rgb = tuple(float(v) for v in rgb[:3])
+    if proof_name is not None and proof_intent is None:
+        proof_intent = 'perceptual'
+    key = (rgb, from_name, to_name, get_intent(to_intent), proof_name,
+           None if proof_name is None else get_intent(proof_intent),
+           bool(use_black_pt))
+    try:
+        return _color_cache[key]
+    except KeyError:
+        pass
+    kwargs = dict(to_intent=to_intent, proof_name=proof_name,
+                  proof_intent=proof_intent, use_black_pt=use_black_pt)
+    # at 16 bits, if possible (see convert_profile_fromto())
+    arr = np.rint(np.clip(np.array([[rgb]]), 0.0, 1.0) * 65535).astype(
+        np.uint16)
+    res = convert_profile_fromto(arr, from_name, to_name, **kwargs)
+    if res is not arr:
+        out = tuple(float(v) for v in res[0, 0] / 65535)
+    else:
+        arr = np.rint(arr / 257).astype(np.uint8)
+        res = convert_profile_fromto(arr, from_name, to_name, **kwargs)
+        if res is arr:
+            return rgb
+        out = tuple(float(v) for v in res[0, 0] / 255)
+    if len(_color_cache) >= _color_cache_max:
+        _color_cache.clear()
+    _color_cache[key] = out
+    return out
+
+
 def set_rendering_intent(intent):
     """
     Sets the color management attribute rendering intent.
@@ -719,6 +800,7 @@ def set_profile_alias(alias, profname):
     profile_dict[alias] = profile_dict[profname]
     _profile_cache.pop(alias, None)
     _shaper_cache.pop(alias, None)
+    _color_cache.clear()
     for key in list(_lcms2_transform_dict):
         if alias in (key[0], key[1], key[3]):
             del _lcms2_transform_dict[key]

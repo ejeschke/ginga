@@ -96,11 +96,18 @@ class RenderContextBase:
         return get_color(color, alpha)
 
     def get_line(self, color, alpha=1.0, linewidth=1, linestyle='solid'):
-        return Line(color=color, linewidth=linewidth,
+        line = Line(color=color, linewidth=linewidth,
                     linestyle=linestyle, alpha=alpha)
+        # (convert its color to the output color profile, if one is set)
+        line._color_4tup = self.renderer.convert_ui_color(line._color_4tup)
+        return line
 
     def get_fill(self, color, alpha=1.0):
-        return Fill(color=color, alpha=alpha)
+        fill = Fill(color=color, alpha=alpha)
+        if fill.color is not None:
+            fill._color_4tup = self.renderer.convert_ui_color(
+                fill._color_4tup)
+        return fill
 
     def get_font(self, fontname, fontsize=None, fontscale=False,
                  fontsize_min=2, fontsize_max=None):
@@ -282,12 +289,79 @@ class RenderContextBase:
 
 
 class RendererBase:
-    """Base class from which all Renderer classes are derived."""
+    """Base class from which all Renderer classes are derived.
+
+    Color management: if the viewer has an output ICC profile
+    (``icc_output_profile``) and there is a working profile
+    (``rgb_cms.working_profile``), the images, which are in the working
+    profile, are converted to the output profile when they are drawn.  The
+    colors of the graphics (shapes, text) and of the background are taken
+    to be sRGB, and are converted to the output profile too (see
+    convert_ui_color() and convert_bg_color()).
+    """
 
     def __init__(self, viewer):
         self.viewer = viewer
         self.logger = viewer.get_logger()
         self.surface = None
+
+    def get_icc_settings(self):
+        """The settings of the conversion of what is drawn to the output
+        ICC profile, as a Bunch (working_profile, output_profile,
+        to_intent, proof_name, proof_intent, use_black_pt), or None if
+        nothing is converted."""
+        from ginga.util import rgb_cms
+        t_ = self.viewer.get_settings()
+        working_profile = rgb_cms.working_profile
+        output_profile = t_.get('icc_output_profile', None)
+        if (not rgb_cms.have_cms or working_profile is None or
+                output_profile is None):
+            return None
+        return Bunch.Bunch(
+            working_profile=working_profile, output_profile=output_profile,
+            to_intent=t_.get('icc_output_intent', 'perceptual'),
+            proof_name=t_.get('icc_proof_profile', None),
+            proof_intent=t_.get('icc_proof_intent', 'perceptual'),
+            use_black_pt=t_.get('icc_black_point_compensation', False))
+
+    def _convert_srgb(self, rgba, to_output):
+        settings = self.get_icc_settings()
+        if settings is None:
+            return rgba
+        from ginga.util import rgb_cms
+        if to_output:
+            rgb = rgb_cms.convert_color(
+                rgba[:3], 'sRGB', settings.output_profile,
+                to_intent=settings.to_intent,
+                proof_name=settings.proof_name,
+                proof_intent=settings.proof_intent,
+                use_black_pt=settings.use_black_pt)
+        else:
+            rgb = rgb_cms.convert_color(
+                rgba[:3], 'sRGB', settings.working_profile,
+                to_intent=settings.to_intent,
+                use_black_pt=settings.use_black_pt)
+        return tuple(rgb) + tuple(rgba[3:])
+
+    # whether colors drawn by this renderer are converted to the output
+    # profile with the images (i.e. they must be in the working profile),
+    # or not (then they must be in the output profile)
+    ui_colors_converted = False
+    bg_color_converted = False
+
+    def convert_ui_color(self, rgba):
+        """Convert the color `rgba` (r, g, b[, a], floats 0.0-1.0) of a
+        graphic (e.g. a shape), taken to be sRGB, to the color profile it
+        must be drawn in: the output profile (or the working profile, if
+        the renderer converts the graphics with the images; see
+        `ui_colors_converted`), if the drawing is converted (see
+        get_icc_settings()).  Returns it as it is otherwise."""
+        return self._convert_srgb(rgba, not self.ui_colors_converted)
+
+    def convert_bg_color(self, rgb):
+        """As convert_ui_color(), for the background color (see
+        `bg_color_converted`)."""
+        return self._convert_srgb(rgb, not self.bg_color_converted)
 
     def initialize(self):
         #raise RenderError("subclass should override this method!")
@@ -541,8 +615,14 @@ class StandardPipelineRenderer(RendererBase):
 
     """
 
+    # the background is converted to the output profile with the images
+    # (by the iccprof stage); the graphics are drawn after that
+    bg_color_converted = True
+
     def __init__(self, viewer):
         super(StandardPipelineRenderer, self).__init__(viewer)
+        # how the background color was converted (see icc_profile_change())
+        self._bg_icc_key = None
 
         # stages making up the rendering pipeline
         self.stage = Bunch.Bunch(createbg=render.CreateBg(viewer),
@@ -665,7 +745,22 @@ class StandardPipelineRenderer(RendererBase):
         self.pipeline.run_stage_idx(0)
         self.viewer.redraw(whence=0)
 
+    def _get_bg_icc_key(self):
+        # the profile the background color is converted to (see CreateBg)
+        settings = self.get_icc_settings()
+        if settings is None:
+            return None
+        return (settings.working_profile, settings.to_intent,
+                settings.use_black_pt)
+
     def icc_profile_change(self):
+        key = self._get_bg_icc_key()
+        if key != self._bg_icc_key:
+            # the background color is converted differently: remake it
+            self._bg_icc_key = key
+            self.pipeline.run_stage_idx(0)
+            self.viewer.redraw(whence=0)
+            return
         # only the ICC profile conversion (and output) need to be redone
         self.viewer.redraw(whence=2.7)
 
