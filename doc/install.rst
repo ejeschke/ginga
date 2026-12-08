@@ -160,6 +160,10 @@ suits your needs (full selection is defined in
 
    pip install ginga[recommended,gtk3]  # GTK 3
 
+   pip install ginga[ipywidgets]  # the viewer in Jupyter notebooks
+
+   pip install ginga[bokeh]  # the viewer in Bokeh plots
+
 Or via ``conda``::
 
    conda install ginga -c conda-forge

@@ -11,12 +11,11 @@ REQUIREMENTS:
   To use this code you will need the "ipywidgets" and "ipyevents" python
   modules installed.  These are easily installed via:
 
-     $ pip install ipyevents
-     $ jupyter nbextension enable --py --sys-prefix ipyevents
+     $ pip install ginga[ipywidgets]
 
   or via conda:
 
-     $ conda install -c conda-forge ipyevents
+     $ conda install -c conda-forge ipywidgets ipyevents
 
 Basic usage in a Jupyter notebook:
 
