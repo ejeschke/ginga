@@ -1,55 +1,77 @@
 # This is open-source software licensed under a BSD license.
 # Please see the file LICENSE.txt for details.
 """
-``Reproject`` is a simple plugin to reproject an image from one WCS to
-another.
+``Reproject`` reprojects an image to another World Coordinate System (WCS),
+or removes the SIP distortion of its WCS, using the Astropy-affiliated
+'reproject' package.
 
 **Plugin Type: Local**
 
 ``Reproject`` is a local plugin, which means it is associated with a channel.
-An instance can be opened for each channel.  You need to have the Astropy
-'reproject' module installed to use this plugin.
+An instance can be opened for each channel.
+
+**Requirements**
+
+The 'reproject' package must be installed (e.g. ``pip install reproject``).
+The images must have a celestial WCS that astropy can read.
 
 **Usage**
 
-Start the plugin on a channel.  Load the image which has the WCS that you
-want to use for the reprojection into the channel.
+*Reprojecting an image to the WCS of another image*
 
-**Reprojection**
+1. Start the plugin on a channel (from the "Operations" menu, under
+   "Utils").
+2. Load the image with the WCS that you want to reproject to into the
+   channel (e.g. by dragging it onto the viewer) and click "Set WCS".  The
+   image is shown in the plugin's viewer and "WCS set" appears there
+   briefly.
+3. Load the image that you want to reproject into the channel, choose the
+   type and order of the reprojection, and click "Reproject".
+4. When it is done, the reprojected image is added to the channel, with the
+   name of the image followed by "-rpjt-<n>".
 
-Click "Set WCS" to save the WCS; you will see the image copied into the
-plugin viewer and the message "WCS set" will briefly appear there.
-
-Now load any image that you want to reproject into the channel.  Click
-"Reproject" to reproject the image using the saved image and it's header/WCS
-to do so.  The reprojected image will appear in the channel as a separate
-image.  You can keep loading images and reprojecting them.  If you want to
-do a different reprojection, simply repeat the "Set WCS", "Reproject"
-sequence at any time.
+You can load and reproject more images to the same WCS, or click "Set WCS"
+again at any time to save another one.
 
 The reprojected image has the projection, reference point and orientation
-of the saved WCS, but the pixel scale of the image being reprojected, and
-it is made large enough to hold all of the image (it is not clipped).
+of the saved WCS, but keeps the pixel scale of the image that is
+reprojected.  The two WCSes may be in different celestial frames (e.g. a
+galactic image can be reprojected to an equatorial WCS).  The result is
+made just large enough to hold all of the reprojected image, so it is not
+clipped; the pixels that the image does not cover are NaN.  A reprojection
+that would have more than 16 times the pixels of the image is refused.
 
-The parameters for the reprojection can be set in the GUI controls: the
-type of reprojection ("interp", "adaptive" or "exact"; see the documentation
-of the 'reproject' module), and its interpolation order ("interp") or kernel
-("adaptive").
+*Removing SIP distortion*
 
-The progress bar shows how far a reprojection has gone; the "Stop" button
-stops it (no image is added then).  The buttons are disabled while one is
-running.
+If the image in the channel has a WCS with SIP distortion coefficients
+(e.g. many HST images), click "Undistort" to reproject it to its own WCS
+without the distortion; "Set WCS" is not needed for this.  The result is
+made large enough to hold all of the corrected image.
 
-**Undistort**
+**Controls**
 
-Clicking the "Undistort" button will attempt to "undistort" the image by
-doing a reprojection based on the current image's WCS with SIP distortion
-information removed.  The result is made large enough to hold all of
-the corrected image.
+- "Reproject" reprojects the channel image to the saved WCS (it is enabled
+  once a WCS has been saved).
+- "Set WCS" saves the WCS of the channel image as the one to reproject to.
+- "Undistort" removes the SIP distortion of the channel image (it is
+  enabled only if its WCS has SIP distortion).
+- "Type" chooses the reprojection algorithm of the 'reproject' package:
 
-In this case there is no need to click "Set WCS".  The WCS from the channel
-image will be used to create the reprojection WCS.  To use this feature the
-WCS must contain SIP distortion information.
+  - "interp": interpolation (the fastest);
+  - "adaptive": the adaptive, anti-aliased algorithm of DeForest (2004);
+  - "exact": the exact overlap of the pixels on the sky (the most
+    accurate, and the slowest).
+
+- "Order" is the interpolation order for "interp" ("nearest-neighbor",
+  "bilinear", "biquadratic" or "bicubic").  For "adaptive" it is labeled
+  "Kernel" and chooses the kernel ("gaussian" or "hann"); it is not used
+  for "exact".
+- The status line shows "Working..." while a reprojection runs, and the
+  progress bar shows how far it has gone.  "Stop" stops it (and no image
+  is added).  The buttons are disabled while a reprojection runs.
+
+The reprojected image is also written as a FITS file, with its name, to
+the system's temporary directory.
 """
 import os.path
 import tempfile
@@ -69,6 +91,7 @@ except ImportError:
 from ginga import GingaPlugin, AstroImage
 from ginga.misc import Future
 from ginga.gw import Widgets, Viewers
+from ginga.locale.localize import _tr, N_
 
 __all__ = ['Reproject', 'fit_output_wcs', 'scaled_wcs',
            'reproject_in_strips', 'ReprojectInterrupted']
@@ -77,12 +100,14 @@ __all__ = ['Reproject', 'fit_output_wcs', 'scaled_wcs',
 # parameter (`param`; none for 'exact') shown in the "Order" control
 if have_reproject:
     _choose = {'adaptive': dict(param='kernel', order=['gaussian', 'hann'],
+                                label=N_('Kernel:'),
                                 method=reproject.reproject_adaptive),
                'interp': dict(param='order',
                               order=['nearest-neighbor', 'bilinear',
                                      'biquadratic', 'bicubic'],
+                              label=N_('Order:'),
                               method=reproject.reproject_interp),
-               'exact': dict(param=None, order=['n/a'],
+               'exact': dict(param=None, order=['n/a'], label=N_('Order:'),
                              method=reproject.reproject_exact),
                }
 else:
@@ -273,8 +298,8 @@ class Reproject(GingaPlugin.LocalPlugin):
         b.undistort.set_tooltip("Click to correct SIP distortion")
         #b.undistort.set_enabled(False)
 
-        captions = (("Reproject type", 'combobox'),
-                    ("Order", 'combobox'),
+        captions = (("Type:", 'label', "Reproject type", 'combobox'),
+                    ("Order:", 'label', "Order", 'combobox'),
                     ("status", 'llabel'),
                     )
         w, b = Widgets.build_info(captions, orientation=orientation)
@@ -519,6 +544,8 @@ class Reproject(GingaPlugin.LocalPlugin):
         self._adjust_orders()
 
     def _adjust_orders(self):
+        # (the label says what the choices are for this type)
+        self.w.lbl_order.set_text(_tr(_choose[self._proj_type]['label']))
         order = _choose[self._proj_type]['order']
         self.w.order.clear()
         for name in order:
