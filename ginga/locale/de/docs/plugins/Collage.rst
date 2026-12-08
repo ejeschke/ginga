@@ -10,9 +10,10 @@ Für jeden Kanal kann eine Instanz geöffnet werden.
 
 Dieses Plugin dient dazu, im Kanalbetrachter automatisch eine Mosaik-Collage aus
 vom Benutzer bereitgestellten Bildern zu erstellen.  Die Position eines Bildes
-auf der Collage wird durch sein WCS ohne Verzeichnungskorrektur bestimmt.  Dies
-ist als Schnellansicht-Werkzeug gedacht, nicht als Ersatz für ein
-Image-Drizzling, das Bildverzeichnung usw. berücksichtigt.
+auf der Collage wird durch sein WCS bestimmt (siehe „Methode“ unten zur
+Behandlung von Verzeichnungen).  Dies ist als Schnellansicht-Werkzeug gedacht,
+nicht als Ersatz für ein Image-Drizzling, das die Bilder korrekt neu abtastet
+und kombiniert.
 
 Die Collage existiert nur als Plot auf der Ginga-Leinwand.  Es wird kein neues
 Einzelbild erstellt (wenn Sie das möchten, siehe das Plugin „Mosaic“).  Einige
@@ -34,11 +35,10 @@ Bilder in der Collage.  Es hat zwei Werte: 'simple' und 'warp':
 - 'simple' versucht, die Bilder gemäß dem WCS zu drehen und zu spiegeln.  Es ist
   eine schnelle Methode auf Kosten der Genauigkeit.  Es behandelt keine
   Verzeichnungen am Feldrand, die das Bild verzerren sollten.
-- 'warp' verwendet das WCS, um jedes Pixel im Bild gemäß dem WCS des
-  Referenzbildes vollständig zu verschieben.  Dabei können leere Pixel im Bild
-  entstehen, die durch Abtasten der umliegenden Pixel aufgefüllt werden.  Dies
-  ist langsamer als die einfache Methode, und die Zeit wächst linear mit der
-  Größe der Bilder.
+- 'warp' verwendet das WCS jedes Bildes, um jedes Pixel in das Bezugssystem des
+  WCS des Referenzbildes abzubilden (mit dem nächstgelegenen Pixel).  Das
+  korrigiert Unterschiede in Maßstab und Drehung sowie die vom WCS beschriebene
+  Verzeichnung.  Es ist meist etwas langsamer als die einfache Methode.
 
 Aktivieren Sie die Schaltfläche „Collage-HDUs“, damit `Collage` versucht, alle
 Bild-HDUs in einer gezogenen Datei zu plotten, statt nur der ersten gefundenen.
@@ -50,9 +50,11 @@ Ist „Hintergrund angleichen“ aktiviert, wird der Hintergrund jeder Kachel
 relativ zum Median der zuerst geplotteten Kachel angepasst (eine Art grobe
 Glättung).
 
-Das Feld „Anzahl Threads“ legt fest, wie viele Threads aus dem Thread-Pool zum
-Laden der Daten verwendet werden.  Die Verwendung mehrerer Threads beschleunigt
-das Laden vieler Dateien in der Regel.
+Das Feld „Anzahl Threads“ legt fest, wie viele Threads zum Laden der Dateien und
+zum Transformieren der Kacheln verwendet werden.  Die Verwendung mehrerer
+Threads beschleunigt das Erstellen einer Collage aus vielen Dateien in der
+Regel.  Die Schaltfläche „Stopp“ beendet das Laden oder Transformieren; die bis
+dahin fertigen Kacheln werden geplottet.
 
 **Unterschied zum Plugin `Mosaic`**
 
@@ -82,5 +84,12 @@ HOME-Verzeichnis ist:
   # Try to match backgrounds
   match_bg = False
 
-  # Number of threads to devote to opening images
+  # Method for placing tiles: 'simple' (rotate/flip according to the WCS)
+  # or 'warp' (map every pixel through the WCS)
+  collage_method = 'simple'
+
+  # Number of threads to devote to opening images and transforming tiles
   num_threads = 4
+
+  # Center the collage in the viewer when it is done
+  center_image = True

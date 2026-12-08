@@ -3530,3 +3530,76 @@ msgstr "B:"
 msgid "Luminosity:"
 msgstr "휘도:"
 
+#: ginga/rv/plugins/Mosaic.py:166
+msgid "Alpha layer"
+msgstr "알파 레이어"
+
+#: ginga/rv/plugins/Collage.py:160
+msgid "Choose collage method: %s"
+msgstr "콜라주 방법 선택: %s"
+
+#: ginga/rv/plugins/Mosaic.py:192
+msgid "Choose mosaic method: %s"
+msgstr "모자이크 방법 선택: %s"
+
+#: ginga/rv/plugins/Collage.py:188
+msgid ""
+"Drag images from a file manager or the\n"
+"FBrowser plugin into the channel viewer\n"
+"window to add them to the collage"
+msgstr ""
+"파일 관리자나 FBrowser 플러그인에서 이미지를\n"
+"채널 뷰어 창으로 끌어다 놓으면\n"
+"콜라주에 추가됩니다"
+
+#: ginga/rv/plugins/Mosaic.py:249
+msgid ""
+"Drag images from a file manager or the FBrowser\n"
+"plugin into the channel viewer window to mosaic them"
+msgstr ""
+"파일 관리자나 FBrowser 플러그인에서 이미지를\n"
+"채널 뷰어 창으로 끌어다 놓으면\n"
+"모자이크됩니다"
+
+#: ginga/rv/plugins/Mosaic.py:239
+msgid ""
+"Make the mosaic transparent where there is no tile (takes effect with a new mosaic)"
+msgstr "타일이 없는 곳의 모자이크를 투명하게 함 (새 모자이크부터 적용)"
+
+#: ginga/rv/plugins/Preferences.py:691
+msgid ""
+"Bit depth used for distributing pseudocolor; higher values give smoother gradients (output stays at the display depth)"
+msgstr "의사 색상을 분배하는 데 사용하는 비트 깊이. 값이 클수록 그라데이션이 부드러워집니다(출력은 디스플레이 깊이 유지)"
+
+#: ginga/rv/plugins/Preferences.py:679
+msgid "Color Depth:"
+msgstr "색 깊이:"
+
+#: ginga/rv/plugins/Pick.py:688
+msgid "FWHM Maj:"
+msgstr "FWHM 장축:"
+
+#: ginga/rv/plugins/Pick.py:689
+msgid "FWHM Min:"
+msgstr "FWHM 단축:"
+
+#: ginga/rv/plugins/Pick.py:705
+msgid "FWHM along the major axis (gaussian2d fitting only)"
+msgstr "장축 방향의 FWHM (gaussian2d 피팅 전용)"
+
+#: ginga/rv/plugins/Pick.py:707
+msgid "FWHM along the minor axis (gaussian2d fitting only)"
+msgstr "단축 방향의 FWHM (gaussian2d 피팅 전용)"
+
+#: ginga/rv/plugins/Pick.py:690
+msgid "PA (deg):"
+msgstr "PA (도):"
+
+#: ginga/rv/plugins/Pick.py:781
+msgid "Peak finding:"
+msgstr "피크 찾기:"
+
+#: ginga/rv/plugins/Pick.py:709
+msgid ""
+"Position angle of the major axis, degrees counter-clockwise from +X (gaussian2d fitting only)"
+msgstr "장축의 위치각, +X에서 반시계 방향으로의 도 (gaussian2d 피팅 전용)"

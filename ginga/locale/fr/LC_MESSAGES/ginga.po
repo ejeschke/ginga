@@ -3542,3 +3542,79 @@ msgstr "B :"
 msgid "Luminosity:"
 msgstr "Luminance :"
 
+#: ginga/rv/plugins/Mosaic.py:166
+msgid "Alpha layer"
+msgstr "Couche alpha"
+
+#: ginga/rv/plugins/Collage.py:160
+msgid "Choose collage method: %s"
+msgstr "Choisir la méthode de collage : %s"
+
+#: ginga/rv/plugins/Mosaic.py:192
+msgid "Choose mosaic method: %s"
+msgstr "Choisir la méthode de mosaïque : %s"
+
+#: ginga/rv/plugins/Collage.py:188
+msgid ""
+"Drag images from a file manager or the\n"
+"FBrowser plugin into the channel viewer\n"
+"window to add them to the collage"
+msgstr ""
+"Faites glisser des images depuis un gestionnaire\n"
+"de fichiers ou le plugin FBrowser dans la fenêtre\n"
+"du visualiseur du canal pour les ajouter au collage"
+
+#: ginga/rv/plugins/Mosaic.py:249
+msgid ""
+"Drag images from a file manager or the FBrowser\n"
+"plugin into the channel viewer window to mosaic them"
+msgstr ""
+"Faites glisser des images depuis un gestionnaire de\n"
+"fichiers ou le plugin FBrowser dans la fenêtre du\n"
+"visualiseur du canal pour en faire une mosaïque"
+
+#: ginga/rv/plugins/Mosaic.py:239
+msgid ""
+"Make the mosaic transparent where there is no tile (takes effect with a new mosaic)"
+msgstr ""
+"Rendre la mosaïque transparente là où il n'y a pas de tuile (prend effet avec une nouvelle mosaïque)"
+
+#: ginga/rv/plugins/Preferences.py:691
+msgid ""
+"Bit depth used for distributing pseudocolor; higher values give smoother gradients (output stays at the display depth)"
+msgstr ""
+"Profondeur de bits utilisée pour distribuer la pseudo-couleur ; des valeurs plus élevées donnent des dégradés plus lisses (la sortie reste à la profondeur de l'affichage)"
+
+#: ginga/rv/plugins/Preferences.py:679
+msgid "Color Depth:"
+msgstr "Profondeur de couleur :"
+
+#: ginga/rv/plugins/Pick.py:688
+msgid "FWHM Maj:"
+msgstr "FWHM maj :"
+
+#: ginga/rv/plugins/Pick.py:689
+msgid "FWHM Min:"
+msgstr "FWHM min :"
+
+#: ginga/rv/plugins/Pick.py:705
+msgid "FWHM along the major axis (gaussian2d fitting only)"
+msgstr "FWHM le long du grand axe (ajustement gaussian2d uniquement)"
+
+#: ginga/rv/plugins/Pick.py:707
+msgid "FWHM along the minor axis (gaussian2d fitting only)"
+msgstr "FWHM le long du petit axe (ajustement gaussian2d uniquement)"
+
+#: ginga/rv/plugins/Pick.py:690
+msgid "PA (deg):"
+msgstr "AP (deg) :"
+
+#: ginga/rv/plugins/Pick.py:781
+msgid "Peak finding:"
+msgstr "Recherche des pics :"
+
+#: ginga/rv/plugins/Pick.py:709
+msgid ""
+"Position angle of the major axis, degrees counter-clockwise from +X (gaussian2d fitting only)"
+msgstr ""
+"Angle de position du grand axe, en degrés dans le sens antihoraire depuis +X (ajustement gaussian2d uniquement)"

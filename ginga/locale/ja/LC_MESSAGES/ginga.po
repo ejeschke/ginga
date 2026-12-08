@@ -3590,3 +3590,76 @@ msgstr "輝度:"
 #~ msgid "Refresh Interval"
 #~ msgstr ""
 
+#: ginga/rv/plugins/Mosaic.py:166
+msgid "Alpha layer"
+msgstr "アルファレイヤー"
+
+#: ginga/rv/plugins/Collage.py:160
+msgid "Choose collage method: %s"
+msgstr "コラージュの方法を選択: %s"
+
+#: ginga/rv/plugins/Mosaic.py:192
+msgid "Choose mosaic method: %s"
+msgstr "モザイクの方法を選択: %s"
+
+#: ginga/rv/plugins/Collage.py:188
+msgid ""
+"Drag images from a file manager or the\n"
+"FBrowser plugin into the channel viewer\n"
+"window to add them to the collage"
+msgstr ""
+"ファイルマネージャーまたは FBrowser プラグインから\n"
+"画像をチャンネルのビューアーウィンドウにドラッグ\n"
+"すると、コラージュに追加されます"
+
+#: ginga/rv/plugins/Mosaic.py:249
+msgid ""
+"Drag images from a file manager or the FBrowser\n"
+"plugin into the channel viewer window to mosaic them"
+msgstr ""
+"ファイルマネージャーまたは FBrowser プラグインから\n"
+"画像をチャンネルのビューアーウィンドウにドラッグ\n"
+"すると、モザイクされます"
+
+#: ginga/rv/plugins/Mosaic.py:239
+msgid ""
+"Make the mosaic transparent where there is no tile (takes effect with a new mosaic)"
+msgstr "タイルのない部分のモザイクを透明にする（新しいモザイクから有効）"
+
+#: ginga/rv/plugins/Preferences.py:691
+msgid ""
+"Bit depth used for distributing pseudocolor; higher values give smoother gradients (output stays at the display depth)"
+msgstr "疑似カラーの配分に使うビット深度。値が大きいほどグラデーションが滑らかになります（出力はディスプレイの深度のまま）"
+
+#: ginga/rv/plugins/Preferences.py:679
+msgid "Color Depth:"
+msgstr "色深度:"
+
+#: ginga/rv/plugins/Pick.py:688
+msgid "FWHM Maj:"
+msgstr "FWHM 長軸:"
+
+#: ginga/rv/plugins/Pick.py:689
+msgid "FWHM Min:"
+msgstr "FWHM 短軸:"
+
+#: ginga/rv/plugins/Pick.py:705
+msgid "FWHM along the major axis (gaussian2d fitting only)"
+msgstr "長軸方向の FWHM（gaussian2d フィッティングのみ）"
+
+#: ginga/rv/plugins/Pick.py:707
+msgid "FWHM along the minor axis (gaussian2d fitting only)"
+msgstr "短軸方向の FWHM（gaussian2d フィッティングのみ）"
+
+#: ginga/rv/plugins/Pick.py:690
+msgid "PA (deg):"
+msgstr "PA（度）:"
+
+#: ginga/rv/plugins/Pick.py:781
+msgid "Peak finding:"
+msgstr "ピーク検出:"
+
+#: ginga/rv/plugins/Pick.py:709
+msgid ""
+"Position angle of the major axis, degrees counter-clockwise from +X (gaussian2d fitting only)"
+msgstr "長軸の位置角。+X から反時計回りの度数（gaussian2d フィッティングのみ）"

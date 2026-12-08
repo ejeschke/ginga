@@ -3530,3 +3530,76 @@ msgstr "B:"
 msgid "Luminosity:"
 msgstr "亮度:"
 
+#: ginga/rv/plugins/Mosaic.py:166
+msgid "Alpha layer"
+msgstr "透明度层"
+
+#: ginga/rv/plugins/Collage.py:160
+msgid "Choose collage method: %s"
+msgstr "选择拼贴方法：%s"
+
+#: ginga/rv/plugins/Mosaic.py:192
+msgid "Choose mosaic method: %s"
+msgstr "选择拼接方法：%s"
+
+#: ginga/rv/plugins/Collage.py:188
+msgid ""
+"Drag images from a file manager or the\n"
+"FBrowser plugin into the channel viewer\n"
+"window to add them to the collage"
+msgstr ""
+"从文件管理器或 FBrowser 插件将图像\n"
+"拖到通道的查看器窗口中，\n"
+"即可将其添加到拼贴中"
+
+#: ginga/rv/plugins/Mosaic.py:249
+msgid ""
+"Drag images from a file manager or the FBrowser\n"
+"plugin into the channel viewer window to mosaic them"
+msgstr ""
+"从文件管理器或 FBrowser 插件将图像\n"
+"拖到通道的查看器窗口中，\n"
+"即可将其拼接"
+
+#: ginga/rv/plugins/Mosaic.py:239
+msgid ""
+"Make the mosaic transparent where there is no tile (takes effect with a new mosaic)"
+msgstr "在没有图块的地方使拼接透明（从新的拼接开始生效）"
+
+#: ginga/rv/plugins/Preferences.py:691
+msgid ""
+"Bit depth used for distributing pseudocolor; higher values give smoother gradients (output stays at the display depth)"
+msgstr "用于分配伪彩色的位深度；数值越高，渐变越平滑（输出仍保持显示深度）"
+
+#: ginga/rv/plugins/Preferences.py:679
+msgid "Color Depth:"
+msgstr "颜色深度:"
+
+#: ginga/rv/plugins/Pick.py:688
+msgid "FWHM Maj:"
+msgstr "FWHM 长轴:"
+
+#: ginga/rv/plugins/Pick.py:689
+msgid "FWHM Min:"
+msgstr "FWHM 短轴:"
+
+#: ginga/rv/plugins/Pick.py:705
+msgid "FWHM along the major axis (gaussian2d fitting only)"
+msgstr "沿长轴的 FWHM（仅限 gaussian2d 拟合）"
+
+#: ginga/rv/plugins/Pick.py:707
+msgid "FWHM along the minor axis (gaussian2d fitting only)"
+msgstr "沿短轴的 FWHM（仅限 gaussian2d 拟合）"
+
+#: ginga/rv/plugins/Pick.py:690
+msgid "PA (deg):"
+msgstr "PA（度）:"
+
+#: ginga/rv/plugins/Pick.py:781
+msgid "Peak finding:"
+msgstr "峰值查找:"
+
+#: ginga/rv/plugins/Pick.py:709
+msgid ""
+"Position angle of the major axis, degrees counter-clockwise from +X (gaussian2d fitting only)"
+msgstr "长轴的位置角，自 +X 起逆时针方向的度数（仅限 gaussian2d 拟合）"

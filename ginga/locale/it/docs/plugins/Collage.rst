@@ -10,10 +10,10 @@ Plugin per creare un mosaico di immagini tramite il metodo del collage.
 
 Questo plugin serve a creare automaticamente un collage a mosaico nel
 visualizzatore di canale usando immagini fornite dall'utente.  La posizione di
-un'immagine sul collage è determinata dal suo WCS senza correzione della
-distorsione.  È pensato come uno strumento di visione rapida, non come un
-sostituto del « drizzling » di immagini che tiene conto della distorsione
-dell'immagine, ecc.
+un'immagine sul collage è determinata dal suo WCS (vedi « Metodo » più sotto per
+come viene gestita la distorsione).  È pensato come uno strumento di visione
+rapida, non come un sostituto del « drizzling » di immagini che ricampiona e
+combina correttamente le immagini.
 
 Il collage esiste solo come tracciato sulla tela di Ginga.  Non viene
 effettivamente costruita alcuna nuova immagine singola (se lo desideri, vedi il
@@ -35,11 +35,10 @@ immagini del collage.  Ha due valori: 'simple' e 'warp':
 - 'simple' tenterà di ruotare e capovolgere le immagini secondo il WCS.  È un
   metodo veloce, a scapito della precisione.  Non gestirà le distorsioni vicino
   al bordo del campo che dovrebbero deformare l'immagine.
-- 'warp' userà il WCS per spostare completamente ogni pixel dell'immagine
-  secondo il WCS dell'immagine di riferimento.  Questo può lasciare pixel vuoti
-  nell'immagine che vengono riempiti campionando dai pixel circostanti.  Sarà
-  più lento del metodo semplice, e il tempo aumenta linearmente con la
-  dimensione delle immagini.
+- 'warp' userà il WCS di ogni immagine per proiettare ogni pixel nel sistema
+  del WCS dell'immagine di riferimento (prendendo il pixel più vicino), il che
+  corregge le differenze di scala e di rotazione, e la distorsione descritta
+  dal WCS.  Di solito è un po' più lento del metodo semplice.
 
 Seleziona il pulsante « HDU del collage » per far sì che `Collage` tenti di
 tracciare tutte le HDU immagine di un file trascinato invece che solo la prima
@@ -52,9 +51,11 @@ Se « Uniforma sfondo » è selezionato, lo sfondo di ciascuna tessera viene
 regolato rispetto alla mediana della prima tessera tracciata (una sorta di
 livellamento approssimativo).
 
-La casella « Numero di thread » assegna quanti thread del pool di thread
-verranno usati per caricare i dati.  Usare più thread di solito velocizza il
-caricamento di molti file.
+La casella « Numero di thread » imposta quanti thread vengono usati per caricare
+i file e trasformare le tessere.  Usare più thread di solito velocizza la
+creazione di un collage di molti file.  Il pulsante « Ferma » interrompe il
+caricamento o la trasformazione; le tessere completate fino a quel momento
+vengono tracciate.
 
 **Differenza rispetto al plugin `Mosaic`**
 
@@ -86,5 +87,12 @@ directory HOME:
   # Try to match backgrounds
   match_bg = False
 
-  # Number of threads to devote to opening images
+  # Method for placing tiles: 'simple' (rotate/flip according to the WCS)
+  # or 'warp' (map every pixel through the WCS)
+  collage_method = 'simple'
+
+  # Number of threads to devote to opening images and transforming tiles
   num_threads = 4
+
+  # Center the collage in the viewer when it is done
+  center_image = True

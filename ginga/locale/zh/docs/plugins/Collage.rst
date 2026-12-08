@@ -9,8 +9,8 @@
 **用法**
 
 此插件用于使用用户提供的图像，在通道查看器中自动创建拼贴式拼接。图像在拼贴中的
-位置由其 WCS 确定，不进行畸变校正。这旨在作为快速查看工具，而非考虑图像畸变等的
-图像 drizzle 的替代品。
+位置由其 WCS 确定（畸变的处理方式见下文的「方法」）。这旨在作为快速查看工具，而
+非对图像进行正确重采样与合并的图像 drizzle 的替代品。
 
 拼贴仅作为 Ginga 画布上的绘图存在。实际上不会构建新的单幅图像（如果您需要那样，
 请参见「Mosaic」插件）。某些期望对单幅图像操作的插件可能无法在拼贴上正确工作。
@@ -25,9 +25,9 @@
 
 - 'simple' 将尝试根据 WCS 旋转和翻转图像。这是一种快速的方法，但以精度为代价。
   它不会处理视场边缘附近应使图像倾斜的畸变。
-- 'warp' 将使用 WCS 根据参考图像的 WCS 完全移动图像中的每个像素。这可能会在图像
-  中留下空像素，这些空像素通过从周围像素采样来填充。这将比简单方法慢，并且时间随
-  图像大小线性增加。
+- 'warp' 将使用每幅图像的 WCS，把每个像素映射到参考图像 WCS 的坐标系中（取最近
+  的像素），从而校正比例和旋转的差异，以及 WCS 所描述的畸变。它通常比简单方法
+  稍慢一些。
 
 勾选「拼贴 HDU」按钮，让 `Collage` 尝试绘制拖动文件中的所有图像 HDU，而不仅仅是
 找到的第一个。
@@ -37,8 +37,8 @@
 如果勾选「匹配背景」，则每个图块的背景将相对于第一个绘制图块的中位数进行调整
 （一种粗略的平滑）。
 
-「线程数」框分配将从线程池中使用多少个线程来加载数据。使用多个线程通常会加快许多
-文件的加载。
+「线程数」框设置用于加载文件和变换图块的线程数。使用多个线程通常会加快由许多
+文件制作拼贴的速度。「停止」按钮会停止加载或变换；在此之前已完成的图块会被绘制。
 
 **与 `Mosaic` 插件的区别**
 
@@ -67,5 +67,12 @@
   # Try to match backgrounds
   match_bg = False
 
-  # Number of threads to devote to opening images
+  # Method for placing tiles: 'simple' (rotate/flip according to the WCS)
+  # or 'warp' (map every pixel through the WCS)
+  collage_method = 'simple'
+
+  # Number of threads to devote to opening images and transforming tiles
   num_threads = 4
+
+  # Center the collage in the viewer when it is done
+  center_image = True

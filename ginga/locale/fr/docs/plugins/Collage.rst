@@ -10,9 +10,10 @@ Une instance peut être ouverte pour chaque canal.
 
 Ce plugin sert à créer automatiquement un collage mosaïque dans le visualiseur
 de canal à partir d'images fournies par l'utilisateur.  La position d'une image
-sur le collage est déterminée par son WCS sans correction de distorsion.  Ceci
-est conçu comme un outil d'aperçu rapide, et non comme un remplacement du
-« drizzling » d'images qui tient compte de la distorsion de l'image, etc.
+sur le collage est déterminée par son WCS (voir « Méthode » ci-dessous pour le
+traitement de la distorsion).  Ceci est conçu comme un outil d'aperçu rapide,
+et non comme un remplacement du « drizzling » d'images qui rééchantillonne et
+combine correctement les images.
 
 Le collage n'existe que sous forme de tracé sur le canevas de Ginga.  Aucune
 nouvelle image individuelle n'est réellement construite (si vous le souhaitez,
@@ -34,11 +35,11 @@ collage.  Il a deux valeurs : 'simple' et 'warp' :
 - 'simple' tentera de faire pivoter et de retourner les images selon le WCS.
   C'est une méthode rapide, au détriment de la précision.  Elle ne gérera pas
   les distorsions près du bord du champ qui devraient déformer l'image.
-- 'warp' utilisera le WCS pour déplacer complètement chaque pixel de l'image
-  selon le WCS de l'image de référence.  Cela peut laisser des pixels vides dans
-  l'image, qui sont comblés par échantillonnage des pixels environnants.  Ce
-  sera plus lent que la méthode simple, et le temps augmente linéairement avec
-  la taille des images.
+- 'warp' utilisera le WCS de chaque image pour projeter chaque pixel dans le
+  repère du WCS de l'image de référence (en prenant le pixel le plus proche), ce
+  qui corrige les différences d'échelle et de rotation, ainsi que la distorsion
+  décrite par le WCS.  Elle est généralement un peu plus lente que la méthode
+  simple.
 
 Cochez le bouton « HDU du collage » pour que `Collage` tente de tracer toutes
 les HDU d'image d'un fichier glissé au lieu de seulement la première trouvée.
@@ -50,9 +51,11 @@ Si « Égaliser l'arrière-plan » est coché, l'arrière-plan de chaque tuile e
 ajusté par rapport à la médiane de la première tuile tracée (une sorte de
 lissage grossier).
 
-La case « Nombre de threads » attribue combien de threads du pool de threads
-seront utilisés pour charger les données.  Utiliser plusieurs threads accélère
-généralement le chargement de nombreux fichiers.
+La case « Nombre de threads » fixe combien de threads sont utilisés pour
+charger les fichiers et transformer les tuiles.  Utiliser plusieurs threads
+accélère généralement la création d'un collage de nombreux fichiers.  Le bouton
+« Arrêter » arrête le chargement ou la transformation ; les tuiles terminées
+jusque-là sont tracées.
 
 **Différence avec le plugin `Mosaic`**
 
@@ -84,5 +87,12 @@ votre répertoire HOME :
   # Try to match backgrounds
   match_bg = False
 
-  # Number of threads to devote to opening images
+  # Method for placing tiles: 'simple' (rotate/flip according to the WCS)
+  # or 'warp' (map every pixel through the WCS)
+  collage_method = 'simple'
+
+  # Number of threads to devote to opening images and transforming tiles
   num_threads = 4
+
+  # Center the collage in the viewer when it is done
+  center_image = True

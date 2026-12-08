@@ -10,9 +10,10 @@ canal.  Se puede abrir una instancia para cada canal.
 
 Este complemento se usa para crear automáticamente un collage de mosaico en el
 visor de canal usando imágenes proporcionadas por el usuario.  La posición de
-una imagen en el collage se determina por su WCS sin corrección de distorsión.
-Está pensado como una herramienta de vista rápida, no como un sustituto del
-«drizzling» de imágenes que tiene en cuenta la distorsión de la imagen, etc.
+una imagen en el collage se determina por su WCS (vea «Método» más abajo para
+saber cómo se trata la distorsión).  Está pensado como una herramienta de vista
+rápida, no como un sustituto del «drizzling» de imágenes que remuestrea y
+combina las imágenes correctamente.
 
 El collage solo existe como un gráfico en el lienzo de Ginga.  No se construye
 realmente ninguna imagen individual nueva (si desea eso, consulte el complemento
@@ -34,11 +35,10 @@ collage.  Tiene dos valores: 'simple' y 'warp':
 - 'simple' intentará rotar y voltear las imágenes según el WCS.  Es un método
   rápido, a costa de la precisión.  No manejará las distorsiones cerca del borde
   del campo que deberían sesgar la imagen.
-- 'warp' usará el WCS para mover por completo cada píxel de la imagen según el
-  WCS de la imagen de referencia.  Esto puede dejar píxeles vacíos en la imagen
-  que se rellenan muestreando de los píxeles circundantes.  Esto será más lento
-  que el método simple, y el tiempo aumenta linealmente con el tamaño de las
-  imágenes.
+- 'warp' usará el WCS de cada imagen para proyectar cada píxel en el marco del
+  WCS de la imagen de referencia (tomando el píxel más cercano), lo que corrige
+  las diferencias de escala y rotación, y la distorsión descrita por el WCS.
+  Suele ser algo más lento que el método simple.
 
 Marque el botón «HDU del collage» para que `Collage` intente representar todas
 las HDU de imagen de un archivo arrastrado en lugar de solo la primera
@@ -51,9 +51,10 @@ Si «Igualar fondo» está marcado, el fondo de cada tesela se ajusta en relaci�
 con la mediana de la primera tesela representada (una especie de suavizado
 aproximado).
 
-El cuadro «Número de hilos» asigna cuántos hilos del grupo de hilos se usarán
-para cargar los datos.  Usar varios hilos suele acelerar la carga de muchos
-archivos.
+El cuadro «Número de hilos» establece cuántos hilos se usan para cargar los
+archivos y transformar las teselas.  Usar varios hilos suele acelerar la
+creación de un collage de muchos archivos.  El botón «Detener» detiene la carga
+o la transformación; las teselas terminadas hasta entonces se trazan.
 
 **Diferencia con el complemento `Mosaic`**
 
@@ -85,5 +86,12 @@ directorio HOME:
   # Try to match backgrounds
   match_bg = False
 
-  # Number of threads to devote to opening images
+  # Method for placing tiles: 'simple' (rotate/flip according to the WCS)
+  # or 'warp' (map every pixel through the WCS)
+  collage_method = 'simple'
+
+  # Number of threads to devote to opening images and transforming tiles
   num_threads = 4
+
+  # Center the collage in the viewer when it is done
+  center_image = True
