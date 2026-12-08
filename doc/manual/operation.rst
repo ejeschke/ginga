@@ -80,6 +80,15 @@ There are several ways to load a file into Ginga:
   menu bar at the top of the window. This opens a standard file dialog
   popup window where you can navigate to the file you wish to load. 
 
+An RGB image file (e.g. JPEG, PNG or TIFF) that has a World Coordinate
+System in its Astronomy Visualization Metadata (AVM), as many
+images of observatories' press releases do, is loaded as an astronomical
+image with that WCS (if the optional ``pyavm`` package is installed), so
+that the sky coordinates of its pixels are shown, and it can be used with
+plugins that need a WCS (e.g. ``Catalogs``).  Its data then has its first
+row at the bottom, as that of a FITS image.  (Its EXIF orientation, if it
+has one, is not used.)
+
 .. _zooming-and-panning:
 
 ===================

@@ -353,3 +353,122 @@ def test_header_same(tmp_path):
     assert hdrs[1]['Orientation'] == 6
     assert hdrs[1]['Make'] == 'Ginga'
     assert hdrs[1]['ColorSpace'] == 1
+
+
+class TestAVM:
+    """Images with a WCS in their AVM (Astronomy Visualization Metadata)
+    are loaded as an AstroImage with that WCS."""
+
+    def _wcs(self, shape):
+        from astropy.wcs import WCS
+        ht, wd = shape
+        w = WCS(naxis=2)
+        w.wcs.ctype = ['RA---TAN', 'DEC--TAN']
+        w.wcs.crval = [150.0, 2.0]
+        w.wcs.crpix = [wd / 2 + 0.5, ht / 4 + 0.5]
+        w.wcs.cdelt = [-0.001 * 60 / wd, 0.001 * 60 / wd]
+        w.wcs.radesys = 'ICRS'
+        w.wcs.equinox = 2000.0
+        return w
+
+    def _write(self, path, data, wcs_shape=None):
+        """Write `data` (FITS order: the first row at the bottom) to an
+        image file, with the AVM of a WCS (of an image of `wcs_shape`)."""
+        pyavm = pytest.importorskip('pyavm')
+        if wcs_shape is None:
+            wcs_shape = data.shape[:2]
+        w = self._wcs(wcs_shape)
+        base = path + '.base' + os.path.splitext(path)[1]
+        Image.fromarray(data[::-1]).save(base, quality=100)
+        import warnings
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            avm = pyavm.AVM.from_wcs(w, shape=wcs_shape)
+        avm.Subject.Name = ['M 42']
+        avm.Facility = ['HST']
+        avm.embed(base, path)
+        return w
+
+    @pytest.mark.parametrize('ext', ['png', 'jpg'])
+    @pytest.mark.parametrize('how', ['pillow', 'opencv'])
+    def test_wcs(self, tmp_path, ext, how):
+        from ginga.util import loader
+        data = np.zeros((HT, WD, 3), np.uint8)
+        data[5, 12] = 255
+        path = str(tmp_path / ('avm.' + ext))
+        w = self._write(path, data)
+        img = load(path, how)
+        assert isinstance(img, AstroImage)
+        # (the data is in the FITS order)
+        assert np.unravel_index(np.argmax(img.get_data()[..., 0]),
+                                (HT, WD)) == (5, 12)
+        ra, dec = img.pixtoradec(12, 5)
+        np.testing.assert_allclose((ra, dec), w.all_pix2world([[12, 5]], 0)[0],
+                                   rtol=1e-12)
+        hdr = img.get_header()
+        assert hdr['OBJECT'] == 'M 42'
+        assert hdr['TELESCOP'] == 'HST'
+        # (and by the loader)
+        img2 = loader.load_data(path, logger=logger)
+        assert isinstance(img2, AstroImage)
+
+    def test_rescaled(self, tmp_path):
+        # the WCS is of an image twice the size
+        data = np.zeros((HT, WD, 3), np.uint8)
+        path = str(tmp_path / 'avm.png')
+        w = self._write(path, data, wcs_shape=(HT * 2, WD * 2))
+        img = load(path, 'pillow')
+        # pixel (x, y) is pixel (2x + 0.5, 2y + 0.5) of the larger image
+        np.testing.assert_allclose(img.pixtoradec(12, 5),
+                                   w.all_pix2world([[24.5, 10.5]], 0)[0],
+                                   rtol=1e-12)
+        # (also with a CD matrix)
+        w.wcs.cd = np.diag(w.wcs.cdelt) @ np.array([[0.8, -0.6], [0.6, 0.8]])
+        import warnings
+        pyavm = pytest.importorskip('pyavm')
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            avm = pyavm.AVM.from_wcs(w, shape=(HT * 2, WD * 2))
+            avm.Spatial.Scale = None
+            avm.Spatial.Rotation = None
+            avm.Spatial.CDMatrix = w.wcs.cd.flatten().tolist()
+        avm.embed(path + '.base.png', str(tmp_path / 'cd.png'))
+        img = load(str(tmp_path / 'cd.png'), 'pillow')
+        np.testing.assert_allclose(img.pixtoradec(12, 5),
+                                   w.all_pix2world([[24.5, 10.5]], 0)[0],
+                                   rtol=1e-12)
+
+    def test_drawn(self, tmp_path):
+        # it is drawn as the RGB image would be
+        path = str(tmp_path / 'avm.png')
+        self._write(path, RGB[::-1])
+        img = load(path, 'pillow')
+        assert isinstance(img, AstroImage)
+        res = _draw(img, False)
+        exp = _draw(RGBImage(data_np=RGB, logger=logger), False)
+        np.testing.assert_array_equal(res, exp)
+
+    def test_without(self, tmp_path, monkeypatch):
+        # without AVM, or pyavm, an RGBImage
+        path = str(tmp_path / 'avm.png')
+        self._write(path, RGB)
+        monkeypatch.setattr(io_rgb, 'have_avm', False)
+        assert isinstance(load(path, 'pillow'), RGBImage)
+        monkeypatch.undo()
+        Image.fromarray(RGB).save(str(tmp_path / 'plain.png'))
+        assert isinstance(load(str(tmp_path / 'plain.png'), 'pillow'),
+                          RGBImage)
+
+
+def test_fits_header():
+    # the WCS is made of the items of a header that can be FITS cards
+    from ginga.util.wcsmod import common
+    from ginga.AstroImage import AstroHeader
+    hdr = AstroHeader()
+    for kwd, val in dict(CTYPE1='RA---TAN', CRVAL1=150.0, NAXIS=2,
+                         icc_profile=b'\x00\x01', ExifImageWidth=60,
+                         Make='Ginga').items():
+        hdr[kwd] = val
+    hdr['FNumber'] = Image.Exif   # (not a FITS value)
+    fhdr = common.fits_header(hdr)
+    assert list(fhdr.keys()) == ['CTYPE1', 'CRVAL1', 'NAXIS', 'MAKE']

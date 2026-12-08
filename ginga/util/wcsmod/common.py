@@ -11,7 +11,7 @@ import numpy as np
 from ginga.misc import Bunch
 
 __all__ = ['WCSError', 'BaseWCS', 'register_wcs', 'choose_coord_units',
-           'get_coord_system_name', 'get_astropy_frame']
+           'get_coord_system_name', 'get_astropy_frame', 'fits_header']
 
 # Holds custom WCSes that are registered
 custom_wcs = Bunch.caselessDict()
@@ -466,3 +466,24 @@ def get_astropy_frame(to_class):
     if cname not in astropy_coord_frames:
         astropy_coord_frames[cname] = to_class()
     return astropy_coord_frames[cname]
+
+
+def fits_header(header):
+    """Make an astropy FITS header of the items of `header` (e.g. a ginga
+    AstroHeader), leaving out those that can't be FITS cards, e.g. the EXIF
+    tags (and the embedded color profile) of an RGB image that has a WCS
+    (see ginga.util.io.io_rgb).
+    """
+    from astropy.io import fits
+
+    hdr = fits.Header()
+    for kwd, val in header.items():
+        if len(kwd) > 8 and ' ' not in kwd:
+            # (not a FITS keyword, nor a HIERARCH one)
+            continue
+        try:
+            hdr.append((kwd, val), end=True)
+        except (ValueError, TypeError):
+            # (a value that can't be in a FITS card)
+            continue
+    return hdr

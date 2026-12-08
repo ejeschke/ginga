@@ -71,6 +71,8 @@ will not work without the following packages:
 * scipy (required by: Pick, some built-in
   :ref:`auto cuts algorithms <autoset_cut_levels>` used when you load an image)
 * astroquery (required by Catalogs)
+* pyavm (to get the WCS of RGB images, e.g. JPEG or PNG files, that have
+  AVM metadata)
 
 To save a movie:
 

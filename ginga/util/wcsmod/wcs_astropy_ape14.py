@@ -49,7 +49,7 @@ class AstropyWCS(common.BaseWCS):
             # reconstruct a FITS because otherwise we take an
             # incredible performance hit in astropy.wcs
             self.logger.debug("Reconstructing astropy.io.fits header")
-            self.header = fits.Header(header.items())
+            self.header = common.fits_header(header)
 
             self.logger.debug("Trying to make astropy-- wcs object")
             self.wcs = wcs.WCS(self.header, fobj=fobj, relax=True)

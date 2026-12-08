@@ -4,6 +4,13 @@ What's New
 
 since 7.7.0 (unreleased)
 ========================
+- RGB image files with a World Coordinate System in their AVM (Astronomy
+  Visualization Metadata), e.g. many images of observatories' press
+  releases, are loaded as an AstroImage with that WCS (with the data in
+  the FITS order: the first row at the bottom), if the optional ``pyavm``
+  package is installed (now part of the ``recommended`` extras).  The
+  astropy WCS wrappers leave header items that can't be FITS cards out of
+  the WCS.
 - The RGB loaders read the metadata (EXIF tags) of images with Pillow;
   ``exifread`` is no longer used (nor among the ``recommended`` extras).
   The OpenCv loader now gives the same header keywords as the Pillow

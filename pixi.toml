@@ -50,6 +50,7 @@ photutils = ">=1.13"
 
 [feature.recommended.pypi-dependencies]
 pillow-heif = ">=0.21.0"
+pyavm = ">=0.9.10"
 
 [feature.test.dependencies]
 pytest = "*"

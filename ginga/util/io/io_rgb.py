@@ -6,6 +6,7 @@
 #
 import time
 import mimetypes
+import warnings
 from io import BytesIO
 
 import numpy as np
@@ -28,6 +29,13 @@ except ImportError:
     have_opencv = False
 
 try:
+    # for the WCS of images with AVM (Astronomy Visualization Metadata)
+    from pyavm import AVM
+    have_avm = True
+except ImportError:
+    have_avm = False
+
+try:
     # for opening HEIC (Apple image) files)
     from pillow_heif import register_heif_opener
     register_heif_opener()
@@ -35,6 +43,7 @@ except ImportError:
     pass
 # For testing...
 #have_opencv = False
+#have_avm = False
 
 
 def load_file(filepath, idx=None, logger=None, **kwargs):
@@ -250,6 +259,125 @@ class BaseRGBFileHandler(io_base.BaseIOHandler):
 
         return newdata
 
+    def _get_avm_header(self, filepath, shape):
+        """Get the WCS (and some descriptive keywords) of an image file
+        that has AVM (Astronomy Visualization Metadata) with spatial
+        information, as a FITS header (AstroHeader), or None.  `shape` is
+        the shape of the image's data, which may be smaller than the image
+        the WCS was made for."""
+        if not have_avm:
+            return None
+        try:
+            # (Pillow reads the XMP packet of JPEG, PNG and TIFF files)
+            with Image.open(filepath) as image_pil:
+                xmp = image_pil.info.get('xmp', None)
+        except Exception:
+            return None
+        if not xmp:
+            return None
+        if isinstance(xmp, str):
+            xmp = xmp.encode('utf-8')
+        if b'Spatial.' not in xmp:
+            return None
+
+        try:
+            with warnings.catch_warnings():
+                # (e.g. about assuming the ICRS or an equinox of 2000)
+                warnings.simplefilter('ignore')
+                avm = AVM.from_xml(xmp)
+                wcs = avm.to_wcs()
+                ht, wd = shape[:2]
+                ref_dim = avm.Spatial.ReferenceDimension
+                if ref_dim is not None and tuple(ref_dim) != (wd, ht):
+                    # the WCS is of an image of another size (e.g. the
+                    # original): scale it (not with pyavm's target_shape,
+                    # which is half a pixel off, and doesn't scale a CD
+                    # matrix)
+                    scale_x, scale_y = wd / ref_dim[0], ht / ref_dim[1]
+                    if abs(scale_x - scale_y) > 0.01 * scale_x:
+                        raise ValueError("the image of {}x{} is not a "
+                                         "scaled one of {}x{}".format(
+                                             wd, ht, *ref_dim))
+                    scale = np.array([scale_x, scale_y])
+                    # (the edges of the image are at pixel 0.5 and N+0.5)
+                    wcs.wcs.crpix = (wcs.wcs.crpix - 0.5) * scale + 0.5
+                    if wcs.wcs.has_cd():
+                        wcs.wcs.cd = wcs.wcs.cd / scale
+                    else:
+                        wcs.wcs.cdelt = wcs.wcs.cdelt / scale
+                wcs_hdr = wcs.to_header()
+
+        except Exception as e:
+            self.logger.warning("Can't make a WCS of the AVM metadata of "
+                                "'{}': {}".format(filepath, e))
+            return None
+
+        from ginga.AstroImage import AstroHeader
+        hdr = AstroHeader()
+        for card in wcs_hdr.cards:
+            hdr.set_card(card.keyword, card.value, comment=card.comment)
+        hdr.set_card('NAXIS', 2)
+        hdr.set_card('NAXIS1', wd)
+        hdr.set_card('NAXIS2', ht)
+        for kwd, avm_kwd in (('OBJECT', 'Subject.Name'),
+                             ('TELESCOP', 'Facility'),
+                             ('INSTRUME', 'Instrument')):
+            val = getattr(avm, avm_kwd.split('.')[0])
+            if '.' in avm_kwd:
+                val = getattr(val, avm_kwd.split('.')[1])
+            if val:
+                if isinstance(val, (list, tuple)):
+                    val = ', '.join([str(v) for v in val])
+                hdr.set_card(kwd, str(val), comment='from AVM ' + avm_kwd)
+        quality = avm.Spatial.Quality
+        if quality is not None and quality != 'Full':
+            self.logger.info("the AVM WCS of '{}' is of quality "
+                             "'{}'".format(filepath, quality))
+        return hdr
+
+    def _make_image(self, data_np, metadata, filepath, wcs_ok=True):
+        """Make the data object of an image: an AstroImage, with the WCS
+        of its AVM metadata, if it has one (see _get_avm_header()) and
+        `wcs_ok`, else an RGBImage (with this handler as its io)."""
+        hdr = None
+        if wcs_ok:
+            hdr = self._get_avm_header(filepath, data_np.shape)
+        if hdr is None:
+            from ginga.RGBImage import RGBImage
+            data_obj = RGBImage(data_np=data_np, metadata=metadata,
+                                logger=self.logger,
+                                order=metadata.get('order', None))
+            data_obj.io = self
+            return data_obj
+
+        # AstroImage has the FITS convention: the first row of the data is
+        # at the bottom (as the pixel coordinates of the AVM WCS), while an
+        # RGB image file has it at the top
+        data_np = np.ascontiguousarray(data_np[::-1])
+        kwds = metadata.get('header', {})
+        orient = kwds.pop('Orientation', None)
+        if orient not in (None, 1):
+            # (its WCS is of the pixels as stored)
+            self.logger.warning("ignoring the EXIF orientation ({}) of "
+                                "'{}', which has a WCS".format(orient,
+                                                               filepath))
+        # (the other metadata, e.g. EXIF tags or the ICC profile, which
+        # can't be FITS cards, are left out of the WCS by the WCS wrapper)
+        for kwd, val in kwds.items():
+            if kwd not in hdr:
+                hdr[kwd] = val
+
+        from ginga.AstroImage import AstroImage
+        data_obj = AstroImage(logger=self.logger)
+        data_obj.set_data(data_np, order=metadata.get('order', None))
+        data_obj.axisdim = list(data_np.shape[:2])
+        data_obj.naxispath = []
+        metadata = dict(metadata, header=hdr)
+        data_obj.update_metadata(metadata)
+        self.logger.info("'{}' has a WCS (AVM): loaded as an "
+                         "AstroImage".format(filepath))
+        return data_obj
+
     def get_thumb(self, filepath):
         """Get the thumbnail embedded in the EXIF data of an image file, as
         an array, or None if it has none."""
@@ -409,14 +537,13 @@ class OpenCvFileHandler(BaseRGBFileHandler):
         else:
             raise IndexError(f"index {idx} out of range")
 
-        from ginga.RGBImage import RGBImage
-        data_obj = RGBImage(data_np=data_np, metadata=metadata,
-                            logger=self.logger,
-                            order=metadata.get('order', None))
-        data_obj.io = self
-
-        data_obj.axisdim = [self.numframes] + list(data_np.shape[:2])
-        data_obj.naxispath = [0, 0, 0]
+        data_obj = self._make_image(data_np, metadata,
+                                    self.fileinfo.filepath,
+                                    wcs_ok=(self.numframes <= 1))
+        if data_obj.io is self:
+            # (an RGBImage)
+            data_obj.axisdim = [self.numframes] + list(data_np.shape[:2])
+            data_obj.naxispath = [0, 0, 0]
 
         name = self.fileinfo.name + '[{}]'.format(idx)
         data_obj.set(name=name, path=self.fileinfo.filepath, idx=idx)
@@ -701,17 +828,16 @@ class PillowFileHandler(BaseRGBFileHandler):
         image_pil = self.rgb_f
         data_np = self._process_image(image_pil, metadata=metadata)
 
-        from ginga.RGBImage import RGBImage
-        data_obj = RGBImage(data_np=data_np, metadata=metadata,
-                            logger=self.logger, order=metadata['order'])
-        data_obj.io = self
-
-        data_obj.axisdim = [self.numframes] + list(data_np.shape[:2])
-        data_obj.naxispath = [0, 0, 0]
-
+        data_obj = self._make_image(data_np, metadata,
+                                    self.fileinfo.filepath,
+                                    wcs_ok=(self.numframes == 0))
         name = self.fileinfo.name + '[{}]'.format(idx)
-        data_obj.set(name=name, path=self.fileinfo.filepath, idx=idx,
-                     header=kwds)
+        if data_obj.io is self:
+            # (an RGBImage)
+            data_obj.axisdim = [self.numframes] + list(data_np.shape[:2])
+            data_obj.naxispath = [0, 0, 0]
+            data_obj.set(header=kwds)
+        data_obj.set(name=name, path=self.fileinfo.filepath, idx=idx)
 
         return data_obj
 
