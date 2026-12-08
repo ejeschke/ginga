@@ -5,6 +5,8 @@ What's New
 since 7.7.0 (unreleased)
 ========================
 - The minimum version of numpy is now 2.1 (it was 1.26).
+- Fixed the position of a tap or a mouse wheel event in the Bokeh viewer
+  (it was flipped vertically).
 - The scrollbars of a viewer behave as usual: when all of the image is
   visible (e.g. zoomed to fit, or smaller than the window), their thumbs
   fill them and can't move, and at either end of their travel an edge of

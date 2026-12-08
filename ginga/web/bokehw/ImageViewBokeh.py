@@ -314,7 +314,9 @@ class BokehEventMixin:
                                             data_x, data_y)
 
     def scroll_event(self, event):
-        x, y = int(event.x), int(event.y)
+        # (the screen coordinates of the event: its plot coordinates, x
+        # and y, are those of the figure, with Y up)
+        x, y = int(event.sx), int(event.sy)
 
         # bokeh only gives us the number of steps of the scroll,
         # positive for up and negative for down.  No horizontal scrolling.
@@ -380,7 +382,7 @@ class BokehEventMixin:
                                             data_x, data_y)
 
     def tap_event(self, event):
-        x, y = int(event.x), int(event.y)
+        x, y = int(event.sx), int(event.sy)
         button = 0
         self.logger.debug("tap event at %dx%d, button=%x" % (x, y, button))
 
