@@ -168,3 +168,63 @@ def test_undistort_not_clipped():
     _all_there(img, out)
     assert out.wcs.wcs.sip is None
     _center_maps_back(img, out)
+
+
+@pytest.mark.parametrize('proj_type,param', [('interp', 'bilinear'),
+                                             ('adaptive', 'gaussian'),
+                                             ('exact', 'n/a')])
+def test_strips_same_as_whole(proj_type, param):
+    # reprojecting in strips (for the progress) gives the same result
+    shape = (300, 150)
+    w_in = _wcs([150.0, 2.0], 30.0, 1e-4, shape)
+    data = np.random.default_rng(1).random(shape)
+    w_out, shape_out = rp.fit_output_wcs(w_in, shape,
+                                         _wcs([150.0, 2.0], 0.0, 1.3e-4,
+                                              (10, 10)))
+    ch = rp._choose[proj_type]
+    kwargs = {} if ch['param'] is None else {ch['param']: param}
+    whole, fp_whole = ch['method']((data, w_in), w_out, shape_out=shape_out,
+                                   **kwargs)
+    fractions = []
+    strips, fp = rp.reproject_in_strips(ch['method'], (data, w_in), w_out,
+                                        shape_out, min_rows=16,
+                                        progress_cb=fractions.append,
+                                        **kwargs)
+    np.testing.assert_array_equal(strips, whole)
+    np.testing.assert_array_equal(fp, fp_whole)
+    # the progress goes up to 1 in several steps
+    assert len(fractions) > 5
+    assert np.all(np.diff(fractions) > 0) and fractions[-1] == 1.0
+
+
+def test_strips_stopped():
+    import threading
+    shape = (300, 150)
+    w_in = _wcs([150.0, 2.0], 0.0, 1e-4, shape)
+    ev_intr = threading.Event()
+    fractions = []
+
+    def progress(fraction):
+        fractions.append(fraction)
+        if len(fractions) == 2:
+            # (the user clicks Stop)
+            ev_intr.set()
+
+    with pytest.raises(rp.ReprojectInterrupted):
+        rp.reproject_in_strips(rp._choose['interp']['method'],
+                               (np.ones(shape), w_in), w_in, shape,
+                               min_rows=16, progress_cb=progress,
+                               ev_intr=ev_intr)
+    # it stopped after the strip being done
+    assert len(fractions) == 2
+
+
+def test_plugin_reports_progress():
+    shape = (200, 200)
+    img = _image(_wcs([150.0, 2.0], 0.0, 2e-4, shape, sip=4e-6), shape)
+    fractions = []
+    out = _plugin('interp', 'bilinear').reproject(
+        img, undistort_sip=True, cache_dir=None, order='nearest-neighbor',
+        progress_cb=fractions.append)
+    assert fractions[-1] == 1.0 and len(fractions) > 1
+    _all_there(img, out)

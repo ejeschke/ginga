@@ -36,6 +36,10 @@ type of reprojection ("interp", "adaptive" or "exact"; see the documentation
 of the 'reproject' module), and its interpolation order ("interp") or kernel
 ("adaptive").
 
+The progress bar shows how far a reprojection has gone; the "Stop" button
+stops it (no image is added then).  The buttons are disabled while one is
+running.
+
 **Undistort**
 
 Clicking the "Undistort" button will attempt to "undistort" the image by
@@ -49,6 +53,7 @@ WCS must contain SIP distortion information.
 """
 import os.path
 import tempfile
+import threading
 import numpy as np
 #np.set_printoptions(threshold=np.inf)
 from astropy.io import fits
@@ -65,7 +70,8 @@ from ginga import GingaPlugin, AstroImage
 from ginga.misc import Future
 from ginga.gw import Widgets, Viewers
 
-__all__ = ['Reproject', 'fit_output_wcs', 'scaled_wcs']
+__all__ = ['Reproject', 'fit_output_wcs', 'scaled_wcs',
+           'reproject_in_strips', 'ReprojectInterrupted']
 
 # for each type of reprojection: its function and the choices for its
 # parameter (`param`; none for 'exact') shown in the "Order" control
@@ -81,6 +87,49 @@ if have_reproject:
                }
 else:
     _choose = {}
+
+
+class ReprojectInterrupted(Exception):
+    """Raised when a reprojection is stopped by the user."""
+    pass
+
+
+def reproject_in_strips(method, input_data, wcs_out, shape_out,
+                        min_rows=64, max_strips=50, progress_cb=None,
+                        ev_intr=None, **kwargs):
+    """Reproject with `method` (a function of the 'reproject' module) in
+    horizontal strips of the output, so that progress can be reported and
+    the work stopped between strips.
+
+    The result is the same as that of a single call (each output pixel is
+    computed independently).  The strips are at least `min_rows` rows high
+    and there are at most `max_strips` of them.  ``progress_cb(fraction)``
+    is called after each strip; if the event `ev_intr` is set, the work
+    stops with `ReprojectInterrupted`.  `kwargs` are passed to `method`.
+
+    Returns (data, footprint) as `method` does.
+    """
+    ht, wd = shape_out
+    num = int(max(1, min(max_strips, ht // min_rows)))
+    edges = np.linspace(0, ht, num + 1).astype(int)
+    data_out = footprint = None
+    for i, (y0, y1) in enumerate(zip(edges[:-1], edges[1:])):
+        if ev_intr is not None and ev_intr.is_set():
+            raise ReprojectInterrupted("reprojection stopped")
+        # (the output WCS, with the strip's first row at pixel 0)
+        wcs_strip = wcs_out.deepcopy()
+        wcs_strip.wcs.crpix = wcs_strip.wcs.crpix - np.array([0, y0])
+        wcs_strip.pixel_shape = (wd, y1 - y0)
+        data, fp = method(input_data, wcs_strip, shape_out=(y1 - y0, wd),
+                          return_footprint=True, **kwargs)
+        if data_out is None:
+            data_out = np.empty((ht, wd), dtype=data.dtype)
+            footprint = np.empty((ht, wd), dtype=fp.dtype)
+        data_out[y0:y1] = data
+        footprint[y0:y1] = fp
+        if progress_cb is not None:
+            progress_cb(float(i + 1) / num)
+    return data_out, footprint
 
 
 def _edge_points(shape, num=64):
@@ -174,6 +223,9 @@ class Reproject(GingaPlugin.LocalPlugin):
         self._proj_types = list(_choose.keys())
         self._proj_types.sort()
         self._proj_type = 'interp'
+        # set to stop a reprojection
+        self.ev_intr = threading.Event()
+        self._busy = False
 
     def build_gui(self, container):
         if not have_reproject:
@@ -229,6 +281,20 @@ class Reproject(GingaPlugin.LocalPlugin):
 
         b.status.set_text("")
 
+        # progress of a reprojection, and a button to stop it
+        hbox = Widgets.HBox()
+        hbox.set_spacing(4)
+        hbox.set_border_width(4)
+        btn = Widgets.Button("Stop")
+        btn.add_callback('activated', lambda w: self.stop_reproject())
+        btn.set_tooltip("Stop the reprojection")
+        btn.set_enabled(False)
+        self.w.btn_stop = btn
+        hbox.add_widget(btn, stretch=0)
+        self.w.progress = Widgets.ProgressBar()
+        hbox.add_widget(self.w.progress, stretch=1)
+        vbox2.add_widget(hbox, stretch=0)
+
         cb = b.reproject_type
         for name in self._proj_types:
             cb.insert_alpha(name)
@@ -274,6 +340,8 @@ class Reproject(GingaPlugin.LocalPlugin):
         self.redo()
 
     def stop(self):
+        # (stop a reprojection that is still running)
+        self.ev_intr.set()
         self.img_out = None
         self._split_sizes = self.w.splitter.get_sizes()
         self.gui_up = False
@@ -282,8 +350,11 @@ class Reproject(GingaPlugin.LocalPlugin):
         if not self.gui_up:
             return
         image = self.fitsimage.get_image()
-        if image is None or image.wcs is None or image.wcs.wcs is None:
-            self.w.set_wcs.set_enabled(False)
+        if (self._busy or image is None or image.wcs is None or
+                image.wcs.wcs is None):
+            # (also while a reprojection is running)
+            has_wcs = image is not None and image.wcs is not None
+            self.w.set_wcs.set_enabled(has_wcs and not self._busy)
             self.w.reproject.set_enabled(False)
             self.w.undistort.set_enabled(False)
         else:
@@ -291,7 +362,13 @@ class Reproject(GingaPlugin.LocalPlugin):
             self.w.reproject.set_enabled(self.img_out is not None)
             self.w.undistort.set_enabled(image.wcs.wcs.sip is not None)
 
-    def reproject(self, image, name=None, undistort_sip=False, cache_dir=None):
+    def reproject(self, image, name=None, undistort_sip=False, cache_dir=None,
+                  order=None, progress_cb=None, ev_intr=None):
+        """Reproject `image` (to the saved WCS, or without its SIP
+        distortion if `undistort_sip`).  `order` is the setting of the
+        "Order" control (read from it if `None`); `progress_cb` and
+        `ev_intr` are as for `reproject_in_strips`.  Returns an AstroImage.
+        """
         if image is None or image.wcs is None:
             self.fv.show_error("Reproject: null target image or WCS")
             return
@@ -315,12 +392,17 @@ class Reproject(GingaPlugin.LocalPlugin):
         _ch = _choose[self._proj_type]
         method = _ch['method']
 
-        kwargs = dict(return_footprint=True, shape_out=shape)
+        kwargs = dict()
         if _ch['param'] is not None:
-            kwargs[_ch['param']] = self.w.order.get_text()
+            if order is None:
+                order = self.w.order.get_text()
+            kwargs[_ch['param']] = order
 
-        # do reprojection
-        data_out, mask = method((data_in, wcs_in), proj_out, **kwargs)
+        # do reprojection (in strips, to show the progress)
+        data_out, mask = reproject_in_strips(method, (data_in, wcs_in),
+                                             proj_out, shape,
+                                             progress_cb=progress_cb,
+                                             ev_intr=ev_intr, **kwargs)
 
         # TODO: use mask (probably as alpha mask)
         hdu = fits.PrimaryHDU(data_out)
@@ -357,27 +439,63 @@ class Reproject(GingaPlugin.LocalPlugin):
         self.rpt_image.onscreen_message("WCS set", delay=1.0)
 
     def _reproject_cont(self, future):
-        self.fv.gui_call(self.w.status.set_text, "")
+        self.fv.gui_do(self._reproject_done)
         try:
             img_out = future.get_value()
 
+        except ReprojectInterrupted:
+            self.fv.gui_do(self._set_status, "Stopped")
+            return
+
         except Exception as e:
+            self.fv.gui_do(self._set_status, "")
             self.fv.show_error("reproject error: {}".format(e))
             return
 
+        self.fv.gui_do(self._set_status, "")
         if img_out is not None:
             self.fv.gui_do(self.channel.add_image, img_out)
 
+    def _set_status(self, text):
+        if self.gui_up:
+            self.w.status.set_text(text)
+
+    def _reproject_done(self):
+        self._busy = False
+        if self.gui_up:
+            self.w.btn_stop.set_enabled(False)
+            self.redo()
+
+    def _update_progress(self, fraction):
+        # (called from the non-GUI thread)
+        if self.gui_up:
+            self.fv.gui_do(self.w.progress.set_value, fraction)
+
     def reproject_cb(self, w, undistort_sip):
         image = self.fitsimage.get_image()
+        # (the controls are read here, in the GUI thread)
+        order = self.w.order.get_text()
 
+        self.ev_intr.clear()
         future = Future.Future()
         future.freeze(self.reproject, image, cache_dir=self.cache_dir,
-                      undistort_sip=undistort_sip)
+                      undistort_sip=undistort_sip, order=order,
+                      progress_cb=self._update_progress,
+                      ev_intr=self.ev_intr)
         future.add_callback('resolved', self._reproject_cont)
 
+        # one reprojection at a time
+        self._busy = True
+        self.redo()
+        self.w.btn_stop.set_enabled(True)
+        self.w.progress.set_value(0.0)
         self.w.status.set_text("Working...")
         self.fv.nongui_do_future(future)
+
+    def stop_reproject(self):
+        """Stop a reprojection (after the strip being done)."""
+        self.ev_intr.set()
+        self.w.status.set_text("Stopping...")
 
     def get_name(self, name_in, cache_dir):
         found = False
