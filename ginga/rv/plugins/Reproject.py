@@ -41,6 +41,13 @@ made just large enough to hold all of the reprojected image, so it is not
 clipped; the pixels that the image does not cover are NaN.  A reprojection
 that would have more than 16 times the pixels of the image is refused.
 
+If "Keep saved grid" is checked, the image is instead reprojected onto the
+pixel grid of the saved image: the result has the same size, pixel scale
+and WCS (including any SIP distortion) as the saved image, so the two line
+up pixel for pixel (e.g. to compare them, or to use one as a mask for the
+other).  The parts of the image that fall outside of the saved image are
+cut off.
+
 *Removing SIP distortion*
 
 If the image in the channel has a WCS with SIP distortion coefficients
@@ -55,6 +62,9 @@ made large enough to hold all of the corrected image.
 - "Set WCS" saves the WCS of the channel image as the one to reproject to.
 - "Undistort" removes the SIP distortion of the channel image (it is
   enabled only if its WCS has SIP distortion).
+- "Keep saved grid" reprojects onto the pixel grid of the saved image,
+  instead of a grid at the image's own pixel scale that holds all of it
+  (see above).  It is not used by "Undistort".
 - "Type" chooses the reprojection algorithm of the 'reproject' package:
 
   - "interp": interpolation (the fastest);
@@ -141,9 +151,9 @@ def reproject_in_strips(method, input_data, wcs_out, shape_out,
     for i, (y0, y1) in enumerate(zip(edges[:-1], edges[1:])):
         if ev_intr is not None and ev_intr.is_set():
             raise ReprojectInterrupted("reprojection stopped")
-        # (the output WCS, with the strip's first row at pixel 0)
-        wcs_strip = wcs_out.deepcopy()
-        wcs_strip.wcs.crpix = wcs_strip.wcs.crpix - np.array([0, y0])
+        # (the output WCS, with the strip's first row at pixel 0; slicing
+        # also moves the reference pixel of any SIP distortion)
+        wcs_strip = wcs_out.slice((slice(y0, y1), slice(None)))
         wcs_strip.pixel_shape = (wd, y1 - y0)
         data, fp = method(input_data, wcs_strip, shape_out=(y1 - y0, wd),
                           return_footprint=True, **kwargs)
@@ -253,6 +263,8 @@ class Reproject(GingaPlugin.LocalPlugin):
         # set to stop a reprojection
         self.ev_intr = threading.Event()
         self._busy = False
+        # reproject onto the pixel grid of the saved image
+        self._same_grid = False
 
     def build_gui(self, container):
         if not have_reproject:
@@ -283,7 +295,7 @@ class Reproject(GingaPlugin.LocalPlugin):
 
         vbox2 = Widgets.VBox()
         captions = (("Reproject", 'button', "Set WCS", 'button'),
-                    ("Undistort", 'button'),
+                    ("Undistort", 'button', "Keep saved grid", 'checkbutton'),
                     )
         w, b = Widgets.build_info(captions, orientation=orientation)
         self.w.update(b)
@@ -296,6 +308,11 @@ class Reproject(GingaPlugin.LocalPlugin):
         b.set_wcs.set_tooltip("Click to save channel image as reprojection WCS")
         b.undistort.add_callback('activated', self.reproject_cb, True)
         b.undistort.set_tooltip("Click to correct SIP distortion")
+        b.keep_saved_grid.set_state(self._same_grid)
+        b.keep_saved_grid.set_tooltip(
+            "Reproject onto the pixel grid of the saved image (its size "
+            "and pixels; what falls outside of it is cut off)")
+        b.keep_saved_grid.add_callback('activated', self.same_grid_cb)
         #b.undistort.set_enabled(False)
 
         captions = (("Type:", 'label', "Reproject type", 'combobox'),
@@ -390,12 +407,16 @@ class Reproject(GingaPlugin.LocalPlugin):
             self.w.undistort.set_enabled(image.wcs.wcs.sip is not None)
 
     def reproject(self, image, name=None, undistort_sip=False, cache_dir=None,
-                  order=None, progress_cb=None, ev_intr=None):
+                  order=None, progress_cb=None, ev_intr=None, same_grid=None):
         """Reproject `image` (to the saved WCS, or without its SIP
         distortion if `undistort_sip`).  `order` is the setting of the
         "Order" control (read from it if `None`); `progress_cb` and
-        `ev_intr` are as for `reproject_in_strips`.  Returns an AstroImage.
+        `ev_intr` are as for `reproject_in_strips`.  If `same_grid` (the
+        "Keep saved grid" setting if `None`), the result is on the pixel
+        grid of the saved image.  Returns an AstroImage.
         """
+        if same_grid is None:
+            same_grid = self._same_grid
         if image is None or image.wcs is None:
             self.fv.show_error("Reproject: null target image or WCS")
             return
@@ -408,13 +429,19 @@ class Reproject(GingaPlugin.LocalPlugin):
             proj_out.sip = None
             proj_out.cpdis1 = proj_out.cpdis2 = None
             proj_out.det2im1 = proj_out.det2im2 = None
+            same_grid = False
+        elif same_grid:
+            # exactly the WCS and size of the saved image
+            proj_out = self.img_out.wcs.wcs.celestial.deepcopy()
+            shape = self.img_out.get_data().shape[:2]
         else:
             # the projection, reference point and orientation of the
             # saved WCS, at the pixel scale of the image
             proj_out = scaled_wcs(self.img_out.wcs.wcs, wcs_in)
 
-        # an output grid that holds all of the reprojected image
-        proj_out, shape = fit_output_wcs(wcs_in, data_in.shape, proj_out)
+        if not same_grid:
+            # an output grid that holds all of the reprojected image
+            proj_out, shape = fit_output_wcs(wcs_in, data_in.shape, proj_out)
 
         _ch = _choose[self._proj_type]
         method = _ch['method']
@@ -430,13 +457,16 @@ class Reproject(GingaPlugin.LocalPlugin):
                                              proj_out, shape,
                                              progress_cb=progress_cb,
                                              ev_intr=ev_intr, **kwargs)
+        if same_grid and not np.any(mask > 0):
+            raise ValueError("the image does not overlap the saved image")
 
         # TODO: use mask (probably as alpha mask)
         hdu = fits.PrimaryHDU(data_out)
 
-        # Add WCS to the new image (the one it was reprojected to)
+        # Add WCS to the new image (the one it was reprojected to,
+        # with any SIP distortion of the saved image's)
         # TODO: carry over other keywords besides WCS?
-        hdu.header.update(proj_out.to_header())
+        hdu.header.update(proj_out.to_header(relax=True))
 
         if name is None:
             name = self.get_name(image.get('name'), cache_dir)
@@ -508,7 +538,7 @@ class Reproject(GingaPlugin.LocalPlugin):
         future.freeze(self.reproject, image, cache_dir=self.cache_dir,
                       undistort_sip=undistort_sip, order=order,
                       progress_cb=self._update_progress,
-                      ev_intr=self.ev_intr)
+                      ev_intr=self.ev_intr, same_grid=self._same_grid)
         future.add_callback('resolved', self._reproject_cont)
 
         # one reprojection at a time
@@ -538,6 +568,9 @@ class Reproject(GingaPlugin.LocalPlugin):
             path = os.path.join(cache_dir, name + '.fits')
             if not os.path.exists(path):
                 return name
+
+    def same_grid_cb(self, w, tf):
+        self._same_grid = tf
 
     def set_reprojection_cb(self, w, idx):
         self._proj_type = w.get_text()

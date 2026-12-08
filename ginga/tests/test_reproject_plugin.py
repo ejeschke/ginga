@@ -64,6 +64,7 @@ def _plugin(proj_type, param, ref=None):
     plugin.count = 1
     plugin.img_out = ref
     plugin._proj_type = proj_type
+    plugin._same_grid = False
     plugin.w = Bunch.Bunch(order=_Combo(param))
     return plugin
 
@@ -253,3 +254,55 @@ def test_reproject_other_frame(to_galactic):
     assert out.get_header()['CTYPE1'] == ref.get_header()['CTYPE1']
     _all_there(img, out)
     _center_maps_back(img, out)
+
+
+@pytest.mark.parametrize('ref_sip', [None, 1e-7])
+def test_reproject_same_grid(ref_sip):
+    # "Keep saved grid": the result is on the pixel grid of the saved image
+    # (its shape and WCS, including any SIP distortion), at its scale
+    shape = (100, 200)
+    img = _image(_wcs([150.01, 2.005], 30.0, 2e-4, shape), shape)
+    ref_shape = (300, 260)
+    ref = _image(_wcs([150.0, 2.0], 0.0, 1e-4, ref_shape, sip=ref_sip),
+                 ref_shape)
+    out = _plugin('interp', 'bilinear', ref=ref).reproject(
+        img, cache_dir=None, same_grid=True)
+    assert out.get_data().shape == ref_shape
+    w_out, w_ref = out.wcs.wcs, ref.wcs.wcs
+    np.testing.assert_allclose(w_out.wcs.crpix, w_ref.wcs.crpix)
+    np.testing.assert_allclose(w_out.pixel_scale_matrix,
+                               w_ref.pixel_scale_matrix)
+    assert (w_out.sip is None) == (ref_sip is None)
+    # the same sky position at every pixel as the saved image
+    y, x = np.mgrid[0:ref_shape[0]:10, 0:ref_shape[1]:10]
+    np.testing.assert_allclose(
+        w_out.pixel_to_world_values(x.ravel(), y.ravel()),
+        w_ref.pixel_to_world_values(x.ravel(), y.ravel()), atol=1e-10)
+    # (at 2x the image's resolution: about 4x its pixels, part cut off)
+    _all_there(img, out)
+    _center_maps_back(img, out)
+
+
+def test_reproject_same_grid_no_overlap():
+    shape = (100, 100)
+    img = _image(_wcs([151.0, 2.0], 0.0, 2e-4, shape), shape)
+    ref = _image(_wcs([150.0, 2.0], 0.0, 1e-4, shape), shape)
+    with pytest.raises(ValueError, match="does not overlap"):
+        _plugin('interp', 'bilinear', ref=ref).reproject(
+            img, cache_dir=None, same_grid=True)
+
+
+def test_strips_with_sip_output():
+    # strips of an output WCS with SIP distortion (e.g. the saved image's
+    # grid) give the same result as one call
+    shape = (200, 200)
+    w_in = _wcs([150.0, 2.0], 20.0, 1.5e-4, (150, 150))
+    data = np.random.default_rng(2).random((150, 150))
+    w_out = _wcs([150.0, 2.0], 0.0, 1e-4, shape, sip=4e-6)
+    fn = rp._choose['interp']['method']
+    whole, _ = fn((data, w_in), w_out, shape_out=shape)
+    strips, _ = rp.reproject_in_strips(fn, (data, w_in), w_out, shape,
+                                       min_rows=16)
+    # (to rounding: the distortion is computed from a shifted origin)
+    np.testing.assert_array_equal(np.isnan(strips), np.isnan(whole))
+    np.testing.assert_allclose(strips, whole, rtol=1e-9)
