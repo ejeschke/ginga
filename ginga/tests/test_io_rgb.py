@@ -231,11 +231,14 @@ RGB16 = RGB.astype(np.uint16) * 257
 @pytest.fixture(scope='module')
 def deep_dir(tmp_path_factory):
     """16-bit RGB and RGBA images (which Pillow reads as 8-bit), as PNG,
-    TIFF and PPM files, and 8-bit and 16-bit gray ones."""
-    import cv2
+    TIFF and PPM files, and 8-bit and 16-bit gray ones. (The 16-bit TIFF
+    and PPM files are written by OpenCv, so only if it is installed.)"""
     path = tmp_path_factory.mktemp('rgb16')
-    for name in ('RGB16.png', 'RGB16.tif', 'RGB16.ppm'):
-        cv2.imwrite(os.path.join(path, name), RGB16[..., ::-1])
+    io_rgb.write_png(os.path.join(path, 'RGB16.png'), RGB16)
+    if io_rgb.have_opencv:
+        import cv2
+        for name in ('RGB16.tif', 'RGB16.ppm'):
+            cv2.imwrite(os.path.join(path, name), RGB16[..., ::-1])
     rgba16 = np.dstack([RGB16, ALPHA.astype(np.uint16) * 257])
     io_rgb.write_png(os.path.join(path, 'RGBA16.png'), rgba16)
     Image.fromarray(RGB).save(os.path.join(path, 'RGB8.png'))
@@ -246,7 +249,10 @@ def deep_dir(tmp_path_factory):
 
 
 def test_pillow_reduces_depth(deep_dir):
-    for name in ('RGB16.png', 'RGB16.tif', 'RGB16.ppm', 'RGBA16.png'):
+    names = ['RGB16.png', 'RGBA16.png']
+    if io_rgb.have_opencv:
+        names += ['RGB16.tif', 'RGB16.ppm']
+    for name in names:
         assert io_rgb.file_reduces_depth(os.path.join(deep_dir, name)), name
     for name in ('RGB8.png', 'RGB8.tif', 'I16.png'):
         assert not io_rgb.file_reduces_depth(os.path.join(deep_dir, name))
