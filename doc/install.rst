@@ -28,7 +28,6 @@ REQUIRED
 Strongly recommended, because some features will not be available without it:
 
 * scipy
-* exifread
 
 Optionally, for opening `FITS <https://fits.gsfc.nasa.gov/>`_ files Ginga can
 use:

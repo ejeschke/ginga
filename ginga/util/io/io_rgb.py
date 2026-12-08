@@ -27,13 +27,6 @@ try:
 except ImportError:
     have_opencv = False
 
-# exifread library for getting metadata, in case we are using OpenCv
-try:
-    import exifread
-    have_exif = True
-except ImportError:
-    have_exif = False
-
 try:
     # for opening HEIC (Apple image) files)
     from pillow_heif import register_heif_opener
@@ -41,7 +34,6 @@ try:
 except ImportError:
     pass
 # For testing...
-#have_exif = False
 #have_opencv = False
 
 
@@ -259,38 +251,49 @@ class BaseRGBFileHandler(io_base.BaseIOHandler):
         return newdata
 
     def get_thumb(self, filepath):
-        if not have_exif:
-            raise Exception("Install exifread to use this method")
-
+        """Get the thumbnail embedded in the EXIF data of an image file, as
+        an array, or None if it has none."""
         try:
-            with open(filepath, 'rb') as in_f:
-                info = exifread.process_file(in_f)
-            buf = info['JPEGThumbnail']
+            with Image.open(filepath) as image_pil:
+                ifd1 = image_pil.getexif().get_ifd(ExifTags.IFD.IFD1)
+                # (the offset is from the TIFF header, which follows the
+                # 6 bytes of b'Exif\0\0')
+                offset = ifd1[0x0201]          # JPEGInterchangeFormat
+                length = ifd1[0x0202]          # JPEGInterchangeFormatLength
+                buf = image_pil.info['exif'][6 + offset:6 + offset + length]
+            with Image.open(BytesIO(buf)) as thumb_pil:
+                return np.array(thumb_pil)
 
         except Exception:
             return None
 
-        image = Image.open(BytesIO(buf))
-        data_np = np.array(image)
-        return data_np
+    def _get_header(self, image_pil, kwds):
+        if hasattr(image_pil, 'getexif'):
+            info = image_pil.getexif()
+            if info is not None:
+                for tag, value in info.items():
+                    kwd = TAGS.get(tag, tag)
+                    kwds[kwd] = value
 
-    def _getexif(self, filepath, kwds):
-        if have_exif:
-            try:
-                with open(filepath, 'rb') as in_f:
-                    info = exifread.process_file(in_f, details=False)
-                if info is not None:
-                    kwds.update(info)
-                    o_tag = 'Image Orientation'
-                    if o_tag in info:
-                        val = info[o_tag].values[0]
-                        kwds[o_tag] = val
-
-            except Exception as e:
-                self.logger.warning("Failed to get image metadata: %s" % (str(e)))
+                # the tags of the Exif IFD (e.g. ColorSpace, exposure)
+                # are in a separate directory
+                try:
+                    exif_ifd = info.get_ifd(ExifTags.IFD.Exif)
+                except Exception:
+                    exif_ifd = {}
+                for tag, value in exif_ifd.items():
+                    kwd = TAGS.get(tag, tag)
+                    if kwd == 'MakerNote':
+                        # (vendor specific binary data)
+                        continue
+                    kwds[kwd] = value
 
         else:
-            self.logger.warning("Please install 'exifread' module to get image metadata")
+            self.logger.warning("can't get EXIF data; no getexif() method")
+
+        # is there an embedded color profile?
+        if 'icc_profile' in image_pil.info:
+            kwds['icc_profile'] = image_pil.info['icc_profile']
 
     def get_buffer(self, data_np, header, format, output=None):
         """Get image as a buffer in (format).
@@ -475,10 +478,7 @@ class OpenCvFileHandler(BaseRGBFileHandler):
             kwds = Header()
             metadata['header'] = kwds
 
-        # OpenCv doesn't "do" image metadata, so we punt to exifread
-        # library (if installed)
-        self._getexif(filepath, kwds)
-        # and to Pillow for the color profile and the orientation
+        # OpenCv doesn't "do" image metadata, so we punt to Pillow
         self._get_pillow_info(filepath, kwds)
 
         data_np = self._reorder_array(data_np, metadata)
@@ -486,29 +486,17 @@ class OpenCvFileHandler(BaseRGBFileHandler):
         return data_np
 
     def _get_pillow_info(self, filepath, kwds):
-        """Get the ICC profile embedded in the file, and its EXIF
-        orientation and color space (if exifread didn't), with Pillow,
-        which reads them (but not the image data) also from files whose
-        data it can't read, e.g. 16-bit RGB PNG and TIFF files."""
+        """Get the metadata of the file (EXIF tags, embedded ICC profile)
+        with Pillow, which reads it (but not the image data) also from
+        files whose data it can't read, e.g. 16-bit RGB PNG and TIFF
+        files."""
         try:
             with Image.open(filepath) as image_pil:
-                icc_profile = image_pil.info.get('icc_profile', None)
-                if icc_profile:
-                    kwds['icc_profile'] = icc_profile
-                exif = image_pil.getexif()
-                orient = exif.get(ExifTags.Base.Orientation, None)
-                if (orient is not None and 'Orientation' not in kwds and
-                        'Image Orientation' not in kwds):
-                    kwds['Orientation'] = orient
-                if 'ColorSpace' not in kwds and 'EXIF ColorSpace' not in kwds:
-                    exif_ifd = exif.get_ifd(ExifTags.IFD.Exif)
-                    csp = exif_ifd.get(ExifTags.Base.ColorSpace, None)
-                    if csp is not None:
-                        kwds['ColorSpace'] = csp
+                self._get_header(image_pil, kwds)
 
         except Exception as e:
-            # e.g. a format Pillow doesn't know
-            self.logger.debug("Can't get color profile of '{}' with "
+            # e.g. a format Pillow doesn't know (a video)
+            self.logger.debug("Can't get the metadata of '{}' with "
                               "Pillow: {}".format(filepath, e))
 
     def _reorder_array(self, data_np, metadata=None):
@@ -726,34 +714,6 @@ class PillowFileHandler(BaseRGBFileHandler):
                      header=kwds)
 
         return data_obj
-
-    def _get_header(self, image_pil, kwds):
-        if hasattr(image_pil, 'getexif'):
-            info = image_pil.getexif()
-            if info is not None:
-                for tag, value in info.items():
-                    kwd = TAGS.get(tag, tag)
-                    kwds[kwd] = value
-
-                # the tags of the Exif IFD (e.g. ColorSpace, exposure)
-                # are in a separate directory
-                try:
-                    exif_ifd = info.get_ifd(ExifTags.IFD.Exif)
-                except Exception:
-                    exif_ifd = {}
-                for tag, value in exif_ifd.items():
-                    kwd = TAGS.get(tag, tag)
-                    if kwd == 'MakerNote':
-                        # (vendor specific binary data)
-                        continue
-                    kwds[kwd] = value
-
-        else:
-            self.logger.warning("can't get EXIF data; no getexif() method")
-
-        # is there an embedded color profile?
-        if 'icc_profile' in image_pil.info:
-            kwds['icc_profile'] = image_pil.info['icc_profile']
 
     def _imload(self, filepath, metadata):
         image_pil = Image.open(filepath)

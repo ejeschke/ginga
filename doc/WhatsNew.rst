@@ -4,6 +4,10 @@ What's New
 
 since 7.7.0 (unreleased)
 ========================
+- The RGB loaders read the metadata (EXIF tags) of images with Pillow;
+  ``exifread`` is no longer used (nor among the ``recommended`` extras).
+  The OpenCv loader now gives the same header keywords as the Pillow
+  loader (e.g. ``Orientation``, not exifread's ``Image Orientation``).
 - Deprecated the unused color management helpers of ``ginga.util.rgb_cms``
   (``to_image``, ``from_image``, ``convert_profile_pil``,
   ``convert_profile_pil_transform``, ``convert_profile_numpy``,
@@ -71,7 +75,7 @@ since 7.7.0 (unreleased)
     not converted when it was loaded, e.g. without a working profile, or
     with more than 8 bits per channel.
   * The OpenCv RGB loader gets the ICC profile embedded in an image (and
-    its EXIF color space, if exifread is not installed) with Pillow, also
+    its EXIF color space) with Pillow, also
     for 16-bit images; it ignored it, so the image was taken to be sRGB.
     A 16-bit image is still not converted when it is loaded, but its
     header gives its profile.

@@ -335,3 +335,21 @@ def test_auto_orient(tmp_path, how, orient):
     res = arr[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
     # (within a level, from the drawing)
     np.testing.assert_allclose(res.astype(int), exp, atol=1)
+
+
+def test_header_same(tmp_path):
+    # both loaders give the same metadata (with Pillow)
+    if not io_rgb.have_opencv:
+        pytest.skip("needs OpenCv")
+    exif = Image.Exif()
+    exif[0x0112] = 6                       # Orientation
+    exif[0x010f] = 'Ginga'                 # Make
+    exif.get_ifd(0x8769)[0xa001] = 1       # ColorSpace: sRGB
+    path = str(tmp_path / 'exif.jpg')
+    Image.fromarray(RGB).save(path, exif=exif)
+    hdrs = [cls(logger).load_file(path).get_header()
+            for cls in (io_rgb.PillowFileHandler, io_rgb.OpenCvFileHandler)]
+    assert dict(hdrs[0]) == dict(hdrs[1])
+    assert hdrs[1]['Orientation'] == 6
+    assert hdrs[1]['Make'] == 'Ginga'
+    assert hdrs[1]['ColorSpace'] == 1
