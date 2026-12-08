@@ -225,6 +225,8 @@ plugins = [
           enabled=True),
     Bunch(module='Collage', workspace='dialogs', category='Utils', ptype='local',
           enabled=True),
+    Bunch(module='Reproject', workspace='dialogs', category='Utils',
+          ptype='local', enabled=True),
     Bunch(module='FBrowser', tab='Open File', workspace='right',
           name="FBrowser[G]", menu="Open File [G]", start=False,
           category='Utils', ptype='global', singleton=False, enabled=True),

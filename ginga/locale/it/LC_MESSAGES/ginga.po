@@ -3616,3 +3616,83 @@ msgid ""
 "Position angle of the major axis, degrees counter-clockwise from +X (gaussian2d fitting only)"
 msgstr ""
 "Angolo di posizione dell'asse maggiore, in gradi in senso antiorario da +X (solo fitting gaussian2d)"
+
+#: ginga/rv/plugins/Reproject.py
+msgid "Reproject"
+msgstr "Riproietta"
+
+#: ginga/rv/plugins/Reproject.py
+msgid "Set WCS"
+msgstr "Imposta WCS"
+
+#: ginga/rv/plugins/Reproject.py
+msgid "Undistort"
+msgstr "Correggi distorsione"
+
+#: ginga/rv/plugins/Reproject.py
+msgid "Grid:"
+msgstr "Griglia:"
+
+#: ginga/rv/plugins/Reproject.py
+msgid "Order:"
+msgstr "Ordine:"
+
+#: ginga/rv/plugins/Reproject.py
+msgid "Kernel:"
+msgstr "Nucleo:"
+
+#: ginga/rv/plugins/Reproject.py
+msgid "Image scale"
+msgstr "Scala dell'immagine"
+
+#: ginga/rv/plugins/Reproject.py
+msgid "Saved grid"
+msgstr "Griglia salvata"
+
+#: ginga/rv/plugins/Reproject.py
+msgid "Saved grid, extended"
+msgstr "Griglia salvata, estesa"
+
+#: ginga/rv/plugins/Reproject.py
+msgid "Click to reproject channel image using saved WCS"
+msgstr "Clicca per riproiettare l'immagine del canale sul WCS salvato"
+
+#: ginga/rv/plugins/Reproject.py
+msgid "Click to save channel image as reprojection WCS"
+msgstr "Clicca per salvare l'immagine del canale come WCS di riproiezione"
+
+#: ginga/rv/plugins/Reproject.py
+msgid "Click to remove the distortion of the image's WCS (SIP, or HST lookup tables)"
+msgstr "Clicca per rimuovere la distorsione del WCS dell'immagine (SIP, o tabelle di HST)"
+
+#: ginga/rv/plugins/Reproject.py
+msgid "Set type of reprojection"
+msgstr "Imposta il tipo di riproiezione"
+
+#: ginga/rv/plugins/Reproject.py
+msgid "Pixel grid of the reprojected image: the saved WCS at the image's pixel scale, the saved image's grid (clipped to it), or the saved image's grid extended to hold all of the image"
+msgstr "Griglia di pixel dell'immagine riproiettata: il WCS salvato alla scala dei pixel dell'immagine, la griglia dell'immagine salvata (ritagliata su di essa) o la griglia dell'immagine salvata estesa per contenere tutta l'immagine"
+
+#: ginga/rv/plugins/Reproject.py
+msgid "Stop the reprojection"
+msgstr "Ferma la riproiezione"
+
+#: ginga/rv/plugins/Reproject.py
+msgid "WCS set"
+msgstr "WCS impostato"
+
+#: ginga/rv/plugins/Reproject.py
+msgid "Working..."
+msgstr "In corso..."
+
+#: ginga/rv/plugins/Reproject.py
+msgid "Stopping..."
+msgstr "Arresto in corso..."
+
+#: ginga/rv/plugins/Reproject.py
+msgid "Stopped"
+msgstr "Fermato"
+
+#: ginga/rv/plugins/Reproject.py
+msgid "reproject error: {}"
+msgstr "errore di riproiezione: {}"
