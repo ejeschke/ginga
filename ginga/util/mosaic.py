@@ -22,6 +22,15 @@ class MosaicInterrupted(Exception):
     pass
 
 
+def fill_value(dtype):
+    """Return the value for pixels of a mosaic not covered by a tile:
+    NaN for floating point data and 0 for integer data (which can't
+    hold a NaN)."""
+    if issubclass(np.dtype(dtype).type, np.floating):
+        return np.nan
+    return 0
+
+
 def get_warp_indexes(shape_in, wcs_in, wcs_out):
     """Get numpy index arrays to warp an image into another projection.
 
@@ -147,10 +156,7 @@ def warp_image(data_in, wcs_in, wcs_out, fill=None, step=16):
 
     if fill is None:
         # select a suitable fill value if one is not provided
-        if issubclass(data_in.dtype.type, np.floating):
-            fill = np.nan
-        else:
-            fill = 0
+        fill = fill_value(data_in.dtype)
 
     data_out = np.full((new_ht, new_wd, 2), fill, dtype=data_in.dtype)
     data_out[..., 0][valid] = data_in[yi, xi]
@@ -572,7 +578,8 @@ class ImageMosaicer(Callback.Callbacks):
                              update_minmax=True, max_expand_pct=None,
                              annotate_images=False, annotate_color='pink',
                              annotate_fontsize=10.0, ann_fits_kwd=None,
-                             ann_tag_pfx='ann_', num_threads=1)
+                             ann_tag_pfx='ann_', num_threads=1,
+                             alpha_layer=True)
 
         # these are updated in prepare_mosaic() and represent measurements
         # on the reference image
@@ -582,6 +589,11 @@ class ImageMosaicer(Callback.Callbacks):
         self.scale_x = 1.0
         self.scale_y = 1.0
         self.baseimage = None
+        # the value of pixels not covered by a tile
+        self.fill = np.nan
+        # which pixels are covered by a tile, when the mosaic has no
+        # alpha layer to tell
+        self._covered = None
 
         for name in ['progress', 'finished']:
             self.enable_callback(name)
@@ -601,10 +613,10 @@ class ImageMosaicer(Callback.Callbacks):
         data_np = ref_image.get_data()
         dtype = data_np.dtype
         #dtype = None
-        if issubclass(dtype.type, np.floating):
-            fill = np.nan
-        else:
-            fill = 0
+        fill = fill_value(dtype)
+        self.fill = fill
+        # an alpha layer (0 where there is no tile) or just the data
+        alpha = 0 if self.t_['alpha_layer'] else None
         fov_deg = self.t_['fov_deg']
 
         if self.t_['match_bg']:
@@ -622,7 +634,9 @@ class ImageMosaicer(Callback.Callbacks):
         px_scale = (math.fabs(cdelt1), math.fabs(cdelt2))
         cdbase = [np.sign(cdelt1), np.sign(cdelt2)]
 
-        if not self.t_['reuse_image'] or self.baseimage is None:
+        if (not self.t_['reuse_image'] or self.baseimage is None or
+                (self.baseimage.get_data().ndim == 3) != (alpha is not None) or
+                self.baseimage.get_data().dtype != dtype):
             self.logger.debug("creating blank image to hold mosaic")
             # GC old mosaic
             self.baseimage = None
@@ -633,7 +647,7 @@ class ImageMosaicer(Callback.Callbacks):
                                                    logger=self.logger,
                                                    pfx='mosaic',
                                                    dtype=dtype,
-                                                   alpha=0, fill=fill)
+                                                   alpha=alpha, fill=fill)
         else:
             # <-- reuse image (faster)
             self.logger.debug("Reusing previous mosaic image")
@@ -641,7 +655,13 @@ class ImageMosaicer(Callback.Callbacks):
                              fov_deg, px_scale, rot_deg,
                              cdbase=cdbase,
                              logger=self.logger,
-                             pfx='mosaic', alpha=0, fill=fill)
+                             pfx='mosaic', alpha=alpha, fill=fill)
+
+        if alpha is None:
+            wd, ht = self.baseimage.get_size()
+            self._covered = np.zeros((ht, wd), dtype=bool)
+        else:
+            self._covered = None
 
         header = self.baseimage.get_header()
 
@@ -838,14 +858,31 @@ class ImageMosaicer(Callback.Callbacks):
 
         # fit image piece into our array
         try:
-            if self.t_['merge']:
-                mydata[ylo:yhi, xlo:xhi, ...] += rotdata[0:ht, 0:wd, ...]
+            # (tiles always have an alpha layer, which is 0 outside of the
+            # tile's data)
+            tile_data = rotdata[0:ht, 0:wd, 0]
+            tile_alpha = rotdata[0:ht, 0:wd, 1]
+            tile_cov = tile_alpha > 0
+            dst = mydata[ylo:yhi, xlo:xhi, ...]
+            if mydata.ndim == 3:
+                # the alpha layer of the mosaic says what is covered
+                dst_data, dst_alpha = dst[..., 0], dst[..., 1]
+                covered = dst_alpha > 0
             else:
-                # only fill pixels that are still empty
-                dst = mydata[ylo:yhi, xlo:xhi, ...]
-                mask = (dst[..., 1] <= 0.0)
-                np.copyto(dst, rotdata[0:ht, 0:wd, ...],
-                          where=mask[..., np.newaxis])
+                dst_data, dst_alpha = dst, None
+                covered = self._covered[ylo:yhi, xlo:xhi]
+
+            if self.t_['merge']:
+                # add the data where it overlaps
+                both = tile_cov & covered
+                dst_data[both] += tile_data[both]
+            # and fill the pixels that are still empty
+            new = tile_cov & ~covered
+            np.copyto(dst_data, tile_data, where=new)
+            if dst_alpha is not None:
+                np.copyto(dst_alpha, tile_alpha, where=new)
+            else:
+                covered |= tile_cov
 
         except Exception as e:
             self.logger.error("Error fitting tile: %s" % (str(e)))
@@ -897,12 +934,20 @@ class ImageMosaicer(Callback.Callbacks):
 
         self.logger.debug("expanding mosaic to %dx%d" % (new_wd, new_ht))
         mydata = self.baseimage._get_data()
-        new_data = np.full((new_ht, new_wd, 2), np.nan, dtype=mydata.dtype)
-        new_data[..., 1] = 0.0
+        new_data = np.full((new_ht, new_wd) + mydata.shape[2:], self.fill,
+                           dtype=mydata.dtype)
+        if mydata.ndim == 3:
+            new_data[..., 1] = 0
 
         # place current data into new data
         new_data[ny1_off:ny1_off + myht, nx1_off:nx1_off + mywd] = mydata
         self.baseimage._data = new_data
+
+        if self._covered is not None:
+            new_cov = np.zeros((new_ht, new_wd), dtype=bool)
+            new_cov[ny1_off:ny1_off + myht,
+                    nx1_off:nx1_off + mywd] = self._covered
+            self._covered = new_cov
 
         kwds = dict(NAXIS1=new_wd, NAXIS2=new_ht)
         if (nx1_off > 0) or (ny1_off > 0):
@@ -968,6 +1013,7 @@ class ImageMosaicer(Callback.Callbacks):
         The next call to ```mosaic`` will create a new mosaic.
         """
         self.baseimage = None
+        self._covered = None
         self.image_list = []
         self.ingest_count = 0
         self.total_images = 0

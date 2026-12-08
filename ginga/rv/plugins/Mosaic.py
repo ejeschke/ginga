@@ -46,6 +46,14 @@ The "Num Threads" box sets how many threads are used to load the files and
 to transform the tiles.  The "Stop" button stops the loading or mosaicing;
 the tiles mosaiced until then are kept.
 
+"Alpha layer" gives the mosaic an alpha (transparency) layer that is
+transparent where no tile covers it, so the gaps between tiles show the
+viewer's background.  Without it, the mosaic has the same dimensions as the
+tiles (e.g. a 2D image, which is what you want to save it to a FITS file),
+and the gaps hold a fill value: NaN for floating point data, or 0 for
+integer data (which can't hold a NaN).  It takes effect with the next new
+mosaic.
+
 **Difference from `Collage` plugin**
 
 - Allocates a single large array to hold all the mosaic contents
@@ -88,7 +96,8 @@ class Mosaic(GingaPlugin.LocalPlugin):
                                    allow_expand=True, expand_pad_deg=0.01,
                                    max_center_deg_delta=2.0,
                                    make_thumbs=True, reuse_image=False,
-                                   mosaic_method='simple', ann_fits_kwd=None)
+                                   mosaic_method='simple', ann_fits_kwd=None,
+                                   alpha_layer=True)
         self.settings.load(onError='silent')
 
         self.mosaicer = ImageMosaicer(self.logger, settings=self.settings)
@@ -154,6 +163,7 @@ class Mosaic(GingaPlugin.LocalPlugin):
              'set_num_threads', 'entryset'),
             ("Merge data", 'checkbutton', "Drop new", 'checkbutton',
              "Allow expansion", 'checkbutton'),
+            ("Alpha layer", 'checkbutton'),
         ]
         w, b = Widgets.build_info(captions, orientation=orientation)
         self.w.update(b)
@@ -224,6 +234,13 @@ class Mosaic(GingaPlugin.LocalPlugin):
         b.drop_new.set_tooltip(_tr("Dropping files on image starts a new mosaic"))
         b.drop_new.set_state(drop_new)
         b.drop_new.add_callback('activated', self.drop_new_cb)
+
+        alpha_layer = self.settings.get('alpha_layer', True)
+        b.alpha_layer.set_tooltip(_tr("Make the mosaic transparent where "
+                                      "there is no tile (takes effect "
+                                      "with a new mosaic)"))
+        b.alpha_layer.set_state(alpha_layer)
+        b.alpha_layer.add_callback('activated', self.alpha_layer_cb)
 
         fr.set_widget(w)
         vbox.add_widget(fr, stretch=0)
@@ -605,6 +622,9 @@ class Mosaic(GingaPlugin.LocalPlugin):
 
     def mosaic_hdus_cb(self, w, tf):
         self.settings.set(mosaic_hdus=tf)
+
+    def alpha_layer_cb(self, w, tf):
+        self.settings.set(alpha_layer=tf)
 
     def set_mosaic_method_cb(self, w, idx):
         method = w.get_text()
