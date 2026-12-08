@@ -113,7 +113,9 @@ class AstropyWCS(common.BaseWCS):
             raise common.WCSError(e)
 
         if isinstance(c, coordinates.SkyCoord):
-            radec = (c.ra.deg, c.dec.deg)
+            # (the longitude and latitude of any frame, e.g. galactic)
+            r = c.data.represent_as(coordinates.UnitSphericalRepresentation)
+            radec = (r.lon.deg, r.lat.deg)
         else:  # list of Quantity (e.g., from primary header)
             radec = (c[0].value, c[1].value)
 

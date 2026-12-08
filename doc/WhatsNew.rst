@@ -4,6 +4,15 @@ What's New
 
 since 7.7.0 (unreleased)
 ========================
+- Fixed the ``starlink`` WCS wrapper, which now gives the same results
+  as the ``astropy`` one: the world coordinates of points (and those it
+  converts to points) are in the coordinate system of the header (it gave
+  ICRS ones, but took ones in the system of the header, so that e.g.
+  catalog markers and the WCS axes were wrong for a galactic or an FK4
+  image), with the spectral axis (in SI units), ``spectral_coord()``
+  works, and ``datapt_to_system()`` gives a SkyCoord.  It reads the FITS
+  cards of the header as astropy writes them.  The ``astropy_ape14``
+  wrapper's ``pixtoradec()`` now works for a galactic image.
 - Removed the WCS wrappers for the ``kapteyn`` and ``astLib`` packages:
   Kapteyn has not had a release on PyPI since 2016 (nor one for a Python
   newer than 3.10), and astLib's WCS now uses astropy's.  The WCS packages

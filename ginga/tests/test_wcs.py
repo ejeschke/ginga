@@ -369,12 +369,10 @@ def test_vectorized_2d(modname):
     xy = img.wcs.wcspt_to_datapt(radec_deg_v1)
     assert_allclose(xy, xy_v1, atol=7e-5)
 
+    # (a SkyCoord)
     gal = img.wcs.datapt_to_system(xy_v1, system='galactic')
-    if modname in ('astropy', 'astropy_ape14'):
-        assert_allclose(gal.l.degree, gal_v1[:, 0])
-        assert_allclose(gal.b.degree, gal_v1[:, 1])
-    else:
-        assert_allclose(gal, gal_v1, rtol=1e-4)
+    assert_allclose(gal.l.degree, gal_v1[:, 0], rtol=1e-7)
+    assert_allclose(gal.b.degree, gal_v1[:, 1], rtol=1e-6)
 
 
 @pytest.mark.parametrize('modname', _wcsmods)
@@ -389,9 +387,7 @@ def test_scalar_3d(modname):
     vel_v1 = -159000.00382
 
     c = img.spectral_coord(idxs)
-    if modname == 'starlink':
-        assert_allclose(c, vel_v1 * 1e-3)
-    elif modname == 'astropy_ape14':
+    if modname == 'astropy_ape14':
         # TODO: Remove rtol with load_header() is fixed.
         assert_allclose(c, vel_v1, rtol=0.03)
     else:
@@ -432,22 +428,16 @@ def test_vectorized_3d(modname):
     assert (np.allclose(radec[:, 0], radec_deg_v1[:, 0]) or
             np.allclose(radec[:, 0], radec_deg_v1[:, 0] + 360))
     assert_allclose(radec[:, 1], radec_deg_v1[:, 1], rtol=1e-4)
-    if modname == 'starlink':
-        with pytest.raises(IndexError):
-            radec[:, 2]
-    else:
-        assert_allclose(radec[:, 2], vel_v1, rtol=1e-4)
+    assert_allclose(radec[:, 2], vel_v1, rtol=1e-4)
 
     xy = img.wcs.wcspt_to_datapt(radec_deg_v1, naxispath=nxp)
     assert_allclose(xy[:, :2], xy_v1, atol=3e-6)
 
+    # (a SkyCoord)
     gal = img.wcs.datapt_to_system([(0, 0, 0), (120, 100, 0)],
                                    system='galactic')
-    if modname in ('astropy', 'astropy_ape14'):
-        assert_allclose(gal.l.degree, gal_v1[:, 0])
-        assert_allclose(gal.b.degree, gal_v1[:, 1])
-    else:
-        assert_allclose(gal, gal_v1, rtol=1e-4)
+    assert_allclose(gal.l.degree, gal_v1[:, 0], rtol=1e-7)
+    assert_allclose(gal.b.degree, gal_v1[:, 1], rtol=1e-6)
 
 
 def test_fixheader():
@@ -492,3 +482,115 @@ def test_get_coord_sys_name(hdr, val):
     assert wcsmod.common.get_coord_system_name(hdr) == val
 
 # END
+
+
+# ---- The same results from each WCS package ----
+
+def _wcs(modname, header):
+    """A WCS wrapper of package `modname` for `header`, or skip."""
+    if modname not in img_dict:
+        pytest.skip("WCS '{}' not available".format(modname))
+    from ginga.util.wcsmod import common
+    w = common.custom_wcs[modname].wrapper_class(_logger)
+    hdr = AstroImage.AstroHeader()
+    for kwd, val in header.items():
+        hdr[kwd] = val
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        w.load_header(hdr)
+    return w
+
+
+_base2d = dict(NAXIS=2, NAXIS1=100, NAXIS2=100,
+               CTYPE1='RA---TAN', CTYPE2='DEC--TAN',
+               CRVAL1=150.0, CRVAL2=2.0, CRPIX1=50.0, CRPIX2=50.0,
+               CDELT1=-0.001, CDELT2=0.001, CUNIT1='deg', CUNIT2='deg',
+               RADESYS='FK5', EQUINOX=2000.0)
+_systems2d = {
+    'fk5': _base2d,
+    'fk4': dict(_base2d, RADESYS='FK4', EQUINOX=1950.0),
+    'icrs': {k: v for k, v in dict(_base2d, RADESYS='ICRS').items()
+             if k != 'EQUINOX'},
+    'galactic': {k: v for k, v in dict(_base2d, CTYPE1='GLON-TAN',
+                                       CTYPE2='GLAT-TAN', CRVAL1=30.0,
+                                       CRVAL2=5.0).items()
+                 if k not in ('RADESYS', 'EQUINOX')},
+}
+
+
+@pytest.mark.parametrize('modname', _wcsmods)
+@pytest.mark.parametrize('system', list(_systems2d))
+def test_frame_round_trip(modname, system):
+    # the world coordinates are in the system of the header, both ways
+    hdr = _systems2d[system]
+    w = _wcs(modname, hdr)
+    assert w.coordsys == system
+    ref = _wcs('astropy', hdr)
+    pts = np.array([(10.0, 20.0), (80.0, 5.0)])
+    wcspt = w.datapt_to_wcspt(pts)
+    assert_allclose(wcspt, ref.datapt_to_wcspt(pts), rtol=0, atol=1e-9)
+    assert_allclose(w.wcspt_to_datapt(wcspt), pts, atol=1e-6)
+    lon, lat = w.pixtoradec(pts[0])
+    assert_allclose((lon, lat), wcspt[0], atol=1e-9)
+    assert_allclose(w.radectopix(lon, lat), pts[0], atol=1e-6)
+    # and converted to other systems (by different libraries: to 0.05")
+    for to_sys in ('icrs', 'galactic'):
+        assert_allclose(w.pixtosystem(pts[0], system=to_sys),
+                        ref.pixtosystem(pts[0], system=to_sys),
+                        rtol=0, atol=0.05 / 3600)
+        c = w.datapt_to_system(pts, system=to_sys)
+        cref = ref.datapt_to_system(pts, system=to_sys)
+        assert c.separation(cref).max().arcsec < 0.05
+
+
+@pytest.mark.parametrize('modname', _wcsmods)
+def test_spectral_coord_default(modname):
+    # (with the default coords='data', as AstroImage.spectral_coord())
+    img = img_dict.get(modname, {}).get('3d')
+    if img is None:
+        pytest.skip("WCS '{}' not available".format(modname))
+    c = img.spectral_coord()
+    rtol = 0.03 if modname == 'astropy_ape14' else 1e-7
+    assert_allclose(c, -154800.00382, rtol=rtol)
+
+
+@pytest.mark.parametrize('modname', _wcsmods)
+def test_header_with_other_items(modname):
+    # items that can't be FITS cards (e.g. of an RGB image with a WCS)
+    # are left out
+    hdr = dict(_base2d, SIMPLE=True, OBJECT="O'Brien field",
+               COMMENT='x' * 100, icc_profile=b'\x00\x01' * 50,
+               ExifImageWidth=100)
+    hdr['ESO DET CHIP'] = 'CCD1'
+    w = _wcs(modname, hdr)
+    assert w.has_valid_wcs()
+    assert_allclose(w.pixtoradec((10, 20)),
+                    _wcs('astropy', _base2d).pixtoradec((10, 20)),
+                    rtol=0, atol=1e-9)
+
+
+@pytest.mark.parametrize('modname', _wcsmods)
+def test_no_wcs(modname, caplog):
+    # a header without a WCS: no errors are logged
+    with caplog.at_level(logging.WARNING, logger=_logger.name):
+        w = _wcs(modname, dict(NAXIS=2, NAXIS1=10, NAXIS2=10, OBJECT='x'))
+    assert w.coordsys == 'raw'
+    assert caplog.text == ''
+
+
+@pytest.mark.parametrize('modname', _wcsmods)
+def test_wcsaxes(modname):
+    # WCSAxes (which converts both ways) draws the grid
+    w = _wcs(modname, _base2d)
+    from ginga.pilw.ImageViewPil import CanvasView
+    from ginga.canvas.CanvasObject import get_canvas_types
+    v = CanvasView(logger=_logger)
+    v.configure(200, 200)
+    img = AstroImage.AstroImage(logger=_logger)
+    img.set_data(np.zeros((100, 100), dtype=np.float32))
+    img.wcs = w
+    v.set_image(img)
+    axes = get_canvas_types().WCSAxes()
+    v.get_canvas().add(axes)
+    v.redraw_now(whence=0)
+    assert len(axes.objects) > 0
