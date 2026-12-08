@@ -454,7 +454,8 @@ class OpenCvFileHandler(BaseRGBFileHandler):
             raise ImageError("Install 'opencv' to be able to load images")
 
         # OpenCv supports high-bit depth multiband images if you use
-        # IMREAD_UNCHANGED, which also ignores the EXIF orientation.
+        # IMREAD_UNCHANGED, which also ignores the EXIF orientation (the
+        # data is not rotated: the viewer does it, see auto_orient()).
         # NOTE: IMREAD_UNCHANGED (-1) can't be combined with other flags:
         # e.g. adding IMREAD_IGNORE_ORIENTATION (128) gives 127, which
         # asks for a reduced size, color image
@@ -477,34 +478,30 @@ class OpenCvFileHandler(BaseRGBFileHandler):
         # OpenCv doesn't "do" image metadata, so we punt to exifread
         # library (if installed)
         self._getexif(filepath, kwds)
-        # and to Pillow for the color profile
-        self._get_color_info(filepath, kwds)
+        # and to Pillow for the color profile and the orientation
+        self._get_pillow_info(filepath, kwds)
 
         data_np = self._reorder_array(data_np, metadata)
 
-        # OpenCv added a feature to do auto-orientation when loading
-        # (see https://github.com/opencv/opencv/issues/4344)
-        # So reset these values to prevent auto-orientation from
-        # happening later
-        # NOTE: this is only needed if IMREAD_IGNORE_ORIENTATION
-        # (see above) is not working
-        kwds['Orientation'] = 1
-        kwds['Image Orientation'] = 1
-
         return data_np
 
-    def _get_color_info(self, filepath, kwds):
-        """Get the ICC profile embedded in the file and its EXIF color
-        space (if exifread didn't), with Pillow, which reads them (but not
-        the image data) also from files whose data it can't read, e.g.
-        16-bit RGB PNG and TIFF files."""
+    def _get_pillow_info(self, filepath, kwds):
+        """Get the ICC profile embedded in the file, and its EXIF
+        orientation and color space (if exifread didn't), with Pillow,
+        which reads them (but not the image data) also from files whose
+        data it can't read, e.g. 16-bit RGB PNG and TIFF files."""
         try:
             with Image.open(filepath) as image_pil:
                 icc_profile = image_pil.info.get('icc_profile', None)
                 if icc_profile:
                     kwds['icc_profile'] = icc_profile
+                exif = image_pil.getexif()
+                orient = exif.get(ExifTags.Base.Orientation, None)
+                if (orient is not None and 'Orientation' not in kwds and
+                        'Image Orientation' not in kwds):
+                    kwds['Orientation'] = orient
                 if 'ColorSpace' not in kwds and 'EXIF ColorSpace' not in kwds:
-                    exif_ifd = image_pil.getexif().get_ifd(ExifTags.IFD.Exif)
+                    exif_ifd = exif.get_ifd(ExifTags.IFD.Exif)
                     csp = exif_ifd.get(ExifTags.Base.ColorSpace, None)
                     if csp is not None:
                         kwds['ColorSpace'] = csp

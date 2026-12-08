@@ -10,7 +10,7 @@ import os
 
 import numpy as np
 import pytest
-from PIL import Image
+from PIL import Image, ImageOps
 
 from ginga.AstroImage import AstroImage
 from ginga.RGBImage import RGBImage
@@ -299,3 +299,39 @@ def test_filter_openers(deep_dir, monkeypatch):
     # without OpenCv, Pillow is offered
     monkeypatch.setattr(io_rgb, 'have_opencv', False)
     assert offered('RGB16.png') == names
+
+
+@pytest.mark.parametrize('how', ['pillow', 'opencv'])
+@pytest.mark.parametrize('orient', range(1, 9))
+def test_auto_orient(tmp_path, how, orient):
+    # an image with an EXIF orientation is shown upright
+    if how == 'opencv' and not io_rgb.have_opencv:
+        pytest.skip("needs OpenCv")
+    exif = Image.Exif()
+    exif[0x0112] = orient
+    path = str(tmp_path / 'orient.png')
+    Image.fromarray(RGB).save(path, exif=exif)
+    with Image.open(path) as image_pil:
+        exp = np.asarray(ImageOps.exif_transpose(image_pil).convert('RGB'))
+
+    cls = dict(pillow=io_rgb.PillowFileHandler,
+               opencv=io_rgb.OpenCvFileHandler)[how]
+    img = cls(logger).load_file(path)
+    # (the data is not rotated by the loader)
+    np.testing.assert_array_equal(img.get_data(), RGB)
+
+    v = CanvasView(logger=logger)
+    v.configure(200, 150)
+    v.set_bg(0.0, 0.0, 0.0)
+    v.enable_autozoom('off')
+    v.enable_autocuts('off')
+    v.enable_auto_orient(True)
+    v.set_image(img)
+    v.cut_levels(0, 255)
+    v.scale_to(1, 1)
+    v.redraw_now(whence=0)
+    arr = v.renderer.get_surface_as_array('RGB')
+    ys, xs = np.nonzero(np.any(arr != 0, axis=2))
+    res = arr[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+    # (within a level, from the drawing)
+    np.testing.assert_allclose(res.astype(int), exp, atol=1)
