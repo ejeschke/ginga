@@ -3603,3 +3603,83 @@ msgstr "峰值查找:"
 msgid ""
 "Position angle of the major axis, degrees counter-clockwise from +X (gaussian2d fitting only)"
 msgstr "长轴的位置角，自 +X 起逆时针方向的度数（仅限 gaussian2d 拟合）"
+
+#: ginga/rv/plugins/Reproject.py
+msgid "Reproject"
+msgstr "重投影"
+
+#: ginga/rv/plugins/Reproject.py
+msgid "Set WCS"
+msgstr "设置 WCS"
+
+#: ginga/rv/plugins/Reproject.py
+msgid "Undistort"
+msgstr "去畸变"
+
+#: ginga/rv/plugins/Reproject.py
+msgid "Grid:"
+msgstr "网格:"
+
+#: ginga/rv/plugins/Reproject.py
+msgid "Order:"
+msgstr "阶数:"
+
+#: ginga/rv/plugins/Reproject.py
+msgid "Kernel:"
+msgstr "核:"
+
+#: ginga/rv/plugins/Reproject.py
+msgid "Image scale"
+msgstr "图像比例"
+
+#: ginga/rv/plugins/Reproject.py
+msgid "Saved grid"
+msgstr "保存的网格"
+
+#: ginga/rv/plugins/Reproject.py
+msgid "Saved grid, extended"
+msgstr "保存的网格（扩展）"
+
+#: ginga/rv/plugins/Reproject.py
+msgid "Click to reproject channel image using saved WCS"
+msgstr "点击将通道图像重投影到保存的 WCS"
+
+#: ginga/rv/plugins/Reproject.py
+msgid "Click to save channel image as reprojection WCS"
+msgstr "点击将通道图像保存为重投影的目标 WCS"
+
+#: ginga/rv/plugins/Reproject.py
+msgid "Click to remove the distortion of the image's WCS (SIP, or HST lookup tables)"
+msgstr "点击去除图像 WCS 的畸变（SIP 或 HST 查找表）"
+
+#: ginga/rv/plugins/Reproject.py
+msgid "Set type of reprojection"
+msgstr "设置重投影类型"
+
+#: ginga/rv/plugins/Reproject.py
+msgid "Pixel grid of the reprojected image: the saved WCS at the image's pixel scale, the saved image's grid (clipped to it), or the saved image's grid extended to hold all of the image"
+msgstr "重投影图像的像素网格:按图像像素比例的保存的 WCS、保存图像的网格（裁剪到其范围），或扩展到容纳整幅图像的保存图像的网格"
+
+#: ginga/rv/plugins/Reproject.py
+msgid "Stop the reprojection"
+msgstr "停止重投影"
+
+#: ginga/rv/plugins/Reproject.py
+msgid "WCS set"
+msgstr "WCS 已设置"
+
+#: ginga/rv/plugins/Reproject.py
+msgid "Working..."
+msgstr "处理中..."
+
+#: ginga/rv/plugins/Reproject.py
+msgid "Stopping..."
+msgstr "正在停止..."
+
+#: ginga/rv/plugins/Reproject.py
+msgid "Stopped"
+msgstr "已停止"
+
+#: ginga/rv/plugins/Reproject.py
+msgid "reproject error: {}"
+msgstr "重投影错误: {}"

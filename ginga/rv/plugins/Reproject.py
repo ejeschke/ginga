@@ -424,13 +424,15 @@ class Reproject(GingaPlugin.LocalPlugin):
         vbox2.add_widget(w, stretch=0)
 
         b.reproject.add_callback('activated', self.reproject_cb, False)
-        b.reproject.set_tooltip("Click to reproject channel image using saved WCS")
+        b.reproject.set_tooltip(
+            _tr("Click to reproject channel image using saved WCS"))
         b.reproject.set_enabled(False)
         b.set_wcs.add_callback('activated', self.set_wcs_cb)
-        b.set_wcs.set_tooltip("Click to save channel image as reprojection WCS")
+        b.set_wcs.set_tooltip(
+            _tr("Click to save channel image as reprojection WCS"))
         b.undistort.add_callback('activated', self.reproject_cb, True)
-        b.undistort.set_tooltip("Click to remove the distortion of the "
-                                "image's WCS (SIP, or HST lookup tables)")
+        b.undistort.set_tooltip(_tr("Click to remove the distortion of the "
+                                    "image's WCS (SIP, or HST lookup tables)"))
         #b.undistort.set_enabled(False)
 
         captions = (("Type:", 'label', "Reproject type", 'combobox'),
@@ -448,9 +450,9 @@ class Reproject(GingaPlugin.LocalPlugin):
         hbox = Widgets.HBox()
         hbox.set_spacing(4)
         hbox.set_border_width(4)
-        btn = Widgets.Button("Stop")
+        btn = Widgets.Button(_tr("Stop"))
         btn.add_callback('activated', lambda w: self.stop_reproject())
-        btn.set_tooltip("Stop the reprojection")
+        btn.set_tooltip(_tr("Stop the reprojection"))
         btn.set_enabled(False)
         self.w.btn_stop = btn
         hbox.add_widget(btn, stretch=0)
@@ -461,7 +463,7 @@ class Reproject(GingaPlugin.LocalPlugin):
         cb = b.reproject_type
         for name in self._proj_types:
             cb.insert_alpha(name)
-        cb.set_tooltip("Set type of reprojection")
+        cb.set_tooltip(_tr("Set type of reprojection"))
         cb.add_callback('activated', self.set_reprojection_cb)
         idx = self._proj_types.index(self._proj_type)
         cb.set_index(idx)
@@ -472,10 +474,10 @@ class Reproject(GingaPlugin.LocalPlugin):
         for value, text in _grids:
             cb.append_text(_tr(text))
         cb.set_index([g[0] for g in _grids].index(self._grid))
-        cb.set_tooltip("Pixel grid of the reprojected image: the saved "
-                       "WCS at the image's pixel scale, the saved image's "
-                       "grid (clipped to it), or the saved image's grid "
-                       "extended to hold all of the image")
+        cb.set_tooltip(_tr("Pixel grid of the reprojected image: the saved "
+                           "WCS at the image's pixel scale, the saved image's "
+                           "grid (clipped to it), or the saved image's grid "
+                           "extended to hold all of the image"))
         cb.add_callback('activated', self.set_grid_cb)
 
         # stretch
@@ -493,10 +495,10 @@ class Reproject(GingaPlugin.LocalPlugin):
         btns.set_border_width(4)
         btns.set_spacing(4)
 
-        btn = Widgets.Button("Close")
+        btn = Widgets.Button(_tr("Close"))
         btn.add_callback('activated', lambda w: self.close())
         btns.add_widget(btn)
-        btn = Widgets.Button("Help")
+        btn = Widgets.Button(_tr("Help"))
         btn.add_callback('activated', lambda w: self.help())
         btns.add_widget(btn, stretch=0)
         btns.add_widget(Widgets.Label(''), stretch=1)
@@ -637,7 +639,7 @@ class Reproject(GingaPlugin.LocalPlugin):
         self.rpt_image.set_image(image)
         self.img_out = image
         self.w.reproject.set_enabled(True)
-        self.rpt_image.onscreen_message("WCS set", delay=1.0)
+        self.rpt_image.onscreen_message(_tr("WCS set"), delay=1.0)
 
     def _reproject_cont(self, future):
         self.fv.gui_do(self._reproject_done)
@@ -645,12 +647,12 @@ class Reproject(GingaPlugin.LocalPlugin):
             img_out = future.get_value()
 
         except ReprojectInterrupted:
-            self.fv.gui_do(self._set_status, "Stopped")
+            self.fv.gui_do(self._set_status, _tr("Stopped"))
             return
 
         except Exception as e:
             self.fv.gui_do(self._set_status, "")
-            self.fv.show_error("reproject error: {}".format(e))
+            self.fv.show_error(_tr("reproject error: {}").format(e))
             return
 
         self.fv.gui_do(self._set_status, "")
@@ -690,13 +692,13 @@ class Reproject(GingaPlugin.LocalPlugin):
         self.redo()
         self.w.btn_stop.set_enabled(True)
         self.w.progress.set_value(0.0)
-        self.w.status.set_text("Working...")
+        self.w.status.set_text(_tr("Working..."))
         self.fv.nongui_do_future(future)
 
     def stop_reproject(self):
         """Stop a reprojection (after the strip being done)."""
         self.ev_intr.set()
-        self.w.status.set_text("Stopping...")
+        self.w.status.set_text(_tr("Stopping..."))
 
     def get_name(self, name_in, cache_dir):
         found = False
@@ -722,7 +724,8 @@ class Reproject(GingaPlugin.LocalPlugin):
 
     def _adjust_orders(self):
         # (the label says what the choices are for this type)
-        self.w.lbl_order.set_text(_tr(_choose[self._proj_type]['label']))
+        text = _choose[self._proj_type]['label']
+        self.w.lbl_order.set_text(_tr(text))
         order = _choose[self._proj_type]['order']
         self.w.order.clear()
         for name in order:

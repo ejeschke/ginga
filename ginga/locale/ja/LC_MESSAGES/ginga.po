@@ -3663,3 +3663,83 @@ msgstr "ピーク検出:"
 msgid ""
 "Position angle of the major axis, degrees counter-clockwise from +X (gaussian2d fitting only)"
 msgstr "長軸の位置角。+X から反時計回りの度数（gaussian2d フィッティングのみ）"
+
+#: ginga/rv/plugins/Reproject.py
+msgid "Reproject"
+msgstr "再投影"
+
+#: ginga/rv/plugins/Reproject.py
+msgid "Set WCS"
+msgstr "WCS を設定"
+
+#: ginga/rv/plugins/Reproject.py
+msgid "Undistort"
+msgstr "歪み補正"
+
+#: ginga/rv/plugins/Reproject.py
+msgid "Grid:"
+msgstr "グリッド:"
+
+#: ginga/rv/plugins/Reproject.py
+msgid "Order:"
+msgstr "次数:"
+
+#: ginga/rv/plugins/Reproject.py
+msgid "Kernel:"
+msgstr "カーネル:"
+
+#: ginga/rv/plugins/Reproject.py
+msgid "Image scale"
+msgstr "画像のスケール"
+
+#: ginga/rv/plugins/Reproject.py
+msgid "Saved grid"
+msgstr "保存したグリッド"
+
+#: ginga/rv/plugins/Reproject.py
+msgid "Saved grid, extended"
+msgstr "保存したグリッド（拡張）"
+
+#: ginga/rv/plugins/Reproject.py
+msgid "Click to reproject channel image using saved WCS"
+msgstr "クリックすると、保存した WCS にチャンネル画像を再投影します"
+
+#: ginga/rv/plugins/Reproject.py
+msgid "Click to save channel image as reprojection WCS"
+msgstr "クリックすると、チャンネル画像を再投影先の WCS として保存します"
+
+#: ginga/rv/plugins/Reproject.py
+msgid "Click to remove the distortion of the image's WCS (SIP, or HST lookup tables)"
+msgstr "クリックすると、画像の WCS の歪み（SIP または HST のルックアップテーブル）を取り除きます"
+
+#: ginga/rv/plugins/Reproject.py
+msgid "Set type of reprojection"
+msgstr "再投影の種類を設定"
+
+#: ginga/rv/plugins/Reproject.py
+msgid "Pixel grid of the reprojected image: the saved WCS at the image's pixel scale, the saved image's grid (clipped to it), or the saved image's grid extended to hold all of the image"
+msgstr "再投影した画像のピクセルグリッド: 画像のピクセルスケールでの保存した WCS、保存した画像のグリッド（その範囲で切り取り）、または画像全体が入るよう拡張した保存した画像のグリッド"
+
+#: ginga/rv/plugins/Reproject.py
+msgid "Stop the reprojection"
+msgstr "再投影を停止"
+
+#: ginga/rv/plugins/Reproject.py
+msgid "WCS set"
+msgstr "WCS を設定しました"
+
+#: ginga/rv/plugins/Reproject.py
+msgid "Working..."
+msgstr "処理中..."
+
+#: ginga/rv/plugins/Reproject.py
+msgid "Stopping..."
+msgstr "停止中..."
+
+#: ginga/rv/plugins/Reproject.py
+msgid "Stopped"
+msgstr "停止しました"
+
+#: ginga/rv/plugins/Reproject.py
+msgid "reproject error: {}"
+msgstr "再投影エラー: {}"

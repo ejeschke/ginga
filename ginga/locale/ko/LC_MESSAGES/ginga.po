@@ -3603,3 +3603,83 @@ msgstr "피크 찾기:"
 msgid ""
 "Position angle of the major axis, degrees counter-clockwise from +X (gaussian2d fitting only)"
 msgstr "장축의 위치각, +X에서 반시계 방향으로의 도 (gaussian2d 피팅 전용)"
+
+#: ginga/rv/plugins/Reproject.py
+msgid "Reproject"
+msgstr "재투영"
+
+#: ginga/rv/plugins/Reproject.py
+msgid "Set WCS"
+msgstr "WCS 설정"
+
+#: ginga/rv/plugins/Reproject.py
+msgid "Undistort"
+msgstr "왜곡 보정"
+
+#: ginga/rv/plugins/Reproject.py
+msgid "Grid:"
+msgstr "격자:"
+
+#: ginga/rv/plugins/Reproject.py
+msgid "Order:"
+msgstr "차수:"
+
+#: ginga/rv/plugins/Reproject.py
+msgid "Kernel:"
+msgstr "커널:"
+
+#: ginga/rv/plugins/Reproject.py
+msgid "Image scale"
+msgstr "이미지 배율"
+
+#: ginga/rv/plugins/Reproject.py
+msgid "Saved grid"
+msgstr "저장된 격자"
+
+#: ginga/rv/plugins/Reproject.py
+msgid "Saved grid, extended"
+msgstr "저장된 격자, 확장"
+
+#: ginga/rv/plugins/Reproject.py
+msgid "Click to reproject channel image using saved WCS"
+msgstr "클릭하면 채널 이미지를 저장된 WCS로 재투영합니다"
+
+#: ginga/rv/plugins/Reproject.py
+msgid "Click to save channel image as reprojection WCS"
+msgstr "클릭하면 채널 이미지를 재투영 대상 WCS로 저장합니다"
+
+#: ginga/rv/plugins/Reproject.py
+msgid "Click to remove the distortion of the image's WCS (SIP, or HST lookup tables)"
+msgstr "클릭하면 이미지 WCS의 왜곡(SIP 또는 HST 조회 테이블)을 제거합니다"
+
+#: ginga/rv/plugins/Reproject.py
+msgid "Set type of reprojection"
+msgstr "재투영 종류 설정"
+
+#: ginga/rv/plugins/Reproject.py
+msgid "Pixel grid of the reprojected image: the saved WCS at the image's pixel scale, the saved image's grid (clipped to it), or the saved image's grid extended to hold all of the image"
+msgstr "재투영된 이미지의 픽셀 격자: 이미지의 픽셀 배율에서의 저장된 WCS, 저장된 이미지의 격자(그 범위로 잘림), 또는 이미지 전체가 들어가도록 확장한 저장된 이미지의 격자"
+
+#: ginga/rv/plugins/Reproject.py
+msgid "Stop the reprojection"
+msgstr "재투영 중지"
+
+#: ginga/rv/plugins/Reproject.py
+msgid "WCS set"
+msgstr "WCS 설정됨"
+
+#: ginga/rv/plugins/Reproject.py
+msgid "Working..."
+msgstr "작업 중..."
+
+#: ginga/rv/plugins/Reproject.py
+msgid "Stopping..."
+msgstr "중지하는 중..."
+
+#: ginga/rv/plugins/Reproject.py
+msgid "Stopped"
+msgstr "중지됨"
+
+#: ginga/rv/plugins/Reproject.py
+msgid "reproject error: {}"
+msgstr "재투영 오류: {}"
