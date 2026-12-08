@@ -729,7 +729,7 @@ class ScrolledViewPg(Widgets.AbstractScrollArea):
             # invert Y pct because of orientation of scrollbar
             pct_y = 1.0 - scroll_v_pct
 
-            self.viewer.pan_by_pct(pct_x, pct_y, pad=self.pad)
+            self.viewer.pan_by_scroll_pct(pct_x, pct_y, pad=self.pad)
 
             # This shouldn't be necessary, but seems to be
             self.viewer.redraw(whence=0)
@@ -752,7 +752,7 @@ class ScrolledViewPg(Widgets.AbstractScrollArea):
                 return
 
             self.set_thumb_percent(res.thm_pct_x, res.thm_pct_y)
-            pct_x, pct_y = res.pan_pct_x, 1.0 - res.pan_pct_y
+            pct_x, pct_y = res.scr_pct_x, 1.0 - res.scr_pct_y
             self.set_scroll_percent(pct_x, pct_y)
 
         finally:

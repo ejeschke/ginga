@@ -723,7 +723,7 @@ class ScrolledView(Gtk.Grid):
 
         self._adjusting = False
         self._scrolling = False
-        self.pad = 20
+        self.pad = 0
         self.sb_thickness = 20
         self.rng_x = 100.0
         self.rng_y = 100.0
@@ -768,8 +768,8 @@ class ScrolledView(Gtk.Grid):
             page_x, page_y = (float(res.thm_pct_x * 100),
                               float(res.thm_pct_y * 100))
             self.rng_x, self.rng_y = 100 - page_x, 100 - page_y
-            val_x, val_y = (float(res.pan_pct_x * self.rng_x),
-                            float((1.0 - res.pan_pct_y) * self.rng_y))
+            val_x, val_y = (float(res.scr_pct_x * self.rng_x),
+                            float((1.0 - res.scr_pct_y) * self.rng_y))
 
             upper_x, upper_y = 100.0, 100.0
 
@@ -795,11 +795,16 @@ class ScrolledView(Gtk.Grid):
             pos_x = self.hsb.get_adjustment().get_value()
             pos_y = self.vsb.get_adjustment().get_value()
 
-            pct_x = pos_x / float(self.rng_x)
-            # invert Y pct because of orientation of scrollbar
-            pct_y = 1.0 - (pos_y / float(self.rng_y))
+            # (an axis with no travel keeps its position)
+            res = self.viewer.calc_pan_pct(pad=self.pad)
+            pct_x, pct_y = res.scr_pct_x, res.scr_pct_y
+            if self.rng_x > 0:
+                pct_x = pos_x / float(self.rng_x)
+            if self.rng_y > 0:
+                # invert Y pct because of orientation of scrollbar
+                pct_y = 1.0 - (pos_y / float(self.rng_y))
 
-            self.viewer.pan_by_pct(pct_x, pct_y, pad=self.pad)
+            self.viewer.pan_by_scroll_pct(pct_x, pct_y, pad=self.pad)
 
             # This shouldn't be necessary, but seems to be
             self.viewer.redraw(whence=0)

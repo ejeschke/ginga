@@ -11,7 +11,7 @@ from io import BytesIO
 import numpy as np
 
 from ginga import Mixins, colors
-from ginga.util.viewer import ViewerBase
+from ginga.util.viewer import ViewerBase, scroll_pct, scroll_center
 from ginga.misc import Bunch, Settings
 from ginga.plot.Plotable import Plotable
 from ginga.canvas.CanvasObject import get_canvas_types
@@ -1095,7 +1095,7 @@ class PlotViewBase(ViewerBase):
 
         self.panset_xy(pan_x, pan_y)
 
-    def calc_pan_pct(self, pad=0, min_pct=0.0, max_pct=0.9):
+    def calc_pan_pct(self, pad=0, min_pct=0.0, max_pct=1.0):
         """Calculate values for vertical/horizontal panning by percentages
         from the current pan position.  Mostly used by scrollbar callbacks.
 
@@ -1105,7 +1105,8 @@ class PlotViewBase(ViewerBase):
             a padding amount in pixels to add to the limits when calculating
 
         min_pct : float (optional, range 0.0:1.0, defaults to 0.0)
-        max_pct : float (optional, range 0.0:1.0, defaults to 0.9)
+        max_pct : float (optional, range 0.0:1.0, defaults to 1.0)
+            limits of the length of a scrollbar thumb
 
         Returns
         -------
@@ -1115,11 +1116,16 @@ class PlotViewBase(ViewerBase):
             - rng_y : the range of Y of the limits (including padding)
             - vis_x : the visually shown range of X in the viewer
             - vis_y : the visually shown range of Y in the viewer
-            - thm_pct_x : the length of a X scrollbar arm as a ratio
-            - thm_pct_y : the length of a Y scrollbar arm as a ratio
-            - pan_pct_x : the pan position of X as a ratio
-            - pan_pct_y : the pan position of Y as a ratio
+            - thm_pct_x : the length of a X scrollbar thumb as a ratio
+            - thm_pct_y : the length of a Y scrollbar thumb as a ratio
+            - pan_pct_x : the pan position of X as a ratio (of the limits)
+            - pan_pct_y : the pan position of Y as a ratio (of the limits)
+            - scr_pct_x : the position of a X scrollbar thumb as a ratio
+              of its travel
+            - scr_pct_y : the position of a Y scrollbar thumb as a ratio
+              of its travel
 
+        See `ginga.ImageView.ImageViewBase.calc_pan_pct`.
         """
         limits = self.get_limits()
         pan_x, pan_y = self.get_pan()[:2]
@@ -1149,25 +1155,47 @@ class PlotViewBase(ViewerBase):
         x, y = arr.T
         x, y = x - pan_x, y - pan_y
 
-        # calculate the length of the slider arms as a ratio
+        x_lo, x_hi = np.min(x), np.max(x)
+        y_lo, y_hi = np.min(y), np.max(y)
+
+        # calculate the pan position as a ratio
         if rng_x == 0.0:
             pct_x = 1.0
-            xthm_pct = 1.0
         else:
             pct_x = min(max(0.0, abs(x_min) / rng_x), 1.0)
-            xthm_pct = max(min_pct, min(vis_x / rng_x, max_pct))
 
         if rng_y == 0.0:
             pct_y = 1.0
-            ythm_pct = 1.0
         else:
             pct_y = min(max(0.0, abs(y_min) / rng_y), 1.0)
-            ythm_pct = max(min_pct, min(vis_y / rng_y, max_pct))
+
+        # the length and position of the scrollbar thumbs, as ratios
+        xthm_pct, xscr_pct = scroll_pct(x_min, x_max, x_lo, x_hi,
+                                        min_pct, max_pct)
+        ythm_pct, yscr_pct = scroll_pct(y_min, y_max, y_lo, y_hi,
+                                        min_pct, max_pct)
 
         bnch = Bunch.Bunch(rng_x=rng_x, rng_y=rng_y, vis_x=vis_x, vis_y=vis_y,
                            thm_pct_x=xthm_pct, thm_pct_y=ythm_pct,
-                           pan_pct_x=pct_x, pan_pct_y=pct_y)
+                           pan_pct_x=pct_x, pan_pct_y=pct_y,
+                           scr_pct_x=xscr_pct, scr_pct_y=yscr_pct)
         return bnch
+
+    def pan_by_scroll_pct(self, pct_x, pct_y, pad=0):
+        """Pan to the position of scrollbar thumbs.  This method is
+        designed to be called by scrollbar callbacks.
+
+        See `ginga.ImageView.ImageViewBase.pan_by_scroll_pct`.
+        """
+        limits = self.get_limits()
+        (x_min, y_min), (x_max, y_max) = [lim[:2] for lim in limits]
+        x_min, y_min, x_max, y_max = (x_min - pad, y_min - pad,
+                                      x_max + pad, y_max + pad)
+        (x_lo, x_hi), (y_lo, y_hi) = self.get_ranges()
+
+        pan_x = scroll_center(x_min, x_max, x_lo, x_hi, pct_x)
+        pan_y = scroll_center(y_min, y_max, y_lo, y_hi, pct_y)
+        self.panset_xy(pan_x, pan_y)
 
     def pan_by_pct(self, pct_x, pct_y, pad=0):
         """Pan by a percentage of the data space. This method is designed

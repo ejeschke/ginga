@@ -1119,14 +1119,15 @@ class ScrolledView(QtGui.QAbstractScrollArea):
             hsb.setPageStep(page_h)
             vsb.setPageStep(page_v)
 
-            upper_h = max(1, self.range_h - page_h)
-            upper_v = max(1, self.range_v - page_v)
+            # (no travel if all of it is visible)
+            upper_h = max(0, self.range_h - page_h)
+            upper_v = max(0, self.range_v - page_v)
             hsb.setRange(0, upper_h)
             vsb.setRange(0, upper_v)
             self.upper_h, self.upper_v = upper_h, upper_v
 
-            val_h, val_v = (int(round(res.pan_pct_x * self.upper_h)),
-                            int(round((1.0 - res.pan_pct_y) * self.upper_v)))
+            val_h, val_v = (int(round(res.scr_pct_x * self.upper_h)),
+                            int(round((1.0 - res.scr_pct_y) * self.upper_v)))
             hsb.setValue(val_h)
             vsb.setValue(val_v)
 
@@ -1145,21 +1146,20 @@ class ScrolledView(QtGui.QAbstractScrollArea):
             res = self.viewer.calc_pan_pct(pad=self.pad)
             if res is None:
                 return
-            pct_x, pct_y = res.pan_pct_x, res.pan_pct_y
-            # pct_x, pct_y = None, None
+            pct_x, pct_y = res.scr_pct_x, res.scr_pct_y
 
             # Only adjust pan setting for axes that have changed
-            if dx != 0:
+            if dx != 0 and self.upper_h > 0:
                 hsb = self.horizontalScrollBar()
                 pos_x = float(hsb.value())
                 pct_x = pos_x / float(self.upper_h)
-            if dy != 0:
+            if dy != 0 and self.upper_v > 0:
                 vsb = self.verticalScrollBar()
                 pos_y = float(vsb.value())
                 # invert Y pct because of orientation of scrollbar
                 pct_y = 1.0 - (pos_y / float(self.upper_v))
 
-            self.viewer.pan_by_pct(pct_x, pct_y, pad=self.pad)
+            self.viewer.pan_by_scroll_pct(pct_x, pct_y, pad=self.pad)
 
             # This shouldn't be necessary, but seems to be
             self.viewer.redraw(whence=0)

@@ -21,7 +21,7 @@ from ginga import colors, trcalc
 from ginga.canvas import coordmap, transform
 from ginga.canvas.types.layer import DrawingCanvas
 from ginga.util import addons, vip
-from ginga.util.viewer import ViewerBase
+from ginga.util.viewer import ViewerBase, scroll_pct, scroll_center
 from ginga.fonts import font_asst
 
 __all__ = ['ImageViewBase']
@@ -2328,7 +2328,7 @@ class ImageViewBase(ViewerBase):
 
         self.panset_xy(pan_x, pan_y)
 
-    def calc_pan_pct(self, pad=0, min_pct=0.0, max_pct=0.9):
+    def calc_pan_pct(self, pad=0, min_pct=0.0, max_pct=1.0):
         """Calculate values for vertical/horizontal panning by percentages
         from the current pan position.  Mostly used by scrollbar callbacks.
 
@@ -2338,7 +2338,8 @@ class ImageViewBase(ViewerBase):
             a padding amount in pixels to add to the limits when calculating
 
         min_pct : float (optional, range 0.0:1.0, defaults to 0.0)
-        max_pct : float (optional, range 0.0:1.0, defaults to 0.9)
+        max_pct : float (optional, range 0.0:1.0, defaults to 1.0)
+            limits of the length of a scrollbar thumb
 
         Returns
         -------
@@ -2348,11 +2349,54 @@ class ImageViewBase(ViewerBase):
             - rng_y : the range of Y of the limits (including padding)
             - vis_x : the visually shown range of X in the viewer
             - vis_y : the visually shown range of Y in the viewer
-            - thm_pct_x : the length of a X scrollbar arm as a ratio
-            - thm_pct_y : the length of a Y scrollbar arm as a ratio
-            - pan_pct_x : the pan position of X as a ratio
-            - pan_pct_y : the pan position of Y as a ratio
+            - thm_pct_x : the length of a X scrollbar thumb as a ratio
+            - thm_pct_y : the length of a Y scrollbar thumb as a ratio
+            - pan_pct_x : the pan position of X as a ratio (of the limits)
+            - pan_pct_y : the pan position of Y as a ratio (of the limits)
+            - scr_pct_x : the position of a X scrollbar thumb as a ratio
+              of its travel
+            - scr_pct_y : the position of a Y scrollbar thumb as a ratio
+              of its travel
 
+        A scrollbar spans the limits and the visible range (the extent
+        is larger than the limits if the view is panned beyond them):
+        the thumb length is the ratio of the visible range to that, so it
+        fills the scrollbar (which can't move) when all of the limits are
+        visible, and the travel of the thumb goes from the visible range
+        at one end of that to the other end (see `pan_by_scroll_pct`).
+        """
+        res = self._scroll_geometry(pad)
+        x_min, x_max, y_min, y_max = res.x_min, res.x_max, res.y_min, res.y_max
+        x_lo, x_hi, y_lo, y_hi = res.x_lo, res.x_hi, res.y_lo, res.y_hi
+
+        # this is the range of X and Y of the entire image
+        # in the viewer (unscaled)
+        rng_x, rng_y = abs(x_max - x_min), abs(y_max - y_min)
+
+        # this is the *visually shown* range of X and Y
+        vis_x, vis_y = abs(x_hi - x_lo), abs(y_hi - y_lo)
+
+        # calculate the pan position as a ratio
+        pct_x = min(max(0.0, abs(x_min) / rng_x), 1.0) if rng_x > 0 else 0.5
+        pct_y = min(max(0.0, abs(y_min) / rng_y), 1.0) if rng_y > 0 else 0.5
+
+        # the length and position of the scrollbar thumbs, as ratios
+        xthm_pct, xscr_pct = scroll_pct(x_min, x_max, x_lo, x_hi,
+                                        min_pct, max_pct, tol=res.tol)
+        ythm_pct, yscr_pct = scroll_pct(y_min, y_max, y_lo, y_hi,
+                                        min_pct, max_pct, tol=res.tol)
+
+        bnch = Bunch.Bunch(rng_x=rng_x, rng_y=rng_y, vis_x=vis_x, vis_y=vis_y,
+                           thm_pct_x=xthm_pct, thm_pct_y=ythm_pct,
+                           pan_pct_x=pct_x, pan_pct_y=pct_y,
+                           scr_pct_x=xscr_pct, scr_pct_y=yscr_pct)
+        return bnch
+
+    def _scroll_geometry(self, pad):
+        """The extent of the limits (`x_min`, ...) and of the visible
+        range (`x_lo`, ...) in the coordinates of the scrollbars (unscaled,
+        and relative to the pan position), and the transform (`tr`) to them
+        from data coordinates.
         """
         limits = self.get_limits()
 
@@ -2379,25 +2423,43 @@ class ImageViewBase(ViewerBase):
         x_lo, x_hi = np.min(x), np.max(x)
         y_lo, y_hi = np.min(y), np.max(y)
 
-        # this is the range of X and Y of the entire image
-        # in the viewer (unscaled)
-        rng_x, rng_y = abs(x_max - x_min), abs(y_max - y_min)
+        # less travel than a pixel of the window is none (e.g. when the
+        # image is the size of the window, its edges and the window's can
+        # be a fraction of a pixel apart)
+        scale_x, scale_y = self.get_scale_xy()
+        tol = 1.0 / max(min(scale_x, scale_y), 1e-12)
 
-        # this is the *visually shown* range of X and Y
-        vis_x, vis_y = abs(x_hi - x_lo), abs(y_hi - y_lo)
+        return Bunch.Bunch(tr=tr, x_min=x_min, x_max=x_max,
+                           y_min=y_min, y_max=y_max,
+                           x_lo=x_lo, x_hi=x_hi, y_lo=y_lo, y_hi=y_hi,
+                           tol=tol)
 
-        # calculate the length of the slider arms as a ratio
-        xthm_pct = max(min_pct, min(vis_x / rng_x, max_pct))
-        ythm_pct = max(min_pct, min(vis_y / rng_y, max_pct))
+    def pan_by_scroll_pct(self, pct_x, pct_y, pad=0):
+        """Pan to the position of scrollbar thumbs.  This method is
+        designed to be called by scrollbar callbacks.
 
-        # calculate the pan position as a ratio
-        pct_x = min(max(0.0, abs(x_min) / rng_x), 1.0)
-        pct_y = min(max(0.0, abs(y_min) / rng_y), 1.0)
+        Parameters
+        ----------
+        pct_x : float (range 0.0 : 1.0)
+            Position of the X scrollbar thumb, as a ratio of its travel
 
-        bnch = Bunch.Bunch(rng_x=rng_x, rng_y=rng_y, vis_x=vis_x, vis_y=vis_y,
-                           thm_pct_x=xthm_pct, thm_pct_y=ythm_pct,
-                           pan_pct_x=pct_x, pan_pct_y=pct_y)
-        return bnch
+        pct_y : float (range 0.0 : 1.0)
+            Position of the Y scrollbar thumb, as a ratio of its travel
+
+        pad : int (optional, defaults to 0)
+            a padding amount in pixels to add to the limits when calculating
+
+        See `calc_pan_pct` for the extent of the scrollbars.  An axis
+        whose scrollbar can't move (all of it is visible) is not panned.
+        """
+        res = self._scroll_geometry(pad)
+        crd_x = scroll_center(res.x_min, res.x_max, res.x_lo, res.x_hi,
+                              pct_x, tol=res.tol)
+        crd_y = scroll_center(res.y_min, res.y_max, res.y_lo, res.y_hi,
+                              pct_y, tol=res.tol)
+
+        pan_x, pan_y = res.tr.from_((crd_x, crd_y))
+        self.panset_xy(pan_x, pan_y)
 
     def pan_by_pct(self, pct_x, pct_y, pad=0):
         """Pan by a percentage of the data space. This method is designed

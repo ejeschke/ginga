@@ -5,6 +5,13 @@ What's New
 since 7.7.0 (unreleased)
 ========================
 - The minimum version of numpy is now 2.1 (it was 1.26).
+- The scrollbars of a viewer behave as usual: when all of the image is
+  visible (e.g. zoomed to fit, or smaller than the window), their thumbs
+  fill them and can't move, and at either end of their travel an edge of
+  the image is at the edge of the window (the thumbs were at most 90% of
+  the scrollbars, and moved the pan position from one edge of the image
+  to the other).  ``calc_pan_pct()`` also gives the positions of the
+  thumbs, and ``pan_by_scroll_pct()`` pans to them.
 - Fixed the ``starlink`` WCS wrapper, which now gives the same results
   as the ``astropy`` one: the world coordinates of points (and those it
   converts to points) are in the coordinate system of the header (it gave

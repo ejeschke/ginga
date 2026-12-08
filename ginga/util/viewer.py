@@ -139,6 +139,43 @@ class ViewerBase(Callback.Callbacks):
         return self.allowed_modes is None or mode in self.allowed_modes
 
 
+def _scroll_extent(v_min, v_max, v_lo, v_hi):
+    # the extent of a scrollbar: the limits, and the visible range if the
+    # view goes beyond them
+    return min(v_min, v_lo), max(v_max, v_hi)
+
+
+def scroll_pct(v_min, v_max, v_lo, v_hi, min_pct=0.0, max_pct=1.0, tol=0.0):
+    """Return the length of a scrollbar thumb and its position (as a ratio
+    of its travel) for limits `v_min`..`v_max` and visible range
+    `v_lo`..`v_hi` along one axis.  A travel of `tol` or less is none:
+    the thumb fills the scrollbar.
+    """
+    e_lo, e_hi = _scroll_extent(v_min, v_max, v_lo, v_hi)
+    ext, vis = e_hi - e_lo, v_hi - v_lo
+    travel = ext - vis
+    if ext <= 0 or travel <= max(tol, ext * 1e-9):
+        # (all of it is visible)
+        return max_pct, 0.0
+    thm_pct = max(min_pct, min(vis / ext, max_pct))
+    scr_pct = min(max(0.0, (v_lo - e_lo) / travel), 1.0)
+    return thm_pct, scr_pct
+
+
+def scroll_center(v_min, v_max, v_lo, v_hi, scr_pct, tol=0.0):
+    """Return the center of the visible range along one axis for a
+    scrollbar thumb at `scr_pct` of its travel (see `scroll_pct`).
+    """
+    e_lo, e_hi = _scroll_extent(v_min, v_max, v_lo, v_hi)
+    vis = v_hi - v_lo
+    travel = (e_hi - e_lo) - vis
+    if travel <= max(tol, (e_hi - e_lo) * 1e-9):
+        # (the scrollbar can't move: keep the current position)
+        return (v_lo + v_hi) * 0.5
+    scr_pct = min(max(0.0, scr_pct), 1.0)
+    return e_lo + scr_pct * travel + vis * 0.5
+
+
 def register_viewer(vclass, priority=0):
     """Register a channel viewer.
 
