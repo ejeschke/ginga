@@ -2,14 +2,16 @@
 What's New
 ++++++++++
 
-since 7.7.0 (unreleased)
-========================
+ver 7.8.0 (2026.12.08)
+======================
 - The minimum version of numpy is now 2.1 (it was 1.26).
 - Fixed the position of a tap or a mouse wheel event in the Bokeh viewer
   (it was flipped vertically).
 - New ``bokeh`` and ``ipywidgets`` optional dependencies, for the viewers
   in Bokeh plots and Jupyter notebooks (``pip install ginga[bokeh]``,
   ``pip install ginga[ipywidgets]``).
+- The ``web`` optional dependency, for the ``pg`` web backend, is renamed
+  ``pg`` (``pip install ginga[pg]``).
 - The timers of the Jupyter notebook viewer run on the kernel's asyncio
   event loop (they used tornado's), without a periodic polling task.
 - ``ginga.util.evloop.get_ioloop()`` (tornado's IOLoop) is pending

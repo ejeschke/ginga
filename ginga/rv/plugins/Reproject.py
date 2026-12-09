@@ -136,9 +136,7 @@ from ginga.gw import Widgets, Viewers
 from ginga.util.wcsmod import common
 from ginga.locale.localize import _tr, N_
 
-__all__ = ['Reproject', 'astropy_wcs', 'has_distortion',
-           'fit_output_wcs', 'scaled_wcs',
-           'reproject_in_strips', 'ReprojectInterrupted']
+__all__ = ['Reproject']
 
 # for each type of reprojection: its function and the choices for its
 # parameter (`param`; none for 'exact') shown in the "Order" control
