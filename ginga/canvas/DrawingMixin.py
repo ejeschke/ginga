@@ -421,7 +421,7 @@ class DrawingMixin:
                 ## if obj.contains_pt((data_x, data_y)):
                 ##     contains.append(obj)
                 # update: check if objects bbox contains this point
-                x1, y1, x2, y2 = obj.get_llur()
+                x1, y1, x2, y2 = obj.get_edit_llur(viewer)
                 if (x1 <= data_x <= x2) and (y1 <= data_y <= y2):
                     contains.append(obj)
 

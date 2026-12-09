@@ -184,7 +184,8 @@ class CanvasObjectBase(Callback.Callbacks):
                 cr.draw_circle(cx, cy, r, fill=cr.fill)
 
     def draw_edit(self, cr, viewer):
-        bbox = self.get_bbox()
+        x1, y1, x2, y2 = self.get_edit_llur(viewer)
+        bbox = ((x1, y1), (x1, y2), (x2, y2), (x2, y1))
         cpoints = self.get_cpoints(viewer, points=bbox, no_rotate=True)
         bline = cr.set_line(color='cyan', linewidth=1, linestyle='dash')
         cr.draw_polygon(cpoints, line=bline)
@@ -504,7 +505,7 @@ class CanvasObjectBase(Callback.Callbacks):
         """
         scale = viewer.get_scale_min()
         ref_x, ref_y = self.get_center_pt()
-        xl, yl, xu, yu = self.get_llur()
+        xl, yl, xu, yu = self.get_edit_llur(viewer)
         offset = 8.0 / scale
         scl_x, scl_y = xl - offset, yl - offset
         rot_x, rot_y = xu + offset, yu + offset
@@ -554,6 +555,22 @@ class CanvasObjectBase(Callback.Callbacks):
     def get_llur(self):
         a, b = trcalc.get_bounds(self.get_data_points())
         return (a[0], a[1], b[0], b[1])
+
+    def get_edit_llur(self, viewer):
+        """
+        Get the bounds of this object as shown in `viewer`, for editing it:
+        the box drawn around it when it is selected, the positions of its
+        scale and rotate control points, and where it can be grabbed to be
+        moved.  By default the same as `get_llur`; an object whose extent
+        depends on the viewer (e.g. a text, whose size is in pixels)
+        overrides this.
+
+        Returns
+        -------
+        (x1, y1, x2, y2): the lower-left and upper-right corners, in data
+        coordinates.
+        """
+        return self.get_llur()
 
 
 # this is the data structure to which drawing classes are registered

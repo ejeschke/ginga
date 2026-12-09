@@ -10,6 +10,7 @@ import numpy as np
 from ginga.pilw.ImageViewPil import CanvasView
 from ginga.canvas.CanvasObject import get_canvas_types
 from ginga.AstroImage import AstroImage
+from ginga.misc.Bunch import Bunch
 
 
 class TestCanvas:
@@ -156,3 +157,86 @@ def test_pil_draws_fractional_line_widths():
     arr = viewer.renderer.get_surface_as_array('RGB')
     # the red line got drawn
     assert np.any(np.all(arr == (255, 0, 0), axis=-1))
+
+
+class TestTextEdit:
+    """The box and control points for editing a text fit the text as
+    drawn, not the nominal box of Text.get_llur()."""
+
+    def setup_method(self):
+        self.viewer = CanvasView(logger=logging.getLogger("TestTextEdit"))
+        self.viewer.configure(600, 400)
+        self.viewer.set_pan(500.0, 500.0)
+        self.dc = get_canvas_types()
+        self.canvas = self.dc.DrawingCanvas()
+        self.viewer.get_canvas().add(self.canvas)
+
+    def _text(self, **kwargs):
+        obj = self.dc.Text(400, 480, text='Ginga', fontsize=64, **kwargs)
+        self.canvas.add(obj)
+        return obj
+
+    def test_edit_llur_fits_text(self):
+        obj = self._text()
+        wd, ascent, descent = obj._get_text_metrics(self.viewer)
+        x1, y1, x2, y2 = obj.get_edit_llur(self.viewer)
+        # at scale 1 a data unit is a pixel; the text extends right of
+        # the anchor and from below its baseline (descent) to above it
+        assert x1 == pytest.approx(400)
+        assert x2 - x1 == pytest.approx(wd, abs=1)
+        assert y2 - y1 == pytest.approx(ascent + descent, abs=1)
+        assert y1 < 480 < y2
+        # much bigger than the nominal box (40 x 40) of get_llur()
+        assert x2 - x1 > 100
+        assert obj.get_llur() == (380, 460, 420, 500)
+
+    def test_edit_llur_rotated(self):
+        obj = self._text()
+        x1, y1, x2, y2 = obj.get_edit_llur(self.viewer)
+        obj.rot_deg = 90.0
+        rx1, ry1, rx2, ry2 = obj.get_edit_llur(self.viewer)
+        # turned a quarter turn about the anchor: the width becomes the
+        # height
+        assert rx2 - rx1 == pytest.approx(y2 - y1, abs=1)
+        assert ry2 - ry1 == pytest.approx(x2 - x1, abs=1)
+        assert ry1 == pytest.approx(480, abs=1)
+
+    def test_edit_points_outside_text(self):
+        obj = self._text()
+        x1, y1, x2, y2 = obj.get_edit_llur(self.viewer)
+        move_pt, scale_pt, rotate_pt = obj.get_edit_points(self.viewer)
+        assert tuple(move_pt) == (400, 480)
+        # scale point off the lower left corner, rotate point off the
+        # upper right one
+        assert scale_pt[0] < x1 and scale_pt[1] < y1
+        assert rotate_pt[0] > x2 and rotate_pt[1] > y2
+
+    def _drag(self, obj, x, y, dx):
+        # press, move and release in edit mode, with `obj` selected
+        self.canvas.enable_edit(True)
+        self.canvas.set_surface(self.viewer)
+        self.canvas.set_draw_mode('edit')
+        self.canvas.edit_select(obj)
+        event = Bunch(modifiers=set())
+        self.canvas.edit_start(self.canvas, event, x, y, self.viewer)
+        self.canvas.edit_motion(self.canvas, event, x + dx, y, self.viewer)
+        self.canvas.edit_stop(self.canvas, event, x + dx, y, self.viewer)
+
+    def test_drag_on_text_moves_it(self):
+        obj = self._text()
+        # near the right end of the text, far outside get_llur()'s box
+        self._drag(obj, 550, 500, 50)
+        assert (obj.x, obj.y) == (450, 480)
+        assert self.canvas.is_selected(obj)
+
+    def test_click_off_text_does_not_move_it(self):
+        obj = self._text()
+        # left of the anchor: inside get_llur()'s box, but not the text
+        self._drag(obj, 390, 470, 50)
+        assert (obj.x, obj.y) == (400, 480)
+        assert not self.canvas.is_selected(obj)
+
+    def test_edit_llur_default(self):
+        obj = self.dc.Box(500, 500, 100, 50)
+        self.canvas.add(obj)
+        assert obj.get_edit_llur(self.viewer) == obj.get_llur()

@@ -202,7 +202,20 @@ class TextP(OnePointMixin, CanvasObjectBase):
         x1, y1, x2, y2 = self.swapxy(x1, y1, x2, y2)
         return (x1, y1, x2, y2)
 
+    def get_edit_llur(self, viewer):
+        # the extent of the text as drawn in `viewer` (its size is in
+        # pixels), rotated with it about the anchor
+        x1, y1, x2, y2 = self._get_unrotated_text_llur(viewer)
+        corners = np.array([(x1, y1), (x1, y2), (x2, y2), (x2, y1)])
+        if self.rot_deg != 0.0:
+            corners = trcalc.rotate_coord(corners, [self.rot_deg],
+                                          self.get_center_pt())
+        a, b = trcalc.get_bounds(corners)
+        return (a[0], a[1], b[0], b[1])
+
     def get_llur(self):
+        # without a viewer the size of the text isn't known: a nominal
+        # box around the anchor (see get_edit_llur)
         x, y = self.get_data_points()[0]
         r = 20
         (x1, y1), (x2, y2) = (x - r, y - r), (x + r, y + r)

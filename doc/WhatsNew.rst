@@ -2,6 +2,15 @@
 What's New
 ++++++++++
 
+since 7.8.0 (unreleased)
+========================
+- Editing a text canvas object: the box drawn around it and its scale and
+  rotate control points now fit the text as drawn (they were a small box
+  of fixed size at its anchor), and clicking next to its anchor, off the
+  text, no longer grabs it to move it.  Canvas objects get a
+  ``get_edit_llur()`` method giving their bounds in a viewer for editing
+  (by default those of ``get_llur()``).
+
 ver 7.8.0 (2026.12.08)
 ======================
 - The minimum version of numpy is now 2.1 (it was 1.26).
