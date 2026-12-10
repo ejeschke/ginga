@@ -4,6 +4,8 @@
 # This is open-source software licensed under a BSD license.
 # Please see the file LICENSE.txt for details.
 #
+import warnings
+
 import numpy as np
 
 from ginga.canvas.CanvasObject import (CanvasObjectBase, _bool, _color,
@@ -11,6 +13,14 @@ from ginga.canvas.CanvasObject import (CanvasObjectBase, _bool, _color,
                                        colors_plus_none)
 from .basic import RectangleP
 from ginga.misc.ParamSet import Param
+
+
+def _check_optimize(optimize):
+    # color bars accept an `optimize` parameter that has no effect
+    if optimize is not None:
+        warnings.warn("the 'optimize' parameter of color bars is deprecated: "
+                      "it has no effect, and will be removed in a future "
+                      "version", DeprecationWarning, stacklevel=3)
 
 
 class ColorBar(CanvasObjectBase):
@@ -59,7 +69,8 @@ class ColorBar(CanvasObjectBase):
                  font='sans', fontsize=8,
                  color='black', bgcolor='white',
                  linewidth=1, linestyle='solid', alpha=1.0,
-                 fillalpha=1.0, rgbmap=None, optimize=True, **kwdargs):
+                 fillalpha=1.0, rgbmap=None, optimize=None, **kwdargs):
+        _check_optimize(optimize)
         super(ColorBar, self).__init__(height=height, offset=offset, side=side,
                                        showrange=showrange,
                                        font=font, fontsize=fontsize,
@@ -263,7 +274,8 @@ class DrawableColorBarP(RectangleP):
                  font='sans', fontsize=8,
                  color='black', bgcolor='white',
                  linewidth=1, linestyle='solid', alpha=1.0,
-                 fillalpha=1.0, rgbmap=None, optimize=True, **kwdargs):
+                 fillalpha=1.0, rgbmap=None, optimize=None, **kwdargs):
+        _check_optimize(optimize)
         RectangleP.__init__(self, p1, p2,
                             font=font, fontsize=fontsize,
                             color=color, bgcolor=bgcolor, linewidth=linewidth,
@@ -425,14 +437,15 @@ class DrawableColorBar(DrawableColorBarP):
                  font='sans', fontsize=8,
                  color='black', bgcolor='white',
                  linewidth=1, linestyle='solid', alpha=1.0,
-                 fillalpha=1.0, rgbmap=None, optimize=True, **kwdargs):
+                 fillalpha=1.0, rgbmap=None, optimize=None, **kwdargs):
+        _check_optimize(optimize)
         DrawableColorBarP.__init__(self, (x1, y1), (x2, y2),
                                    showrange=showrange, font=font,
                                    fontsize=fontsize,
                                    color=color, bgcolor=bgcolor,
                                    linewidth=linewidth, linestyle=linestyle,
                                    alpha=alpha, fillalpha=fillalpha,
-                                   rgbmap=rgbmap, optimize=optimize, **kwdargs)
+                                   rgbmap=rgbmap, **kwdargs)
 
 
 class ModeIndicator(CanvasObjectBase):

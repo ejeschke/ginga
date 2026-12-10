@@ -22,6 +22,9 @@ since 7.8.0 (unreleased)
   ``SquareP`` takes them as two ``(x, y)`` tuples, as ``RectangleP`` does.
   The old form, ``Square(pt1, pt2)``, still works but is deprecated: it
   issues a ``DeprecationWarning``.
+- The ``optimize`` parameter of the color bar canvas objects (``ColorBar``
+  and ``DrawableColorBar``), which has no effect, is deprecated:
+  passing it issues a ``DeprecationWarning``.
 
 ver 7.8.0 (2026.12.08)
 ======================

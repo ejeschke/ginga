@@ -7,8 +7,10 @@ color depths > 8).
 """
 
 import logging
+import warnings
 
 import numpy as np
+import pytest
 
 from ginga.pilw.ImageViewPil import CanvasView
 from ginga.canvas.types import utils
@@ -93,3 +95,21 @@ class TestColorBar:
             # just assert we produced an image of the expected shape
             arr = v.get_image_as_array()
             assert arr.shape[0] > 0 and arr.shape[1] == 512
+
+
+@pytest.mark.parametrize('cls,args', [
+    (utils.ColorBar, ()),
+    (utils.DrawableColorBarP, ((0.2, 0.4), (0.8, 0.6))),
+    (utils.DrawableColorBar, (0.2, 0.4, 0.8, 0.6))])
+def test_optimize_is_deprecated(cls, args):
+    # it has no effect: passing it, with any value, warns once, at
+    # the caller; not passing it does not warn
+    for value in (True, False):
+        with pytest.warns(DeprecationWarning, match="optimize") as record:
+            cls(*args, optimize=value)
+        assert len(record) == 1
+        assert record[0].filename == __file__
+
+    with warnings.catch_warnings():
+        warnings.simplefilter('error')
+        cls(*args)
