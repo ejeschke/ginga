@@ -1,5 +1,8 @@
 import hashlib
+import logging
+
 import numpy as np
+import pytest
 
 from ginga import trcalc
 
@@ -135,3 +138,43 @@ class TestOverlay:
         self._check('RGBA', 'RGB')
         self._check('RGBA', 'RGB', alpha=0.5)
         self._check('RGB', 'RGB')
+
+
+class TestInterpolationFallback:
+    """Without OpenCV, only 8-bit data can be smoothly interpolated."""
+
+    args = (0, 0, 9, 9)
+
+    @pytest.fixture(autouse=True)
+    def no_opencv(self, monkeypatch):
+        monkeypatch.setattr(trcalc, 'have_opencv', False)
+        monkeypatch.setattr(trcalc, '_use', None)
+        monkeypatch.setattr(trcalc, '_warned_interpolation', False)
+
+    @pytest.mark.parametrize('func, size', [
+        (trcalc.get_scaled_cutout_basic, (3.0, 3.0)),
+        (trcalc.get_scaled_cutout_wdht, (30, 30))])
+    def test_fallback(self, func, size, caplog):
+        logger = logging.getLogger("TestInterpolationFallback")
+        data = np.random.default_rng(1).random((10, 10))
+        basic, _ = func(data, *self.args, *size)
+        for i in range(3):
+            res, scales = func(data, *self.args, *size,
+                               interpolation='bicubic', logger=logger)
+            assert scales == (3.0, 3.0)
+            np.testing.assert_array_equal(res, basic)
+        # warns only once
+        assert len([rec for rec in caplog.records
+                    if rec.levelno == logging.WARNING]) == 1
+
+        # 8-bit data is still interpolated
+        data = (data * 255).astype(np.uint8)
+        basic, _ = func(data, *self.args, *size)
+        res, _ = func(data, *self.args, *size, interpolation='bicubic')
+        assert res.shape == basic.shape
+        assert not np.array_equal(res, basic)
+
+    def test_unknown_method(self):
+        with pytest.raises(ValueError):
+            trcalc.get_scaled_cutout_basic(np.zeros((10, 10)), *self.args,
+                                           2.0, 2.0, interpolation='nonesuch')

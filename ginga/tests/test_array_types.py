@@ -294,9 +294,6 @@ def test_rgb_get_buffer(convert):
 @pytest.mark.parametrize('method', trcalc.interpolation_methods)
 @pytest.mark.parametrize('scale', [0.5, 2.0])
 def test_scaled_cutout(convert, resizer, kind, method, scale):
-    if (resizer == 'pillow' and kind == 'float' and
-        method not in ('basic', 'nearest')):
-        pytest.skip("pillow is used only for 8-bit data")
     data = make_data(kind)
     arr = convert(data)
 
@@ -356,9 +353,6 @@ def test_view(convert, kind):
 @pytest.mark.parametrize('kind', ['float', 'rgb'])
 @pytest.mark.parametrize('method', trcalc.interpolation_methods)
 def test_view_interpolation(convert, kind, method):
-    if (kind == 'float' and method not in ('basic', 'nearest') and
-        not trcalc.have_opencv):
-        pytest.skip("needs opencv")
     data = make_data(kind)
     images = []
     for arr in (convert(data), data):

@@ -72,6 +72,9 @@ except ImportError:
 _dtype_uint8 = np.dtype(np.uint8)
 _dtype_uint16 = np.dtype(np.uint16)
 
+# have we warned that an interpolation method can't be used?
+_warned_interpolation = False
+
 
 def get_center(data_np):
     ht, wd = data_np.shape[:2]
@@ -355,6 +358,31 @@ def get_scaled_cutout_wdhtdp_view(shp, p1, p2, new_dims):
     return (view, (scale_x, scale_y, scale_z))
 
 
+def _check_interpolation(interpolation, dtype, logger):
+    """Return the interpolation method to use for data of type `dtype`:
+    `interpolation`, or 'basic' if we don't have a package that can do it.
+    """
+    global _warned_interpolation
+
+    if interpolation in ('basic', 'nearest'):
+        return interpolation
+
+    if interpolation not in interpolation_methods:
+        raise ValueError("Interpolation method not supported: '%s'" % (
+            interpolation))
+
+    if ((have_opencv and _use in (None, 'opencv')) or
+        (dtype == _dtype_uint8 and _use in (None, 'pillow'))):
+        return interpolation
+
+    if logger is not None and not _warned_interpolation:
+        # warn only once, because this is called each time we draw
+        _warned_interpolation = True
+        logger.warning("OpenCV is needed for '%s' interpolation of data of "
+                       "type %s; using 'basic'" % (interpolation, dtype))
+    return 'basic'
+
+
 def get_scaled_cutout_wdht(data_np, x1, y1, x2, y2, new_wd, new_ht,
                            interpolation='basic', logger=None,
                            dtype=None):
@@ -374,6 +402,7 @@ def get_scaled_cutout_wdht(data_np, x1, y1, x2, y2, new_wd, new_ht,
     open_cl_ok = (len(rdim) == 0 or (len(rdim) == 1 and rdim[0] == 4))
     if dtype is None:
         dtype = data_np.dtype
+    interpolation = _check_interpolation(interpolation, data_np.dtype, logger)
 
     if (have_opencv and _use in (None, 'opencv') and
         interpolation not in ('basic', 'nearest')):
@@ -411,10 +440,6 @@ def get_scaled_cutout_wdht(data_np, x1, y1, x2, y2, new_wd, new_ht,
         old_wd, old_ht = max(x2 - x1 + 1, 1), max(y2 - y1 + 1, 1)
         ht, wd = newdata.shape[:2]
         scale_x, scale_y = float(wd) / old_wd, float(ht) / old_ht
-
-    elif interpolation not in ('basic', 'nearest'):
-        raise ValueError("Interpolation method not supported: '%s'" % (
-            interpolation))
 
     else:
         if logger is not None:
@@ -471,6 +496,7 @@ def get_scaled_cutout_basic(data_np, x1, y1, x2, y2, scale_x, scale_y,
     open_cl_ok = (len(rdim) == 0 or (len(rdim) == 1 and rdim[0] == 4))
     if dtype is None:
         dtype = data_np.dtype
+    interpolation = _check_interpolation(interpolation, data_np.dtype, logger)
 
     if (have_opencv and _use in (None, 'opencv') and
         interpolation not in ('basic', 'nearest')):
@@ -511,10 +537,6 @@ def get_scaled_cutout_basic(data_np, x1, y1, x2, y2, scale_x, scale_y,
 
         ht, wd = newdata.shape[:2]
         scale_x, scale_y = float(wd) / old_wd, float(ht) / old_ht
-
-    elif interpolation not in ('basic', 'nearest'):
-        raise ValueError("Interpolation method not supported: '%s'" % (
-            interpolation))
 
     else:
         if logger is not None:

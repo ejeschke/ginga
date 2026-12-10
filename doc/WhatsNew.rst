@@ -58,6 +58,11 @@ since 7.8.0 (unreleased)
     reading the data only once (for dask they were recalculated from all
     of the data at each use)
 
+- Without OpenCV, images that are not 8-bit (e.g. most FITS images) were
+  displayed blank if an interpolation method other than basic or nearest
+  was chosen.  They are now displayed with basic interpolation, and a
+  warning is logged.
+
 
 ver 7.8.0 (2026.12.08)
 ======================
