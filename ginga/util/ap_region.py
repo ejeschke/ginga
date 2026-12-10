@@ -502,7 +502,7 @@ def export_regions(objs, logger=None):
     """
     def _g2r(obj):
         return ginga_canvas_object_to_astropy_region(obj, logger=logger)
-    regs = regions.Regions(map(_g2r, objs))
+    regs = regions.Regions([_g2r(obj) for obj in objs])
     return regs
 
 
@@ -529,4 +529,4 @@ def export_regions_canvas(canvas, logger=None):
     def _g2r(obj):
         return ginga_canvas_object_to_astropy_region(obj, logger=logger)
     objs = canvas.objects
-    return regions.Regions(map(_g2r, objs))
+    return regions.Regions([_g2r(obj) for obj in objs])

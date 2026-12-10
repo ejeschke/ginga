@@ -40,6 +40,8 @@ since 7.8.0 (unreleased)
 - The ``cm_name`` parameter of the ``DrawableColorBar`` canvas object,
   which had no effect, now chooses the color map shown.  By default
   (``None``) the bar shows the color map of the viewer, as before.
+- Fixed the Drawing plugin failing to open if the Astropy ``regions``
+  package is installed, and exporting regions from it.
 
 ver 7.8.0 (2026.12.08)
 ======================

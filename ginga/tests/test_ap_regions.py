@@ -9,6 +9,7 @@ regions = pytest.importorskip('regions')
 from astropy import units as u
 from astropy.coordinates import SkyCoord
 
+from ginga.util import ap_region
 from ginga.util.ap_region import (astropy_region_to_ginga_canvas_object as r2g,
                                   ginga_canvas_object_to_astropy_region as g2r)
 from ginga.canvas.CanvasObject import get_canvas_types
@@ -487,3 +488,16 @@ def test_text_region_is_filled():
     o = dc.Text(42, 43, text='Hi', color='red')
     r = g2r(o)
     assert r.visual['fill'] == 1 and r.visual['facecolor'] == 'red'
+
+
+def test_export_regions():
+    """The exported regions can be gone through more than once, e.g. to
+    write them to a file."""
+    objs = [dc.Circle(42, 43, 10), dc.Circle(52, 53, 10)]
+    canvas = dc.Canvas()
+    canvas.objects.extend(objs)
+    for regs in (ap_region.export_regions(objs),
+                 ap_region.export_regions_canvas(canvas)):
+        assert len(list(regs)) == 2
+        assert len(list(regs)) == 2
+        assert regs.serialize(format='ds9').count('circle(') == 2

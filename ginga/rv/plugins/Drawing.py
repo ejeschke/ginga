@@ -203,10 +203,8 @@ class Drawing(GingaPlugin.LocalPlugin):
             fs = Widgets.FileDialog(title="Load regions file")
             fs.set_mode('files')
             fs.set_directory('.')
-            fs.add_ext_filter("reg")
-            fs.add_ext_filter("ds9")
-            fs.add_ext_filter("crtf")
-            fs.add_ext_filter("fits")
+            for ext in ("reg", "ds9", "crtf", "fits"):
+                fs.add_ext_filter("Regions", ext)
             fs.add_callback('activated', self._import_regions_files)
             self.w.read_fs = fs
 
@@ -522,7 +520,7 @@ class Drawing(GingaPlugin.LocalPlugin):
 
         self.canvas.update_canvas()
 
-    def export_regions_cb(self, w, paths):
+    def export_regions_cb(self, w):
         if not ap_region.HAVE_REGIONS:
             self.fv.show_error("Please install astropy regions to use this",
                                raisetab=True)
