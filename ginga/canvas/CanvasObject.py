@@ -156,12 +156,13 @@ class CanvasObjectBase(Callback.Callbacks):
     def select_contains_pt(self, viewer, pt):
         return self.contains_pt(pt)
 
-    def draw_arrowhead(self, cr, x1, y1, x2, y2):
+    def draw_arrowhead(self, cr, x1, y1, x2, y2, z=None):
         i1, j1, i2, j2 = self.calc_vertexes(x1, y1, x2, y2)
 
         alpha = getattr(self, 'alpha', 1.0)
         fill = cr.get_fill(self.color, alpha=alpha)
-        cr.draw_polygon(((x2, y2), (i1, j1), (i2, j2)), fill=fill)
+        cpoints = self.add_z(((x2, y2), (i1, j1), (i2, j2)), z)
+        cr.draw_polygon(cpoints, fill=fill)
 
     def draw_caps(self, cr, cap, points, radius=None):
         alpha = getattr(self, 'alpha', 1.0)
@@ -252,6 +253,40 @@ class CanvasObjectBase(Callback.Callbacks):
         else:
             points = []
         return points
+
+    def get_point_z(self, idx=0):
+        """
+        Get the Z coordinate of the object's point number `idx`, in the
+        object's coordinates, or None if its points have no Z coordinate
+        (i.e. it lies in the plane Z=0).
+        """
+        points = np.asarray(self.points)
+        if points.ndim == 2 and points.shape[1] > 2:
+            return points[idx][2]
+        return None
+
+    def is_3d(self, viewer):
+        """
+        Whether this object is drawn in 3D in `viewer`: its points have Z
+        coordinates and the viewer's renderer is in 3D mode (e.g. the
+        OpenGL or Vulkan renderer with its camera).  Otherwise any Z
+        coordinates are ignored, and the object is drawn as in 2D.
+        """
+        return (self.get_point_z() is not None and
+                getattr(viewer.renderer, 'mode3d', False))
+
+    @staticmethod
+    def add_z(points, z):
+        """
+        Return `points` with Z coordinate(s) `z`: a single value for all of
+        the points or one per point.  If `z` is None the points are
+        returned unchanged.
+        """
+        if z is None:
+            return points
+        points = np.asarray(points, dtype=float)[:, :2]
+        z_arr = np.broadcast_to(np.asarray(z, dtype=float), (len(points),))
+        return np.column_stack((points, z_arr))
 
     def get_data_points(self, points=None):
         """Points returned are in data coordinates."""
@@ -531,7 +566,7 @@ class CanvasObjectBase(Callback.Callbacks):
 
         if (not no_rotate) and hasattr(self, 'rot_deg') and self.rot_deg != 0.0:
             # rotate vertices according to rotation
-            ctr_x, ctr_y = self.get_center_pt()
+            ctr_x, ctr_y = self.get_center_pt()[:2]
             points = trcalc.rotate_coord(points, [self.rot_deg], (ctr_x, ctr_y))
 
         crdmap = viewer.get_coordmap('native')

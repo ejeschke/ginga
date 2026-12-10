@@ -240,3 +240,89 @@ class TestTextEdit:
         obj = self.dc.Box(500, 500, 100, 50)
         self.canvas.add(obj)
         assert obj.get_edit_llur(self.viewer) == obj.get_llur()
+
+
+# shapes given points with a Z coordinate, (2D, 3D) pairs
+def _shapes_2d_3d(z):
+    import ginga.canvas.types.basic as B
+    import ginga.canvas.types.astro as A
+    P2 = [(-60, -40), (-20, 60), (40, 50), (60, -30)]
+    P3 = [(x, y, z) for x, y in P2]
+    return {
+        'polygon': (B.Polygon(P2), B.Polygon(P3)),
+        'path': (B.Path(P2), B.Path(P3)),
+        'beziercurve': (B.BezierCurve(P2), B.BezierCurve(P3)),
+        'line': (B.LineP((-50, 0), (50, 10), arrow='both'),
+                 B.LineP((-50, 0, z), (50, 10, z), arrow='both')),
+        'rectangle': (B.RectangleP((-50, -30), (50, 30)),
+                      B.RectangleP((-50, -30, z), (50, 30, z))),
+        'righttriangle': (B.RightTriangleP((-50, -30), (50, 30)),
+                          B.RightTriangleP((-50, -30, z), (50, 30, z))),
+        'circle': (B.CircleP((0, 0), 40), B.CircleP((0, 0, z), 40)),
+        'ellipse': (B.EllipseP((0, 0), (40, 20), rot_deg=30),
+                    B.EllipseP((0, 0, z), (40, 20), rot_deg=30)),
+        'box': (B.BoxP((0, 0), (40, 20), rot_deg=20),
+                B.BoxP((0, 0, z), (40, 20), rot_deg=20)),
+        'squarebox': (B.SquareBoxP((0, 0), 40), B.SquareBoxP((0, 0, z), 40)),
+        'triangle': (B.TriangleP((0, 0), (20, 30)),
+                     B.TriangleP((0, 0, z), (20, 30))),
+        'point': (B.PointP((0, 0), 20, style='plus'),
+                  B.PointP((0, 0, z), 20, style='plus')),
+        'point_circle': (B.PointP((0, 0), 20, style='circle'),
+                         B.PointP((0, 0, z), 20, style='circle')),
+        'point_square': (B.PointP((0, 0), 20, style='square'),
+                         B.PointP((0, 0, z), 20, style='square')),
+        'text': (B.TextP((-30, 0), text='Hi', fontsize=20),
+                 B.TextP((-30, 0, z), text='Hi', fontsize=20)),
+        'ruler': (A.RulerP((-50, -50), (50, 50), units='pixels'),
+                  A.RulerP((-50, -50, z), (50, 50, z), units='pixels')),
+        'crosshair': (A.CrosshairP((0, 0)), A.CrosshairP((0, 0, z))),
+        'annulus': (A.AnnulusP((0, 0), 30, width=10),
+                    A.AnnulusP((0, 0, z), 30, width=10)),
+    }
+
+
+@pytest.mark.parametrize('kind', sorted(_shapes_2d_3d(50.0).keys()))
+def test_shape_with_z_draws_as_without_in_2d(kind):
+    """A 2D renderer ignores Z coordinates: a shape whose points have one
+    draws (without error) exactly as the same shape without."""
+    viewer = CanvasView(logger=logging.getLogger("TestCanvas3D"))
+    viewer.configure(160, 160)
+    canvas = viewer.get_canvas()
+    errors = []
+    viewer.logger.error = lambda *args, **kwargs: errors.append(args)
+    arrs = []
+    for obj in _shapes_2d_3d(50.0)[kind]:
+        obj.color = 'yellow'
+        canvas.delete_all_objects()
+        canvas.add(obj)
+        viewer.redraw_now(whence=0)
+        arrs.append(viewer.renderer.get_surface_as_array('RGB').copy())
+    assert errors == []
+    assert np.any(arrs[0] > 0)
+    assert np.array_equal(arrs[0], arrs[1])
+
+
+@pytest.mark.parametrize('kind', ['line', 'rectangle', 'righttriangle', 'box',
+                                  'squarebox', 'triangle', 'ellipse'])
+def test_shape_points_for_drawing_have_z(kind):
+    obj2, obj3 = _shapes_2d_3d(50.0)[kind]
+    viewer = CanvasView(logger=logging.getLogger("TestCanvas3D"))
+    viewer.get_canvas().add(obj3)
+    # get_points() itself stays 2D (for containment tests etc.); the
+    # points for drawing have the Z coordinate
+    assert np.asarray(obj3.get_points()).shape[1] == 2
+    pts = np.asarray(obj3.get_points(with_z=True))
+    assert pts.shape[1] == 3
+    assert np.all(pts[:, 2] == 50.0)
+
+
+def test_rectangle_z_follows_x():
+    import ginga.canvas.types.basic as B
+    obj = B.RectangleP((-50, -30, 10.0), (50, 30, 90.0))
+    viewer = CanvasView(logger=logging.getLogger("TestCanvas3D"))
+    viewer.get_canvas().add(obj)
+    pts = np.asarray(obj.get_points(with_z=True))
+    # corners at x1 have z1, those at x2 have z2
+    assert list(pts[:, 2]) == [10.0, 90.0, 90.0, 10.0]
+    assert list(pts[:, 0]) == [-50, 50, 50, -50]

@@ -122,7 +122,8 @@ class RulerP(TwoPointMixin, CanvasObjectBase):
 
     def get_ruler_distances(self, viewer):
         mode = self.units.lower()
-        points = self.get_data_points()
+        # (drawn in the plane Z=0: any Z coordinates are left out)
+        points = self.get_data_points()[:, :2]
         x1, y1 = points[0]
         x2, y2 = points[1]
 
@@ -572,7 +573,7 @@ class CrosshairP(OnePointMixin, CanvasObjectBase):
         vx1, vy1 = cpoints[2]
         vx2, vy2 = cpoints[3]
         cpoints = self.get_cpoints(viewer)
-        cx, cy = cpoints[0]
+        cx, cy = cpoints[0][:2]
 
         if self.text is None:
             if self.format == 'xy':

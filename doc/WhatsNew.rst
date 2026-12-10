@@ -10,6 +10,13 @@ since 7.8.0 (unreleased)
   text, no longer grabs it to move it.  Canvas objects get a
   ``get_edit_llur()`` method giving their bounds in a viewer for editing
   (by default those of ``get_llur()``).
+- 3D canvas objects: with a 3D renderer (OpenGL or Vulkan, in camera
+  mode), lines (and their arrowheads), rectangles, squares, right
+  triangles, boxes, square boxes, triangles, circles, ellipses, points and
+  Bezier curves given points with a Z coordinate (x, y, z) are now drawn at
+  that depth, as polygons and paths already were.  Text, rulers,
+  crosshairs, compasses and annuli given such points no longer fail to
+  draw: they are drawn in the plane Z=0.  2D renderers ignore Z coordinates.
 
 ver 7.8.0 (2026.12.08)
 ======================

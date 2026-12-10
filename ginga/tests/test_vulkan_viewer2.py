@@ -609,3 +609,75 @@ def test_scaled_canvas_image_zoomed_in(viewer):
             res = _render_scaled_canvas_image(200, 5, zoom, pan)
             assert len(np.unique(ref)) >= 2, (zoom, pan)
             assert np.mean(ref != res) < 0.02, (zoom, pan)
+
+
+def _shape_at_z(kind, z):
+    import ginga.canvas.types.basic as B
+    import ginga.canvas.types.astro as A
+    pts = [(-60, -40, z), (-20, 60, z), (40, 50, z), (60, -30, z)]
+    return {
+        'polygon': lambda: B.Polygon(pts),
+        'path': lambda: B.Path(pts),
+        'beziercurve': lambda: B.BezierCurve(pts),
+        'line': lambda: B.LineP((-50, 0, z), (50, 0, z), arrow='end'),
+        'rectangle': lambda: B.RectangleP((-50, -30, z), (50, 30, z)),
+        'righttriangle': lambda: B.RightTriangleP((-50, -30, z), (50, 30, z)),
+        'circle': lambda: B.CircleP((0, 0, z), 40),
+        'ellipse': lambda: B.EllipseP((0, 0, z), (40, 20), rot_deg=30),
+        'box': lambda: B.BoxP((0, 0, z), (40, 20)),
+        'squarebox': lambda: B.SquareBoxP((0, 0, z), 40),
+        'triangle': lambda: B.TriangleP((0, 0, z), (40, 20)),
+        'point': lambda: B.PointP((0, 0, z), 20, style='plus'),
+        # drawn in the plane Z=0, whatever their Z coordinates
+        'text': lambda: B.TextP((0, 0, z), text='Hi', fontsize=20),
+        'ruler': lambda: A.RulerP((-50, -50, z), (50, 50, z), units='pixels'),
+        'crosshair': lambda: A.CrosshairP((0, 0, z)),
+        'annulus': lambda: A.AnnulusP((0, 0, z), 30, width=10),
+    }[kind]()
+
+
+_flat_kinds = ('text', 'ruler', 'crosshair', 'annulus')
+
+
+@pytest.mark.parametrize('kind', ['polygon', 'path', 'beziercurve', 'line',
+                                  'rectangle', 'righttriangle', 'circle',
+                                  'ellipse', 'box', 'squarebox', 'triangle',
+                                  'point'] + list(_flat_kinds))
+def test_shape_z_in_camera_mode_3d(viewer, kind):
+    # (`viewer` only checks for a usable Vulkan device: this uses a fresh
+    # viewer, independent of the zoom and pan earlier tests left)
+    viewer = VulkanView(logger=logger)
+    """In 3D camera mode a shape whose points have a Z coordinate is drawn
+    at that depth: with the camera tilted, moving it in Z moves it in the
+    frame.  Shapes that draw text (and annuli) are drawn in the plane Z=0,
+    without error."""
+    viewer.configure(200, 200)
+    canvas = viewer.get_canvas()
+    viewer.renderer.mode3d = True
+    cam = viewer.renderer.camera
+    cam.scale_2d((1.0, 1.0))
+    cam.calc_gl_transform()
+    cam.orbit(100, 100, 100, 160)               # tilt the camera
+    cam.calc_gl_transform()
+
+    frames = []
+    try:
+        for z in (0.0, 80.0):
+            canvas.delete_all_objects()
+            obj = _shape_at_z(kind, z)
+            obj.color = 'yellow'
+            canvas.add(obj)
+            viewer.redraw_now(whence=0)
+            frames.append(viewer.renderer.get_surface_as_array('RGB')
+                          .astype(int))
+    finally:
+        viewer.renderer.mode3d = False
+        canvas.delete_all_objects()
+
+    drawn = int((frames[0].max(axis=2) > 80).sum())
+    moved = int((np.abs(frames[0] - frames[1]).sum(axis=2) > 40).sum())
+    assert drawn > 50
+    if kind in _flat_kinds:
+        assert moved == 0
+    else:
+        assert moved > 50

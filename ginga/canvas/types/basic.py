@@ -23,6 +23,15 @@ from .mixins import (OnePointMixin, TwoPointMixin, OnePointOneRadiusMixin,
 #
 #   ==== BASIC CLASSES FOR GRAPHICS OBJECTS ====
 #
+def circle_cpoints(cx, cy, cradius, cz, num_pts=360):
+    """Points of a polygon approximating a circle in the plane Z=`cz`
+    (for drawing a circle in 3D)."""
+    theta = np.linspace(0.0, 2.0 * np.pi, num_pts, endpoint=False)
+    return np.column_stack((cx + cradius * np.cos(theta),
+                            cy + cradius * np.sin(theta),
+                            np.full(num_pts, cz)))
+
+
 class TextP(OnePointMixin, CanvasObjectBase):
     """Draws text on a DrawingCanvas.
 
@@ -188,7 +197,7 @@ class TextP(OnePointMixin, CanvasObjectBase):
 
     def _get_unrotated_text_llur(self, viewer):
         # convert coordinate to data point and then pixel pt
-        x1, y1 = self.get_data_points()[0]
+        x1, y1 = self.get_data_points()[0][:2]
         cx1, cy1 = viewer.tform['data_to_native'].to_((x1, y1))
         # width and height of text define bbox.  The anchor is on the
         # baseline, so the box reaches `descent` px past it on the near side
@@ -216,7 +225,7 @@ class TextP(OnePointMixin, CanvasObjectBase):
     def get_llur(self):
         # without a viewer the size of the text isn't known: a nominal
         # box around the anchor (see get_edit_llur)
-        x, y = self.get_data_points()[0]
+        x, y = self.get_data_points()[0][:2]
         r = 20
         (x1, y1), (x2, y2) = (x - r, y - r), (x + r, y + r)
         return self.swapxy(x1, y1, x2, y2)
@@ -225,7 +234,7 @@ class TextP(OnePointMixin, CanvasObjectBase):
         cr = viewer.renderer.setup_cr(self)
         cr.initialize_from_shape(self, line=False, fill=False, font=True)
 
-        x, y = self.get_data_points()[0]
+        x, y = self.get_data_points()[0][:2]
         cx, cy = viewer.get_canvas_xy(x, y)
 
         # draw background/border
@@ -653,7 +662,7 @@ class BoxP(OnePointTwoRadiusMixin, CanvasObjectBase):
         OnePointTwoRadiusMixin.__init__(self)
         self.kind = 'box'
 
-    def get_points(self):
+    def get_points(self, with_z=False):
         points = (self.crdmap.offset_pt((self.x, self.y),
                                         (-self.xradius, -self.yradius)),
                   self.crdmap.offset_pt((self.x, self.y),
@@ -663,6 +672,9 @@ class BoxP(OnePointTwoRadiusMixin, CanvasObjectBase):
                   self.crdmap.offset_pt((self.x, self.y),
                                         (-self.xradius, self.yradius)),
                   )
+        if with_z:
+            # in the plane of the center, if it has a Z coordinate
+            points = self.add_z(points, self.get_point_z())
         points = self.get_data_points(points=points)
         return points
 
@@ -688,7 +700,7 @@ class BoxP(OnePointTwoRadiusMixin, CanvasObjectBase):
         return contains
 
     def draw(self, viewer):
-        cpoints = self.get_cpoints(viewer)
+        cpoints = self.get_cpoints(viewer, points=self.get_points(with_z=True))
 
         cr = viewer.renderer.setup_cr(self)
         cr.initialize_from_shape(self, line=True, fill=True)
@@ -791,7 +803,7 @@ class SquareBoxP(OnePointOneRadiusMixin, CanvasObjectBase):
         OnePointOneRadiusMixin.__init__(self)
         self.kind = 'squarebox'
 
-    def get_points(self):
+    def get_points(self, with_z=False):
         points = (self.crdmap.offset_pt((self.x, self.y),
                                         (-self.radius, -self.radius)),
                   self.crdmap.offset_pt((self.x, self.y),
@@ -800,6 +812,9 @@ class SquareBoxP(OnePointOneRadiusMixin, CanvasObjectBase):
                                         (self.radius, self.radius)),
                   self.crdmap.offset_pt((self.x, self.y),
                                         (-self.radius, self.radius)))
+        if with_z:
+            # in the plane of the center, if it has a Z coordinate
+            points = self.add_z(points, self.get_point_z())
         points = self.get_data_points(points=points)
         return points
 
@@ -853,7 +868,7 @@ class SquareBoxP(OnePointOneRadiusMixin, CanvasObjectBase):
                 ]
 
     def draw(self, viewer):
-        cpoints = self.get_cpoints(viewer)
+        cpoints = self.get_cpoints(viewer, points=self.get_points(with_z=True))
 
         cr = viewer.renderer.setup_cr(self)
         cr.initialize_from_shape(self, line=True, fill=True)
@@ -959,7 +974,7 @@ class EllipseP(OnePointTwoRadiusMixin, CanvasObjectBase):
         OnePointTwoRadiusMixin.__init__(self)
         self.kind = 'ellipse'
 
-    def get_points(self):
+    def get_points(self, with_z=False):
         points = ((self.x, self.y),
                   self.crdmap.offset_pt((self.x, self.y),
                                         (self.xradius, 0)),
@@ -968,6 +983,9 @@ class EllipseP(OnePointTwoRadiusMixin, CanvasObjectBase):
                   self.crdmap.offset_pt((self.x, self.y),
                                         (self.xradius, self.yradius)),
                   )
+        if with_z:
+            # in the plane of the center, if it has a Z coordinate
+            points = self.add_z(points, self.get_point_z())
         points = self.get_data_points(points=points)
         return points
 
@@ -1028,22 +1046,28 @@ class EllipseP(OnePointTwoRadiusMixin, CanvasObjectBase):
         return self.swapxy(x1, y1, x2, y2)
 
     def get_bezier_pts(self, points, rot_deg=None):
-        x, y = points[0]
+        x, y = points[0][:2]
         xradius = abs(points[1][0] - x)
         yradius = abs(points[2][1] - y)
 
         pts = np.asarray(bezier.get_bezier_ellipse(x, y, xradius, yradius))
-        if rot_deg is None:
-            return pts
+        if rot_deg is not None:
+            # specified a rotation for the points
+            pts = trcalc.rotate_coord(pts, [rot_deg], (x, y))
 
-        # specified a rotation for the points
-        return trcalc.rotate_coord(pts, [rot_deg], (x, y))
+        # in the plane of the center, if it has a Z coordinate
+        if len(points[0]) > 2:
+            pts = self.add_z(pts, points[0][2])
+        return pts
 
     def draw(self, viewer):
         cr = viewer.renderer.setup_cr(self)
         cr.initialize_from_shape(self, line=True, fill=True)
+        # an ellipse in 3D is drawn as a polygon, which keeps the Z
+        # coordinates
+        is_3d = self.is_3d(viewer)
 
-        if hasattr(cr, 'draw_ellipse'):
+        if hasattr(cr, 'draw_ellipse') and not is_3d:
             # <- backend can draw rotated ellipses
             cpoints = self.get_cpoints(viewer,
                                        points=self.get_edit_points(viewer))
@@ -1053,15 +1077,15 @@ class EllipseP(OnePointTwoRadiusMixin, CanvasObjectBase):
             cr.draw_ellipse(cx, cy, cxradius, cyradius, self.rot_deg,
                             line=cr.line, fill=cr.fill)
 
-        elif hasattr(cr, 'draw_ellipse_bezier'):
+        elif hasattr(cr, 'draw_ellipse_bezier') and not is_3d:
             # <- backend can draw Bezier curves
-            points = self.get_bezier_pts(self.get_points())
+            points = self.get_bezier_pts(self.get_points(with_z=True))
             cp = self.get_cpoints(viewer, points=points)
             cr.draw_ellipse_bezier(cp, line=cr.line, fill=cr.fill)
 
         else:
             # <- backend can draw polygons
-            points = self.get_bezier_pts(self.get_points())
+            points = self.get_bezier_pts(self.get_points(with_z=True))
             cp = self.get_cpoints(viewer, points=points)
             num_pts = bezier.bezier_steps
             cp = bezier.get_bezier(num_pts, cp)
@@ -1167,7 +1191,7 @@ class TriangleP(OnePointTwoRadiusMixin, CanvasObjectBase):
                                   rot_deg=rot_deg, **kwdargs)
         OnePointTwoRadiusMixin.__init__(self)
 
-    def get_points(self):
+    def get_points(self, with_z=False):
         points = (self.crdmap.offset_pt((self.x, self.y),
                                         (-2 * self.xradius, -self.yradius)),
                   self.crdmap.offset_pt((self.x, self.y),
@@ -1175,6 +1199,9 @@ class TriangleP(OnePointTwoRadiusMixin, CanvasObjectBase):
                   self.crdmap.offset_pt((self.x, self.y),
                                         (0, self.yradius)),
                   )
+        if with_z:
+            # in the plane of the center, if it has a Z coordinate
+            points = self.add_z(points, self.get_point_z())
         points = self.get_data_points(points=points)
         return points
 
@@ -1217,7 +1244,7 @@ class TriangleP(OnePointTwoRadiusMixin, CanvasObjectBase):
         return contains
 
     def draw(self, viewer):
-        cpoints = self.get_cpoints(viewer)
+        cpoints = self.get_cpoints(viewer, points=self.get_points(with_z=True))
 
         cr = viewer.renderer.setup_cr(self)
         cr.initialize_from_shape(self, line=True, fill=True)
@@ -1358,16 +1385,24 @@ class CircleP(OnePointOneRadiusMixin, CanvasObjectBase):
         return self.swapxy(x1, y1, x2, y2)
 
     def draw(self, viewer):
-        points = self.get_data_points(points=(
+        z = self.get_point_z() if self.is_3d(viewer) else None
+        points = self.get_data_points(points=self.add_z((
             (self.x, self.y),
             self.crdmap.offset_pt((self.x, self.y), (0, self.radius)),
-        ))
+        ), z))
         cpoints = self.get_cpoints(viewer, points=points)
         cx, cy, cradius = self.calc_radius(viewer,
-                                           cpoints[0], cpoints[1])
+                                           cpoints[0][:2], cpoints[1][:2])
+        # in 3D, drawn in the plane of its center
+        cz = None if z is None else cpoints[0][2]
         cr = viewer.renderer.setup_cr(self)
         cr.initialize_from_shape(self, line=True, fill=True)
-        cr.draw_circle(cx, cy, cradius, line=cr.line, fill=cr.fill)
+        if cz is None:
+            cr.draw_circle(cx, cy, cradius, line=cr.line, fill=cr.fill)
+        else:
+            # as a polygon, which keeps the Z coordinate
+            cr.draw_polygon(circle_cpoints(cx, cy, cradius, cz),
+                            line=cr.line, fill=cr.fill)
 
         if self.showcap:
             self.draw_caps(cr, self.cap, ((cx, cy), ))
@@ -1473,13 +1508,16 @@ class PointP(OnePointOneRadiusMixin, CanvasObjectBase):
         return [MovePoint(*points[0]), scale_pt]
 
     def draw(self, viewer):
-        points = self.get_data_points(points=(
+        z = self.get_point_z() if self.is_3d(viewer) else None
+        points = self.get_data_points(points=self.add_z((
             (self.x, self.y),
             self.crdmap.offset_pt((self.x, self.y), (0, self.radius)),
-        ))
+        ), z))
         cpoints = self.get_cpoints(viewer, points=points)
         cx, cy, cradius = self.calc_radius(viewer,
-                                           cpoints[0], cpoints[1])
+                                           cpoints[0][:2], cpoints[1][:2])
+        # in 3D, drawn in the plane of its center
+        cz = None if z is None else cpoints[0][2]
 
         cr = viewer.renderer.setup_cr(self)
         cr.initialize_from_shape(self, line=True, fill=True)
@@ -1487,38 +1525,49 @@ class PointP(OnePointOneRadiusMixin, CanvasObjectBase):
         cx1, cy1 = cx - cradius, cy - cradius
         cx2, cy2 = cx + cradius, cy + cradius
 
+        # in 3D, lines and circles are drawn as paths and polygons, which
+        # keep the Z coordinate
+        def draw_line(cx1, cy1, cx2, cy2):
+            if cz is None:
+                cr.draw_line(cx1, cy1, cx2, cy2, line=cr.line)
+            else:
+                cr.draw_path(self.add_z(((cx1, cy1), (cx2, cy2)), cz),
+                             line=cr.line)
+
+        def draw_polygon(cpts):
+            cr.draw_polygon(self.add_z(cpts, cz), line=cr.line, fill=cr.fill)
+
         if self.style == 'cross':
-            cr.draw_line(cx1, cy1, cx2, cy2, line=cr.line)
-            cr.draw_line(cx1, cy2, cx2, cy1, line=cr.line)
+            draw_line(cx1, cy1, cx2, cy2)
+            draw_line(cx1, cy2, cx2, cy1)
 
         elif self.style == 'plus':
-            cr.draw_line(cx1, cy, cx2, cy, line=cr.line)
-            cr.draw_line(cx, cy1, cx, cy2, line=cr.line)
+            draw_line(cx1, cy, cx2, cy)
+            draw_line(cx, cy1, cx, cy2)
 
         elif self.style == 'circle':
-            cr.draw_circle(cx, cy, cradius, line=cr.line, fill=cr.fill)
+            if cz is None:
+                cr.draw_circle(cx, cy, cradius, line=cr.line, fill=cr.fill)
+            else:
+                draw_polygon(circle_cpoints(cx, cy, cradius, cz))
 
         elif self.style == 'square':
-            cpts = [(cx1, cy1), (cx2, cy1), (cx2, cy2), (cx1, cy2)]
-            cr.draw_polygon(cpts, line=cr.line, fill=cr.fill)
+            draw_polygon([(cx1, cy1), (cx2, cy1), (cx2, cy2), (cx1, cy2)])
 
         elif self.style == 'diamond':
-            cpts = [(cx, cy1), ((cx + cx2) * 0.5, cy),
-                    (cx, cy2), ((cx1 + cx) * 0.5, cy)]
-            cr.draw_polygon(cpts, line=cr.line, fill=cr.fill)
+            draw_polygon([(cx, cy1), ((cx + cx2) * 0.5, cy),
+                          (cx, cy2), ((cx1 + cx) * 0.5, cy)])
 
         elif self.style == 'hexagon':
-            cpts = [(cx1, cy), ((cx1 + cx) * 0.5, cy2), ((cx + cx2) * 0.5, cy2),
-                    (cx2, cy), ((cx + cx2) * 0.5, cy1), ((cx1 + cx) * 0.5, cy1)]
-            cr.draw_polygon(cpts, line=cr.line, fill=cr.fill)
+            draw_polygon([(cx1, cy), ((cx1 + cx) * 0.5, cy2),
+                          ((cx + cx2) * 0.5, cy2), (cx2, cy),
+                          ((cx + cx2) * 0.5, cy1), ((cx1 + cx) * 0.5, cy1)])
 
         elif self.style == 'downtriangle':
-            cpts = [(cx1, cy1), (cx2, cy1), (cx, cy2)]
-            cr.draw_polygon(cpts, line=cr.line, fill=cr.fill)
+            draw_polygon([(cx1, cy1), (cx2, cy1), (cx, cy2)])
 
         elif self.style == 'uptriangle':
-            cpts = [(cx1, cy2), (cx2, cy2), (cx, cy1)]
-            cr.draw_polygon(cpts, line=cr.line, fill=cr.fill)
+            draw_polygon([(cx1, cy2), (cx2, cy2), (cx, cy1)])
 
         else:
             raise ValueError("Don't understand draw style '{}' of point".format(self.style))
@@ -1618,9 +1667,14 @@ class RectangleP(TwoPointMixin, CanvasObjectBase):
                                   **kwdargs)
         TwoPointMixin.__init__(self)
 
-    def get_points(self):
+    def get_points(self, with_z=False):
         points = [(self.x1, self.y1), (self.x2, self.y1),
                   (self.x2, self.y2), (self.x1, self.y2)]
+        # with Z coordinates, the corners at x1 have that of the first
+        # point and those at x2 that of the second
+        z1, z2 = self.get_point_z(0), self.get_point_z(1)
+        if with_z and z1 is not None:
+            points = self.add_z(points, (z1, z2, z2, z1))
         points = self.get_data_points(points=points)
         return points
 
@@ -1643,7 +1697,7 @@ class RectangleP(TwoPointMixin, CanvasObjectBase):
         cr = viewer.renderer.setup_cr(self)
         cr.initialize_from_shape(self, line=True, fill=True)
 
-        cpoints = self.get_cpoints(viewer)
+        cpoints = self.get_cpoints(viewer, points=self.get_points(with_z=True))
         cr.draw_polygon(cpoints, line=cr.line, fill=cr.fill)
 
         if self.drawdims:
@@ -1762,8 +1816,11 @@ class LineP(TwoPointMixin, CanvasObjectBase):
                                   **kwdargs)
         TwoPointMixin.__init__(self)
 
-    def get_points(self):
+    def get_points(self, with_z=False):
         points = [(self.x1, self.y1), (self.x2, self.y2)]
+        z1, z2 = self.get_point_z(0), self.get_point_z(1)
+        if with_z and z1 is not None:
+            points = self.add_z(points, (z1, z2))
         points = self.get_data_points(points=points)
         return points
 
@@ -1783,25 +1840,33 @@ class LineP(TwoPointMixin, CanvasObjectBase):
                                 self.cap_radius)
 
     def draw(self, viewer):
-        points = self.get_points()
-        x1, y1 = points[0]
-        x2, y2 = points[1]
-        cx1, cy1 = viewer.get_canvas_xy(x1, y1)
-        cx2, cy2 = viewer.get_canvas_xy(x2, y2)
-
         cr = viewer.renderer.setup_cr(self)
         cr.initialize_from_shape(self, line=True)
-        cr.draw_line(cx1, cy1, cx2, cy2, line=cr.line)
+
+        cz1 = cz2 = None
+        if not self.is_3d(viewer):
+            points = self.get_points()
+            x1, y1 = points[0][:2]
+            x2, y2 = points[1][:2]
+            cx1, cy1 = viewer.get_canvas_xy(x1, y1)
+            cx2, cy2 = viewer.get_canvas_xy(x2, y2)
+            cr.draw_line(cx1, cy1, cx2, cy2, line=cr.line)
+        else:
+            # a line in 3D: drawn as a path, which keeps the Z coordinates
+            cpoints = self.get_cpoints(viewer,
+                                       points=self.get_points(with_z=True))
+            (cx1, cy1, cz1), (cx2, cy2, cz2) = cpoints[0][:3], cpoints[1][:3]
+            cr.draw_path(cpoints, line=cr.line)
 
         if self.arrow == 'end':
-            self.draw_arrowhead(cr, cx1, cy1, cx2, cy2)
+            self.draw_arrowhead(cr, cx1, cy1, cx2, cy2, z=cz2)
             caps = [(cx1, cy1)]
         elif self.arrow == 'start':
-            self.draw_arrowhead(cr, cx2, cy2, cx1, cy1)
+            self.draw_arrowhead(cr, cx2, cy2, cx1, cy1, z=cz1)
             caps = [(cx2, cy2)]
         elif self.arrow == 'both':
-            self.draw_arrowhead(cr, cx2, cy2, cx1, cy1)
-            self.draw_arrowhead(cr, cx1, cy1, cx2, cy2)
+            self.draw_arrowhead(cr, cx2, cy2, cx1, cy1, z=cz1)
+            self.draw_arrowhead(cr, cx1, cy1, cx2, cy2, z=cz2)
             caps = []
         else:
             caps = [(cx1, cy1), (cx2, cy2)]
@@ -1891,9 +1956,13 @@ class RightTriangleP(TwoPointMixin, CanvasObjectBase):
                                   **kwdargs)
         TwoPointMixin.__init__(self)
 
-    def get_points(self):
+    def get_points(self, with_z=False):
         points = [(self.x1, self.y1), (self.x2, self.y2),
                   (self.x2, self.y1)]
+        # with Z coordinates, the corner at x2 has that of the second point
+        z1, z2 = self.get_point_z(0), self.get_point_z(1)
+        if with_z and z1 is not None:
+            points = self.add_z(points, (z1, z2, z2))
         points = self.get_data_points(points=points)
         return points
 
@@ -1922,7 +1991,7 @@ class RightTriangleP(TwoPointMixin, CanvasObjectBase):
         return contains
 
     def draw(self, viewer):
-        cpoints = self.get_cpoints(viewer)
+        cpoints = self.get_cpoints(viewer, points=self.get_points(with_z=True))
         cr = viewer.renderer.setup_cr(self)
         cr.initialize_from_shape(self, line=True, fill=True)
         cr.draw_polygon(cpoints, line=cr.line, fill=cr.fill)

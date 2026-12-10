@@ -18,20 +18,17 @@ bezier_steps = 30
 #
 def get_4pt_bezier(steps, points):
     """Gets a series of bezier curve points with 1 set of 4
-    control points."""
+    control points.  The points may have any number of coordinates
+    (e.g. x, y or x, y, z); the curve points have as many."""
     for i in range(steps):
         t = i / float(steps)
 
-        xloc = (math.pow(1 - t, 3) * points[0][0] +
-                3 * t * math.pow(1 - t, 2) * points[1][0] +
-                3 * (1 - t) * math.pow(t, 2) * points[2][0] +
-                math.pow(t, 3) * points[3][0])
-        yloc = (math.pow(1 - t, 3) * points[0][1] +
-                3 * t * math.pow(1 - t, 2) * points[1][1] +
-                3 * (1 - t) * math.pow(t, 2) * points[2][1] +
-                math.pow(t, 3) * points[3][1])
-
-        yield (xloc, yloc)
+        b0 = math.pow(1 - t, 3)
+        b1 = 3 * t * math.pow(1 - t, 2)
+        b2 = 3 * (1 - t) * math.pow(t, 2)
+        b3 = math.pow(t, 3)
+        yield tuple(b0 * p0 + b1 * p1 + b2 * p2 + b3 * p3
+                    for p0, p1, p2, p3 in zip(*points[:4]))
 
 
 def get_bezier(steps, points):
