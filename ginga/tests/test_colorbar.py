@@ -15,6 +15,7 @@ import pytest
 from ginga.pilw.ImageViewPil import CanvasView
 from ginga.canvas.types import utils
 from ginga import cmap as gcmap
+from ginga import RGBMap
 
 
 class TestColorBar:
@@ -113,3 +114,86 @@ def test_optimize_is_deprecated(cls, args):
     with warnings.catch_warnings():
         warnings.simplefilter('error')
         cls(*args)
+
+
+class TestColorMapName:
+    """The color map of a drawable color bar: `rgbmap`, `cm_name` or that
+    of the viewer, in that order."""
+
+    def setup_method(self):
+        self.errors = []
+        self.viewer = CanvasView(logger=logging.getLogger("TestColorMapName"))
+        self.viewer.logger.error = lambda *args, **kw: self.errors.append(args)
+        self.viewer.configure(300, 60)
+        self.viewer.cut_levels(0.0, 100.0)
+        self.viewer.set_color_map('viridis')
+
+    def bar(self, **kwargs):
+        kwargs.setdefault('showrange', False)
+        obj = utils.DrawableColorBar(0, 0, 256, 60, coord='window',
+                                     linewidth=0, **kwargs)
+        self.viewer.get_canvas().add(obj)
+        return obj
+
+    def shows(self, name):
+        self.viewer.redraw_now(whence=0)
+        arr = self.viewer.renderer.get_surface_as_array('RGB')
+        row = arr[30, 10:246].astype(int)
+        colors = np.asarray(gcmap.get_cmap(name).get_colors(256)) * 255
+        return np.abs(row - colors[10:246]).max() <= 12
+
+    def test_default_follows_viewer(self):
+        # (including as the Drawing plugin makes one, from the metadata)
+        param = [p for p in utils.DrawableColorBar.get_params_metadata()
+                 if p.name == 'cm_name'][0]
+        assert param.default is None
+        assert None in param.valid and 'jet' in param.valid
+        self.bar(cm_name=param.default)
+        assert self.shows('viridis')
+        self.viewer.set_color_map('jet')
+        assert self.shows('jet')
+
+    def test_cm_name(self):
+        obj = self.bar(cm_name='jet')
+        assert self.shows('jet')
+        # the viewer's is not affected, nor followed
+        assert self.viewer.get_rgbmap().get_cmap().name == 'viridis'
+        self.viewer.set_color_map('gray')
+        assert self.shows('jet')
+        # can be changed
+        obj.cm_name = 'viridis'
+        assert self.shows('viridis')
+        obj.cm_name = None
+        assert self.shows('gray')
+
+    def test_cm_rgbmap_is_reused(self):
+        obj = self.bar(cm_name='jet')
+        rgbmap = obj.get_draw_rgbmap(self.viewer)
+        assert obj.get_draw_rgbmap(self.viewer) is rgbmap
+        self.viewer.get_rgbmap().set_color_depth(12)
+        assert obj.get_draw_rgbmap(self.viewer) is not rgbmap
+
+    def test_rgbmap_comes_first(self):
+        rgbmap = RGBMap.RGBMapper(self.viewer.logger)
+        rgbmap.set_cmap(gcmap.get_cmap('gray'))
+        self.bar(cm_name='jet', rgbmap=rgbmap)
+        assert self.shows('gray')
+
+    def test_unknown_name(self):
+        # shows the viewer's, and reports it only once
+        self.bar(cm_name='no-such-map')
+        assert self.shows('viridis') and self.shows('viridis')
+        assert len(self.errors) == 1 and 'no-such-map' in self.errors[0][0]
+
+    def test_range_is_distributed_as_in_viewer(self):
+        # the labels do not depend on which color map is shown
+        self.viewer.get_settings().set(color_algorithm='log')
+        labels = []
+        for cm_name in (None, 'jet'):
+            self.viewer.get_canvas().delete_all_objects()
+            self.bar(cm_name=cm_name, showrange=True)
+            self.viewer.redraw_now(whence=0)
+            arr = self.viewer.renderer.get_surface_as_array('RGB')
+            labels.append(arr[-12:].copy())
+        assert len(np.unique(labels[0])) > 1
+        assert np.array_equal(labels[0], labels[1])

@@ -37,6 +37,9 @@ since 7.8.0 (unreleased)
   black, white or missing, depending on the renderer.
 - Fixed an error drawing a ruler with ``color2=None``: its plumb lines are
   drawn in its ``color``.
+- The ``cm_name`` parameter of the ``DrawableColorBar`` canvas object,
+  which had no effect, now chooses the color map shown.  By default
+  (``None``) the bar shows the color map of the viewer, as before.
 
 ver 7.8.0 (2026.12.08)
 ======================

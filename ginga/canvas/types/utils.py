@@ -12,6 +12,8 @@ from ginga.canvas.CanvasObject import (CanvasObjectBase, _bool, _color,
                                        register_canvas_types,
                                        colors_plus_none, color_or_black)
 from .basic import RectangleP
+from ginga import cmap as mod_cmap
+from ginga import RGBMap
 from ginga.misc.ParamSet import Param
 
 
@@ -240,8 +242,10 @@ class DrawableColorBarP(RectangleP):
                   description="Second X coordinate of object"),
             Param(name='y2', type=float, default=0.0, argpos=3,
                   description="Second Y coordinate of object"),
-            Param(name='cm_name', type=str, default='gray',
-                  description="Color map name to draw"),
+            Param(name='cm_name', type=str, default=None,
+                  valid=[None] + mod_cmap.get_names(),
+                  description="Name of color map to draw "
+                  "(default: that of the viewer)"),
             Param(name='showrange', type=_bool,
                   default=True, valid=[False, True],
                   description="Show the range in the colorbar"),
@@ -274,7 +278,8 @@ class DrawableColorBarP(RectangleP):
                  font='sans', fontsize=8,
                  color='black', bgcolor='white',
                  linewidth=1, linestyle='solid', alpha=1.0,
-                 fillalpha=1.0, rgbmap=None, optimize=None, **kwdargs):
+                 fillalpha=1.0, rgbmap=None, optimize=None, cm_name=None,
+                 **kwdargs):
         _check_optimize(optimize)
         RectangleP.__init__(self, p1, p2,
                             font=font, fontsize=fontsize,
@@ -283,16 +288,52 @@ class DrawableColorBarP(RectangleP):
                             fillalpha=fillalpha, **kwdargs)
         self.showrange = showrange
         self.rgbmap = rgbmap
+        self.cm_name = cm_name
         self.kind = 'drawablecolorbar'
+
+        # RGB mapper for `cm_name`, and what it was made for
+        self._cm_rgbmap = None
+        self._cm_key = None
+        # last `cm_name` reported as unknown
+        self._cm_unknown = None
 
         # for drawing range
         self.t_spacing = 40
         self.tick_ht = 4
 
+    def get_draw_rgbmap(self, viewer):
+        """
+        Get the RGB mapper whose colors are drawn in `viewer`: `rgbmap`, if
+        there is one, else one for the color map named `cm_name`, if that is
+        set, else that of the viewer.
+        """
+        if self.rgbmap is not None:
+            return self.rgbmap
+
+        rgbmap = viewer.get_rgbmap()
+        if not self.cm_name:
+            return rgbmap
+
+        # NOTE: looked up when drawing, because `cm_name` can be changed
+        # (e.g. by the Drawing plugin)
+        if not mod_cmap.has_cmap(self.cm_name):
+            if self._cm_unknown != self.cm_name:
+                self._cm_unknown = self.cm_name
+                viewer.logger.error("no color map named '%s'; color bar shows "
+                                    "that of the viewer" % (self.cm_name))
+            return rgbmap
+
+        cm = mod_cmap.get_cmap(self.cm_name)
+        key = (cm, rgbmap.bpp, rgbmap.color_depth)
+        if self._cm_key != key:
+            cm_rgbmap = RGBMap.RGBMapper(viewer.logger, bpp=rgbmap.bpp,
+                                         color_depth=rgbmap.color_depth)
+            cm_rgbmap.set_cmap(cm)
+            self._cm_rgbmap, self._cm_key = cm_rgbmap, key
+        return self._cm_rgbmap
+
     def draw(self, viewer):
-        rgbmap = self.rgbmap
-        if rgbmap is None:
-            rgbmap = viewer.get_rgbmap()
+        rgbmap = self.get_draw_rgbmap(viewer)
 
         cr = viewer.renderer.setup_cr(self)
 
@@ -356,7 +397,10 @@ class DrawableColorBarP(RectangleP):
             ival = 0
         clr_ht = pxht - scale_ht
 
-        dist = rgbmap.get_dist()
+        # the values are those of the viewer, so are distributed as it does,
+        # unless we were given an RGB mapper
+        dist = (viewer.get_rgbmap() if self.rgbmap is None
+                else self.rgbmap).get_dist()
 
         j = ival
         off = cx1
@@ -437,7 +481,8 @@ class DrawableColorBar(DrawableColorBarP):
                  font='sans', fontsize=8,
                  color='black', bgcolor='white',
                  linewidth=1, linestyle='solid', alpha=1.0,
-                 fillalpha=1.0, rgbmap=None, optimize=None, **kwdargs):
+                 fillalpha=1.0, rgbmap=None, optimize=None, cm_name=None,
+                 **kwdargs):
         _check_optimize(optimize)
         DrawableColorBarP.__init__(self, (x1, y1), (x2, y2),
                                    showrange=showrange, font=font,
@@ -445,7 +490,7 @@ class DrawableColorBar(DrawableColorBarP):
                                    color=color, bgcolor=bgcolor,
                                    linewidth=linewidth, linestyle=linestyle,
                                    alpha=alpha, fillalpha=fillalpha,
-                                   rgbmap=rgbmap, **kwdargs)
+                                   rgbmap=rgbmap, cm_name=cm_name, **kwdargs)
 
 
 class ModeIndicator(CanvasObjectBase):
