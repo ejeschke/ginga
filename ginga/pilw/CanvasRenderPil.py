@@ -94,6 +94,12 @@ class RenderContext(render.RenderContextBase):
         # the same y do not line up.
         wd, ascent, descent = self.text_metrics(text, font=font)
 
+        # NOTE: Pillow can draw an outline of a different color around filled
+        # text, but not only an outline
+        fill = self.get_text_paint(fill, line)
+        if fill is None:
+            return
+
         if rot_deg == 0.0:
             # fast path: draw directly onto the surface
             self.ctx.text((cx, cy - ascent), text, font, line, fill)

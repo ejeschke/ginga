@@ -20,6 +20,16 @@ colors_plus_none = [None] + colors.get_colors()
 
 coord_names = ['data', 'wcs', 'cartesian', 'percentage', 'window']
 
+
+def color_or_black(color):
+    """The color to draw with for a canvas object's `color`: ``None`` is
+    black.  (Lines are drawn that way by the renderers; use this where the
+    color is used to fill, e.g. for text or arrowheads, because there the
+    renderers take ``None`` as "no fill".)
+    """
+    return 'black' if color is None else color
+
+
 Point = namedtuple('Point', ['x', 'y'])
 
 
@@ -160,7 +170,7 @@ class CanvasObjectBase(Callback.Callbacks):
         i1, j1, i2, j2 = self.calc_vertexes(x1, y1, x2, y2)
 
         alpha = getattr(self, 'alpha', 1.0)
-        fill = cr.get_fill(self.color, alpha=alpha)
+        fill = cr.get_fill(color_or_black(self.color), alpha=alpha)
         cpoints = self.add_z(((x2, y2), (i1, j1), (i2, j2)), z)
         cr.draw_polygon(cpoints, fill=fill)
 
@@ -180,7 +190,7 @@ class CanvasObjectBase(Callback.Callbacks):
 
                     color = pt.edit_color
 
-                cr.set_fill(color, alpha=alpha)
+                cr.set_fill(color_or_black(color), alpha=alpha)
                 r = cr.renderer.calc_const_len(radius)
                 cr.draw_circle(cx, cy, r, fill=cr.fill)
 

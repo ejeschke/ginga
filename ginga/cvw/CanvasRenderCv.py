@@ -68,7 +68,8 @@ class RenderContext(render.RenderContextBase):
 
     def draw_text(self, cx, cy, text, rot_deg=0.0, font=None, fill=None,
                   line=None):
-        self.ctx.text((cx, cy), text, font, line, fill)
+        self.ctx.text((cx, cy), text, font, line,
+                      self.get_text_paint(fill, line))
 
     def draw_polygon(self, cpoints, line=None, fill=None):
         cpoints = trcalc.strip_z(cpoints)

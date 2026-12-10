@@ -12,7 +12,8 @@ import numpy as np
 from ginga.canvas.CanvasObject import (CanvasObjectBase, _bool, _color,
                                        Point, MovePoint, ScalePoint,
                                        register_canvas_types, get_canvas_type,
-                                       colors_plus_none, coord_names)
+                                       colors_plus_none, coord_names,
+                                       color_or_black)
 from ginga.misc.ParamSet import Param
 from ginga.misc import Bunch
 from ginga.util import wcs
@@ -217,7 +218,7 @@ class RulerP(TwoPointMixin, CanvasObjectBase):
         x = cx2 + yplumb_xoffset
         yh += (max(cy1, cy2) - yh) // 2
 
-        fill = cr.set_fill(self.color, alpha=self.alpha)
+        fill = cr.set_fill(color_or_black(self.color), alpha=self.alpha)
         xd = xh + diag_xoffset
         yd = yh + diag_yoffset
         cr.draw_text(xd, yd, text.h, font=font, fill=fill)
@@ -227,12 +228,10 @@ class RulerP(TwoPointMixin, CanvasObjectBase):
             cr.draw_text(cx2 + 4, cy2 + xtht + 4, text.e, font=font, fill=fill)
 
         if self.showplumb:
-            if self.color2:
-                pline = cr.get_line(self.color2, alpha=self.alpha,
-                                    linestyle='dash')
-                fill = cr.get_fill(self.color2, alpha=self.alpha)
-            else:
-                fill = cr.get_fill(self.color, alpha=self.alpha)
+            # plumb lines are drawn in `color` if there is no `color2`
+            color2 = self.color2 if self.color2 else self.color
+            pline = cr.get_line(color2, alpha=self.alpha, linestyle='dash')
+            fill = cr.get_fill(color_or_black(color2), alpha=self.alpha)
 
             # draw X plumb line
             cr.draw_line(cx1, cy1, cx2, cy1, line=pline)
@@ -394,7 +393,7 @@ class CompassP(OnePointOneRadiusMixin, CanvasObjectBase):
 
         cr = viewer.renderer.setup_cr(self)
         line = cr.set_line_from_shape(self)
-        fill = cr.set_fill(self.color, alpha=self.alpha)
+        fill = cr.set_fill(color_or_black(self.color), alpha=self.alpha)
         font = cr.get_font_from_shape(self)
 
         if bad_arms:
@@ -629,7 +628,7 @@ class CrosshairP(OnePointMixin, CanvasObjectBase):
                         fill=cr.fill)
 
         # draw text
-        cr.set_fill(self.textcolor, alpha=self.alpha)
+        cr.set_fill(color_or_black(self.textcolor), alpha=self.alpha)
         cr.draw_text(bx + xpad, by + ypad + ascent, text, font=font,
                      fill=cr.fill)
 

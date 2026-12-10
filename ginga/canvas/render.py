@@ -153,7 +153,8 @@ class RenderContextBase:
             if hasattr(shape, 'fillcolor') and shape.fillcolor is not None:
                 color = shape.fillcolor
             else:
-                color = shape.color
+                # (as for lines, a color of None is black)
+                color = 'black' if shape.color is None else shape.color
 
             alpha = getattr(shape, 'alpha', None)
             fillalpha = getattr(shape, 'fillalpha', alpha)
@@ -270,6 +271,21 @@ class RenderContextBase:
 
     def draw_image(self, cvs_img, cpoints, cache, whence, order='RGBA'):
         pass
+
+    def get_text_paint(self, fill, line):
+        """Choose between the `fill` and `line` passed to `draw_text()`.
+
+        Not every backend can draw text with a fill and an outline of
+        different colors, or only an outline.  A backend that can't should
+        draw the text solid, in the color of the object returned: `fill`,
+        if there is one, else `line`, if it has any width.  If this returns
+        `None` there is nothing to draw.
+        """
+        if fill is not None and fill.color is not None:
+            return fill
+        if line is not None and line.linewidth > 0:
+            return line
+        return None
 
     def draw_text(self, cx, cy, text, rot_deg=0.0, font=None, fill=None,
                   line=None):

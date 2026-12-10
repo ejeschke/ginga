@@ -25,6 +25,18 @@ since 7.8.0 (unreleased)
 - The ``optimize`` parameter of the color bar canvas objects (``ColorBar``
   and ``DrawableColorBar``), which has no effect, is deprecated:
   passing it issues a ``DeprecationWarning``.
+- Text canvas objects are filled with their ``color`` unless they have a
+  ``fillcolor``, including when ``color`` is changed after they are
+  created: formerly the text kept its first color (e.g. the label in the
+  Pick plugin did not change color).  Renderers that can't draw text with
+  an outline of another color, or only an outline, draw it solid: in the
+  fill color or, if it is not filled, in that of the outline.  Text
+  imported from Astropy regions is filled by default.
+- A ``color`` of ``None`` is drawn as black for all parts of a canvas
+  object.  Formerly only lines were; text, arrowheads and fills were
+  black, white or missing, depending on the renderer.
+- Fixed an error drawing a ruler with ``color2=None``: its plumb lines are
+  drawn in its ``color``.
 
 ver 7.8.0 (2026.12.08)
 ======================

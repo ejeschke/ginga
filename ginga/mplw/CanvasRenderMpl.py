@@ -52,7 +52,10 @@ class RenderContext(render.RenderContextBase):
 
     def draw_text(self, cx, cy, text, rot_deg=0.0, font=None, fill=None,
                   line=None):
-        fontdict = self.ctx.get_fontdict(font, fill)
+        paint = self.get_text_paint(fill, line)
+        if paint is None:
+            return
+        fontdict = self.ctx.get_fontdict(font, paint)
         self.ctx.push(allow=['alpha', 'color'])
         self.ctx.set(rotation=rot_deg)
 

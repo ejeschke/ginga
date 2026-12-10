@@ -326,7 +326,10 @@ class RenderContext(render.RenderContextBase):
 
     def draw_text(self, cx, cy, text, rot_deg=0.0, font=None, fill=None,
                   line=None):
-        self.renderer.vk_add_text(cx, cy, text, rot_deg, font, fill, line,
+        paint = self.get_text_paint(fill, line)
+        if paint is None:
+            return
+        self.renderer.vk_add_text(cx, cy, text, rot_deg, font, paint, None,
                                   screen=self.cur_space_screen)
 
     def draw_polygon(self, cpoints, line=None, fill=None):

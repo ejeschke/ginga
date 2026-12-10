@@ -119,12 +119,11 @@ class RenderContext(render.RenderContextBase):
                   line=None):
         # Text is rasterized with Pillow and blitted as a textured quad
         # (filled + anti-aliased), rather than converting to polygon outlines.
-        color = (1.0, 1.0, 1.0, 1.0)
-        if fill is not None and getattr(fill, 'color', None) is not None:
-            color = fill._color_4tup
-        elif line is not None and getattr(line, 'color', None) is not None:
-            color = line._color_4tup
-        self.renderer.gl_draw_text(cx, cy, text, rot_deg, font, color,
+        paint = self.get_text_paint(fill, line)
+        if paint is None:
+            return
+        self.renderer.gl_draw_text(cx, cy, text, rot_deg, font,
+                                   paint._color_4tup,
                                    screen=self.cur_space_screen)
 
     def draw_polygon(self, cpoints, line=None, fill=None):

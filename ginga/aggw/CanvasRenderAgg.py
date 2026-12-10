@@ -120,12 +120,16 @@ class RenderContext(render.RenderContextBase):
 
     def draw_text(self, cx, cy, text, rot_deg=0.0, font=None, fill=None,
                   line=None):
+        paint = self.get_text_paint(fill, line)
+        if paint is None:
+            return
+        rgba = paint.render.rgba
+
         if font is None:
             font = self.font
         if getattr(font.render, 'prop', None) is None:
             font.render.prop = self.ctx._get_font(font)
         prop = font.render.prop
-        rgba = (fill.render.rgba if fill is not None else (0, 0, 0, 1))
 
         gc = self.ctx.canvas.new_gc()
         gc.set_foreground(rgba, isRGBA=True)

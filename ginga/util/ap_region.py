@@ -212,7 +212,8 @@ def astropy_region_to_ginga_canvas_object(r, logger=None):
         obj.linewidth = r.visual.get('linewidth', 1)
 
     if hasattr(obj, 'fill'):
-        obj.fill = r.visual.get('fill', False)
+        # (text is filled unless the region says otherwise)
+        obj.fill = r.visual.get('fill', obj.kind == 'text')
         obj.fillcolor = r.visual.get('facecolor', obj.color)
 
     # Limited support for other metadata
@@ -437,7 +438,11 @@ def ginga_canvas_object_to_astropy_region(obj, frame='icrs', logger=None):
 
     if hasattr(obj, 'fill'):
         r.visual['fill'] = 1 if obj.fill else 0
-        r.visual['facecolor'] = obj.fillcolor
+        facecolor = obj.fillcolor
+        if facecolor is None and obj.kind == 'text':
+            # text is filled with its color by default
+            facecolor = obj.color
+        r.visual['facecolor'] = facecolor
 
     # Limited support for other metadata
     r.meta['edit'] = 1 if obj.editable else 0

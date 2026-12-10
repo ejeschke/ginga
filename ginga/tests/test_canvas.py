@@ -374,3 +374,101 @@ class TestSquare:
         # the larger of the two sides, in the direction drawn
         assert (obj.x2, obj.y2) == (170.0, 30.0)
         assert obj.color == 'cyan'
+
+
+class TestDrawColors:
+    """What color objects are drawn in, depending on `color`, `fill` and
+    `fillcolor`."""
+
+    def setup_method(self):
+        import ginga.canvas.types.basic as B
+        import ginga.canvas.types.astro as A
+        self.B, self.A = B, A
+        self.errors = []
+        self.viewer = CanvasView(logger=logging.getLogger("TestDrawColors"))
+        self.viewer.logger.error = lambda *args, **kw: self.errors.append(args)
+        self.viewer.configure(260, 200)
+        self.viewer.set_bg(0.0, 0.6, 0.0)
+
+    def colors(self, obj):
+        """Draw only `obj`; returns the (undiluted) colors drawn."""
+        canvas = self.viewer.get_canvas()
+        canvas.delete_all_objects()
+        canvas.add(obj)
+        self.viewer.redraw_now(whence=0)
+        assert self.errors == []
+        arr = self.viewer.renderer.get_surface_as_array('RGB')
+        names = dict(red=(255, 0, 0), cyan=(0, 255, 255), black=(0, 0, 0),
+                     white=(255, 255, 255))
+        return {name for name, rgb in names.items()
+                if np.any(np.all(arr == rgb, axis=-1))}
+
+    def text(self, **kwargs):
+        return self.B.Text(-110, -20, text='HHH', fontsize=50, **kwargs)
+
+    def test_text_is_filled_with_color(self):
+        obj = self.text(color='red')
+        assert obj.fill and obj.fillcolor is None
+        assert self.colors(obj) == {'red'}
+
+    def test_text_fill_follows_color(self):
+        obj = self.text(color='red')
+        obj.color = 'cyan'
+        assert self.colors(obj) == {'cyan'}
+
+    def test_text_fillcolor(self):
+        obj = self.text(color='cyan', fillcolor='red')
+        assert self.colors(obj) == {'red'}
+        obj.linewidth = 3
+        assert self.colors(obj) == {'red', 'cyan'}
+
+    @pytest.mark.parametrize('rot_deg', [0.0, 90.0])
+    def test_text_not_filled(self, rot_deg):
+        # this renderer can't draw only an outline: it draws the text solid,
+        # in the color of the outline
+        obj = self.text(color='red', fill=False, linewidth=2, rot_deg=rot_deg)
+        assert self.colors(obj) == {'red'}
+        # no fill and no outline
+        obj.linewidth = 0
+        assert self.colors(obj) == set()
+
+    def test_shape_fill_is_separate(self):
+        Rectangle = self.B.Rectangle
+        pts = (-50, -30, 50, 30)
+        obj = Rectangle(*pts, color='red', fillcolor='cyan')
+        assert not obj.fill
+        assert self.colors(obj) == {'red'}
+        obj.fill = True
+        assert self.colors(obj) == {'red', 'cyan'}
+
+    def test_color_none_is_black(self):
+        B, A = self.B, self.A
+        pts = (-50, -30, 50, 30)
+        for obj in (self.text(color=None),
+                    B.Rectangle(*pts, color=None),
+                    B.Rectangle(*pts, color=None, fill=True),
+                    B.Rectangle(*pts, color=None, drawdims=True),
+                    B.Rectangle(*pts, color=None, showcap=True),
+                    B.Line(*pts, color=None, arrow='both'),
+                    A.Ruler(*pts, color=None, color2=None, units='pixels'),
+                    A.Compass(0, 0, 50, color=None, ctype='pixel')):
+            assert self.colors(obj) == {'black'}, obj.kind
+
+    def test_ruler_without_color2(self):
+        obj = self.A.Ruler(-50, -30, 50, 30, color='red', color2=None,
+                           units='pixels')
+        assert self.colors(obj) == {'red'}
+
+
+def test_get_text_paint():
+    """Which of a fill and a line a renderer that can draw text in only one
+    color uses."""
+    viewer = CanvasView(logger=logging.getLogger("TestDrawColors"))
+    viewer.configure(20, 20)
+    cr = viewer.renderer.setup_cr(None)
+    fill, line = cr.get_fill('red'), cr.get_line('cyan', linewidth=1)
+    assert cr.get_text_paint(fill, line) is fill
+    assert cr.get_text_paint(None, line) is line
+    assert cr.get_text_paint(cr.get_fill(None), line) is line
+    assert cr.get_text_paint(None, cr.get_line('cyan', linewidth=0)) is None
+    assert cr.get_text_paint(None, None) is None

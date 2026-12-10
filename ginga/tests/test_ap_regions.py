@@ -467,3 +467,23 @@ class Test_G2R:
         r = g2r(o, logger=logger)
         assert isinstance(r, regions.TextPixelRegion)
         assert np.all(np.isclose((o.x, o.y), (r.center.x, r.center.y)))
+
+
+def test_text_region_is_filled():
+    """Text is filled unless the region says otherwise, and is exported with
+    the color it is filled with."""
+    visual = regions.RegionVisual(color='red')
+    r = regions.TextPixelRegion(regions.PixCoord(x=42, y=43), 'Hi',
+                                visual=visual)
+    o = r2g(r)
+    assert o.kind == 'text' and o.fill and o.fillcolor == 'red'
+
+    visual['fill'] = False
+    r = regions.TextPixelRegion(regions.PixCoord(x=42, y=43), 'Hi',
+                                visual=visual)
+    o = r2g(r)
+    assert not o.fill
+
+    o = dc.Text(42, 43, text='Hi', color='red')
+    r = g2r(o)
+    assert r.visual['fill'] == 1 and r.visual['facecolor'] == 'red'

@@ -13,7 +13,8 @@ from ginga.canvas.CanvasObject import (CanvasObjectBase, _bool, _color,
                                        Point as XPoint, MovePoint, ScalePoint,
                                        EditPoint,
                                        register_canvas_types,
-                                       colors_plus_none, coord_names)
+                                       colors_plus_none, coord_names,
+                                       color_or_black)
 from ginga import trcalc
 from ginga.misc.ParamSet import Param
 from ginga.util import bezier
@@ -125,8 +126,6 @@ class TextP(OnePointMixin, CanvasObjectBase):
                  bordercolor='black', borderpadding=4,
                  borderlinewidth=0, borderalpha=0.0, showcap=False, **kwdargs):
         self.kind = 'text'
-        if fillcolor is None:
-            fillcolor = color
         points = np.asarray([pt], dtype=float)
         super(TextP, self).__init__(points=points, color=color, alpha=alpha,
                                     fillcolor=fillcolor, fillalpha=fillalpha,
@@ -290,8 +289,6 @@ class Text(TextP):
                  linewidth=0, rot_deg=0.0, bgcolor='white', bgalpha=0.0,
                  bordercolor='black', borderpadding=4,
                  borderlinewidth=0, borderalpha=0.0, showcap=False, **kwdargs):
-        if fillcolor is None:
-            fillcolor = color
         TextP.__init__(self, (x, y), text=text, color=color, alpha=alpha,
                        fill=fill, fillcolor=fillcolor, fillalpha=fillalpha,
                        font=font, fontsize=fontsize, fontscale=fontscale,
@@ -1705,7 +1702,7 @@ class RectangleP(TwoPointMixin, CanvasObjectBase):
         if self.drawdims:
             fontsize = self.scale_font(viewer)
             cr.set_font(self.font, fontsize)
-            cr.set_fill(color=self.color, alpha=self.alpha)
+            cr.set_fill(color_or_black(self.color), alpha=self.alpha)
 
             # draw label on X dimension
             x, y = (self.x1 + self.x2) * 0.5, self.y2
@@ -2170,7 +2167,7 @@ class XRange(RectangleP):
         if self.drawdims:
             fontsize = self.scale_font(viewer)
             cr.set_font(self.font, fontsize)
-            cr.set_fill(color=self.color, alpha=self.alpha)
+            cr.set_fill(color_or_black(self.color), alpha=self.alpha)
 
             x, y = (self.x1 + self.x2) * 0.5, (y1 + y2) * 0.5
             pts = self.get_data_points(points=[(x, y)])
@@ -2282,7 +2279,7 @@ class YRange(RectangleP):
         if self.drawdims:
             fontsize = self.scale_font(viewer)
             cr.set_font(self.font, fontsize)
-            cr.set_fill(color=self.color, alpha=self.alpha)
+            cr.set_fill(color_or_black(self.color), alpha=self.alpha)
 
             x, y = (x1 + x2) * 0.5, (self.y1 + self.y2) * 0.5
             pts = self.get_data_points(points=[(x, y)])

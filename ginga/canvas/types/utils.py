@@ -10,7 +10,7 @@ import numpy as np
 
 from ginga.canvas.CanvasObject import (CanvasObjectBase, _bool, _color,
                                        register_canvas_types,
-                                       colors_plus_none)
+                                       colors_plus_none, color_or_black)
 from .basic import RectangleP
 from ginga.misc.ParamSet import Param
 
@@ -96,7 +96,7 @@ class ColorBar(CanvasObjectBase):
 
         cr = viewer.renderer.setup_cr(self)
         font = cr.get_font(self.font, fontsize=self.fontsize)
-        fill = cr.get_fill(color=self.color, alpha=self.alpha)
+        fill = cr.get_fill(color_or_black(self.color), alpha=self.alpha)
         tr = viewer.tform['window_to_native']
 
         # Calculate reasonable spacing for range numbers
@@ -305,7 +305,7 @@ class DrawableColorBarP(RectangleP):
         loval, hival = viewer.get_cut_levels()
 
         font = cr.get_font(self.font, fontsize=self.fontsize)
-        fill = cr.get_fill(color=self.color, alpha=self.alpha)
+        fill = cr.get_fill(color_or_black(self.color), alpha=self.alpha)
 
         # Calculate reasonable spacing for range numbers
         hitxt = "%.4g" % (hival)
@@ -515,7 +515,7 @@ class ModeIndicator(CanvasObjectBase):
         color = 'cyan' if mode == 'meta' else self.color
 
         font = cr.get_font(self.font, fontsize=self.fontsize)
-        fg_fill = cr.get_fill(color=color, alpha=self.alpha)
+        fg_fill = cr.get_fill(color_or_black(color), alpha=self.alpha)
         # NOTE: the baseline-relative metrics (not the bare text height) are
         # what size this box and place the text in it; see the anchor note in
         # ginga.canvas.render.  Font metrics rather than the ink bbox, so the
