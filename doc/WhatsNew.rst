@@ -79,9 +79,8 @@ since 7.8.0 (unreleased)
 - Fixed loading ASDF files, which didn't work with asdf 3.0 or later.  Also
   fixed using a WCS that contains arrays (e.g. tables of distortions), and
   added support for the layout of files from the Roman Space Telescope.
-  Besides ``asdf``, the ``gwcs`` package is needed to use the WCS of most
-  ASDF files, ``lz4`` to load those from Roman, and ``stdatamodels`` to
-  load the ASDF data in a FITS file (e.g. from JWST).
+  The packages needed can be installed with the new ``asdf`` optional
+  dependency (``pip install ginga[asdf]``).
 
 
 ver 7.8.0 (2026.12.08)

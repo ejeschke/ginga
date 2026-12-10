@@ -52,7 +52,7 @@ def test_have_asdf():
     assert io_asdf.have_asdf
 
 
-@pytest.mark.parametrize('compression', [None, 'zlib'])
+@pytest.mark.parametrize('compression', [None, 'zlib', 'lz4'])
 @pytest.mark.parametrize('layout', [
     lambda wcs: dict(data=DATA, meta=dict(wcs=wcs)),
     lambda wcs: dict(data=DATA, wcs=wcs),
@@ -60,6 +60,8 @@ def test_have_asdf():
     lambda wcs: dict(roman=dict(data=DATA, err=DATA, meta=dict(wcs=wcs)))],
     ids=['meta', 'top', 'sci', 'roman'])
 def test_load_file(tmp_path, layout, compression):
+    if compression == 'lz4':
+        pytest.importorskip('lz4')
     path = str(tmp_path / 'test.asdf')
     wcs = make_gwcs()
     asdf.AsdfFile(layout(wcs)).write_to(path,

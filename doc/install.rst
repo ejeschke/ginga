@@ -72,6 +72,11 @@ will not work without the following packages:
 * pyavm (to get the WCS of RGB images, e.g. JPEG or PNG files, that have
   AVM metadata)
 
+To load ASDF files (e.g. from the Roman Space Telescope), and ASDF data in
+FITS files (e.g. from JWST):
+
+* asdf, gwcs, asdf-astropy, lz4 and stdatamodels (``pip install ginga[asdf]``)
+
 To save a movie:
 
 * mencoder (command line tool required by: Cuts)
@@ -161,6 +166,8 @@ suits your needs (full selection is defined in
    pip install ginga[recommended,gtk3]  # GTK 3
 
    pip install ginga[recommended,pg]  # the web browser (pg) backend
+
+   pip install ginga[recommended,qt5,asdf]  # Qt5, and loading ASDF files
 
    pip install ginga[ipywidgets]  # the viewer in Jupyter notebooks
 
