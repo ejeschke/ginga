@@ -17,6 +17,11 @@ since 7.8.0 (unreleased)
   that depth, as polygons and paths already were.  Text, rulers,
   crosshairs, compasses and annuli given such points no longer fail to
   draw: they are drawn in the plane Z=0.  2D renderers ignore Z coordinates.
+- The ``Square`` canvas object now takes the coordinates of its corners
+  as ``Square(x1, y1, x2, y2, ...)``, as ``Rectangle`` does, and a new
+  ``SquareP`` takes them as two ``(x, y)`` tuples, as ``RectangleP`` does.
+  The old form, ``Square(pt1, pt2)``, still works but is deprecated: it
+  issues a ``DeprecationWarning``.
 
 ver 7.8.0 (2026.12.08)
 ======================

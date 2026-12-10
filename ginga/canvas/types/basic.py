@@ -5,6 +5,8 @@
 # Please see the file LICENSE.txt for details.
 #
 import math
+import warnings
+
 import numpy as np
 
 from ginga.canvas.CanvasObject import (CanvasObjectBase, _bool, _color,
@@ -1745,18 +1747,67 @@ class Rectangle(RectangleP):
                             **kwdargs)
 
 
-class Square(RectangleP):
+class SquareP(RectangleP):
+    """Draws a square on a DrawingCanvas.
+    Parameters are:
+    pt1: 0-based coordinates of one corner in the data space
+    pt2: 0-based coordinates of the opposing corner in the data space
+    Optional parameters for linesize, color, etc. (as for a rectangle)
+
+    When drawn interactively, the second corner is kept on a diagonal of
+    the first.  Once drawn, it is a rectangle (its ``kind`` is
+    ``'rectangle'``), and is edited like one.
+    """
 
     @classmethod
-    def idraw(cls, canvas, cxt):
+    def square_corners(cls, cxt):
+        """The corners of a square drawn from the start of the drawing
+        context `cxt` to its current position."""
         len_x = cxt.start_x - cxt.x
         len_y = cxt.start_y - cxt.y
         length = max(abs(len_x), abs(len_y))
         len_x = np.sign(len_x) * length
         len_y = np.sign(len_y) * length
-        return cls((cxt.start_x, cxt.start_y),
-                   (cxt.start_x - len_x, cxt.start_y - len_y),
-                   **cxt.drawparams)
+        return ((cxt.start_x, cxt.start_y),
+                (cxt.start_x - len_x, cxt.start_y - len_y))
+
+    @classmethod
+    def idraw(cls, canvas, cxt):
+        pt1, pt2 = cls.square_corners(cxt)
+        return cls(pt1, pt2, **cxt.drawparams)
+
+
+class Square(SquareP):
+
+    @classmethod
+    def idraw(cls, canvas, cxt):
+        (x1, y1), (x2, y2) = cls.square_corners(cxt)
+        return cls(x1, y1, x2, y2, **cxt.drawparams)
+
+    def __init__(self, x1, y1, x2=None, y2=None, color='red',
+                 linewidth=1, linestyle='solid', showcap=False,
+                 fill=False, fillcolor=None, alpha=1.0,
+                 drawdims=False, font='Sans Serif', fillalpha=1.0,
+                 **kwdargs):
+        if x2 is None and y2 is None and np.ndim(x1) == 1 and np.ndim(y1) == 1:
+            # deprecated form: Square(pt1, pt2), with the corners as
+            # (x, y) tuples; use SquareP for that
+            warnings.warn("Square(pt1, pt2) is deprecated: use "
+                          "Square(x1, y1, x2, y2), or SquareP(pt1, pt2)",
+                          DeprecationWarning, stacklevel=2)
+            pt1, pt2 = x1, y1
+        elif x2 is None or y2 is None:
+            raise TypeError("Square() needs the coordinates of two corners: "
+                            "x1, y1, x2, y2")
+        else:
+            pt1, pt2 = (x1, y1), (x2, y2)
+        SquareP.__init__(self, pt1, pt2, color=color,
+                         linewidth=linewidth, showcap=showcap,
+                         linestyle=linestyle,
+                         fill=fill, fillcolor=fillcolor,
+                         alpha=alpha, fillalpha=fillalpha,
+                         drawdims=drawdims, font=font,
+                         **kwdargs)
 
 
 class LineP(TwoPointMixin, CanvasObjectBase):

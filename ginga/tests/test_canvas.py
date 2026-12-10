@@ -326,3 +326,51 @@ def test_rectangle_z_follows_x():
     # corners at x1 have z1, those at x2 have z2
     assert list(pts[:, 2]) == [10.0, 90.0, 90.0, 10.0]
     assert list(pts[:, 0]) == [-50, 50, 50, -50]
+
+
+class TestSquare:
+    """Square takes x1, y1, x2, y2 (like Rectangle); SquareP takes the
+    corners as (x, y) tuples (like RectangleP)."""
+
+    def setup_method(self):
+        import ginga.canvas.types.basic as B
+        self.B = B
+
+    def test_square_takes_coordinates(self):
+        obj = self.B.Square(10, 20, 60, 70, color='cyan', fill=True)
+        assert (obj.x1, obj.y1, obj.x2, obj.y2) == (10, 20, 60, 70)
+        assert obj.color == 'cyan' and obj.fill
+        assert obj.kind == 'rectangle'
+
+    def test_squarep_takes_points(self):
+        obj = self.B.SquareP((10, 20), (60, 70))
+        assert (obj.x1, obj.y1, obj.x2, obj.y2) == (10, 20, 60, 70)
+        assert not isinstance(obj, self.B.Square)
+        assert isinstance(obj, self.B.RectangleP)
+
+    def test_square_points_is_deprecated(self):
+        with pytest.warns(DeprecationWarning, match="Square.pt1, pt2."):
+            obj = self.B.Square((10, 20), (60, 70), color='cyan')
+        assert (obj.x1, obj.y1, obj.x2, obj.y2) == (10, 20, 60, 70)
+        assert obj.color == 'cyan'
+
+    def test_square_missing_corner(self):
+        with pytest.raises(TypeError):
+            self.B.Square(10, 20, 60)
+
+    def test_square_is_registered(self):
+        dc = get_canvas_types()
+        assert dc.Square is self.B.Square
+        assert dc['square'] is self.B.Square
+
+    @pytest.mark.parametrize('cls_name', ['Square', 'SquareP'])
+    def test_square_idraw_keeps_it_square(self, cls_name):
+        cls = getattr(self.B, cls_name)
+        cxt = Bunch(start_x=100.0, start_y=100.0, x=140.0, y=30.0,
+                    drawparams=dict(color='cyan'))
+        obj = cls.idraw(None, cxt)
+        assert type(obj) is cls
+        assert (obj.x1, obj.y1) == (100.0, 100.0)
+        # the larger of the two sides, in the direction drawn
+        assert (obj.x2, obj.y2) == (170.0, 30.0)
+        assert obj.color == 'cyan'
