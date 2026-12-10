@@ -9,15 +9,11 @@
 import sys
 
 from ginga.qtw.QtHelp import QtGui, QtCore
-from ginga import AstroImage, colors
+from ginga import colors
 from ginga.qtw.ImageViewQt import CanvasView
 from ginga.canvas.CanvasObject import get_canvas_types
 from ginga.misc import log
-from ginga.util.loader import handle_drop_event
-
-from ginga.util import wcsmod
-wcsmod.use('astropy')
-import asdf
+from ginga.util.loader import handle_drop_event, load_data
 
 STD_FORMAT = '%(asctime)s | %(levelname)1.1s | %(filename)s:%(lineno)d (%(funcName)s) | %(message)s'
 
@@ -183,9 +179,7 @@ class FitsViewer(QtGui.QMainWindow):
         self.canvas.delete_all_objects()
 
     def load_file(self, filepath):
-        image = AstroImage.AstroImage(logger=self.logger)
-        with asdf.open(filepath) as asdf_f:
-            image.load_asdf(asdf_f)
+        image = load_data(filepath, logger=self.logger)
 
         self.fitsimage.set_image(image)
         self.setWindowTitle(filepath)

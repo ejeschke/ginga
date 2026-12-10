@@ -7,11 +7,12 @@ Module wrapper for loading ASDF files.
           and may change in a future release.
 
 """
+import io
+
 import numpy as np
 
 try:
     import asdf  # noqa
-    from asdf.fits_embed import AsdfInFits
     have_asdf = True
 except ImportError:
     have_asdf = False
@@ -53,19 +54,23 @@ def load_from_asdf(asdf_obj, data_key='data', wcs_key='wcs', header_key='meta'):
         Header containing metadata.
 
     """
-    asdf_keys = asdf_obj.keys()
+    if 'roman' in asdf_obj.keys():
+        # files from the Roman Space Telescope have everything under this
+        asdf_obj = asdf_obj['roman']
 
-    if wcs_key in asdf_keys:
-        wcs = asdf_obj[wcs_key]
-    elif wcs_key in asdf_obj[header_key]:
-        wcs = asdf_obj[header_key][wcs_key]
-    else:
-        wcs = None
+    asdf_keys = asdf_obj.keys()
 
     if header_key in asdf_keys:
         ahdr = asdf_obj[header_key]
     else:
         ahdr = {}
+
+    if wcs_key in asdf_keys:
+        wcs = asdf_obj[wcs_key]
+    elif wcs_key in ahdr:
+        wcs = ahdr[wcs_key]
+    else:
+        wcs = None
 
     # TODO: What about non-image ASDF data, such as table?
     if data_key in asdf_keys:
@@ -79,6 +84,20 @@ def load_from_asdf(asdf_obj, data_key='data', wcs_key='wcs', header_key='meta'):
         data = None
 
     return data, wcs, ahdr
+
+
+def _detach_wcs(wcs):
+    """Make a copy of a WCS from an open ASDF file that can be used after
+    the file is closed.
+
+    Arrays in the file (e.g. a table of distortions) are normally not read
+    until they are used.  This reads only those that are part of the WCS.
+    """
+    buf = io.BytesIO()
+    asdf.AsdfFile(dict(wcs=wcs)).write_to(buf)
+    buf.seek(0)
+    with asdf.open(buf, lazy_load=False) as asdf_f:
+        return asdf_f['wcs']
 
 
 def load_asdf(asdf_obj, idx=None, logger=None):
@@ -116,14 +135,34 @@ def load_asdf(asdf_obj, idx=None, logger=None):
     #  e.g. should we pass as 'data_key' parameter?
     data, wcs, ahdr = load_from_asdf(asdf_obj)
 
+    if wcs is not None and not (hasattr(wcs, 'low_level_wcs') or
+                                hasattr(wcs, 'pixel_to_world_values')):
+        # <-- asdf didn't know how to make the WCS object
+        data_obj.logger.warning("Can't use the WCS in the ASDF data: you may "
+                                "need to install 'gwcs' or other packages")
+        wcs = None
+
+    if wcs is not None and have_asdf and isinstance(asdf_obj, asdf.AsdfFile):
+        try:
+            wcs = _detach_wcs(wcs)
+        except Exception as e:
+            data_obj.logger.warning("Couldn't copy the WCS in the ASDF data; "
+                                    "it may not work: {}".format(e))
+
     data_obj.setup_data(data, naxispath=None)
 
     wcsinfo = wcsmod.get_wcs_class('astropy')
     data_obj.wcs = wcsinfo.wrapper_class(logger=logger)
     data_obj.wcs.wcs = wcs
 
-    if wcs is not None:
-        data_obj.wcs.coordsys = wcs.output_frame.name
+    if hasattr(wcs, 'output_frame'):
+        # <-- GWCS (the frame can be just a name)
+        frame = wcs.output_frame
+        data_obj.wcs.coordsys = getattr(frame, 'name', frame)
+    elif hasattr(wcs, 'to_header'):
+        # <-- FITS WCS
+        data_obj.wcs.coordsys = wcsmod.common.get_coord_system_name(
+            wcs.to_header(relax=True))
 
     return data_obj
 
@@ -179,9 +218,16 @@ class ASDFFileHandler(io_base.BaseIOHandler):
         # TODO: How to read from all the different ASDF layouts?
         # TODO: Cache the ASDF object?
 
+        # (asdf itself no longer supports this, since v3.0)
+        try:
+            from stdatamodels import asdf_in_fits
+        except ImportError:
+            raise ValueError("Install 'stdatamodels' to load ASDF data "
+                             "embedded in a FITS file")
+
         # TODO: hdu is ignored for now, but presumably this loader might
         # eventually want to check it
-        with AsdfInFits.open(fits_f) as asdf_f:
+        with asdf_in_fits.open(fits_f) as asdf_f:
             data_obj = self.load_asdf(asdf_f, logger=self.logger, **kwargs)
 
         # metadata will be hopefully be set back in io_fits
