@@ -49,7 +49,7 @@ class RGBImage(BaseImage):
             self.set(name=self.name)
 
     def save_as_file(self, filepath):
-        data = self._get_data()
+        data = np.asarray(self._get_data())
         data = data.astype(np.uint8)
         hdr = self.get_header()
         self.io.save_file_as(filepath, data, hdr)
@@ -58,8 +58,8 @@ class RGBImage(BaseImage):
         """Get image as a buffer in (format).
         Format should be 'jpeg', 'png', etc.
         """
-        return self.io.get_buffer(self._get_data(), self.get_header(),
-                                  format, output=output)
+        return self.io.get_buffer(np.asarray(self._get_data()),
+                                  self.get_header(), format, output=output)
 
     def set_naxispath(self, naxispath):
         """Choose a slice out of multidimensional data.

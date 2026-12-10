@@ -59,7 +59,7 @@ jobs:
           - name: Test with Python 3.14 on Linux
             os: ubuntu-latest
             python: '3.14'
-            toxenv: py314-test
+            toxenv: py314-test-arrays
             toxposargs: -sv
 
           - name: Test with old dependencies

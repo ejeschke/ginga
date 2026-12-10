@@ -384,7 +384,8 @@ def get_scaled_cutout_wdht(data_np, x1, y1, x2, y2, new_wd, new_ht,
             interpolation = 'nearest'
         method = cv2_resize[interpolation]
 
-        cutout = data_np[y1:y2 + 1, x1:x2 + 1]
+        # (np.asarray because this could be a dask array)
+        cutout = np.asarray(data_np[y1:y2 + 1, x1:x2 + 1])
         if cutout.dtype not in (_dtype_uint8, _dtype_uint16):
             # special hack for OpenCv resize on certain numpy array types
             cutout = cutout.astype(np.float64)
@@ -403,7 +404,7 @@ def get_scaled_cutout_wdht(data_np, x1, y1, x2, y2, new_wd, new_ht,
         if interpolation == 'basic':
             interpolation = 'nearest'
         method = pil_resize[interpolation]
-        img = Image.fromarray(data_np[y1:y2 + 1, x1:x2 + 1])
+        img = Image.fromarray(np.asarray(data_np[y1:y2 + 1, x1:x2 + 1]))
         img_siz = img.resize((new_wd, new_ht), resample=method)
         newdata = np.array(img_siz, dtype=dtype)
 
@@ -481,7 +482,8 @@ def get_scaled_cutout_basic(data_np, x1, y1, x2, y2, scale_x, scale_y,
         method = cv2_resize[interpolation]
 
         x1, y1, x2, y2 = int(x1), int(y1), int(x2), int(y2)
-        cutout = data_np[y1:y2 + 1, x1:x2 + 1]
+        # (np.asarray because this could be a dask array)
+        cutout = np.asarray(data_np[y1:y2 + 1, x1:x2 + 1])
 
         if cutout.dtype not in (_dtype_uint8, _dtype_uint16):
             # special hack for OpenCv resize on certain numpy array types
@@ -501,7 +503,7 @@ def get_scaled_cutout_basic(data_np, x1, y1, x2, y2, scale_x, scale_y,
         if interpolation == 'basic':
             interpolation = 'nearest'
         method = pil_resize[interpolation]
-        img = Image.fromarray(data_np[y1:y2 + 1, x1:x2 + 1])
+        img = Image.fromarray(np.asarray(data_np[y1:y2 + 1, x1:x2 + 1]))
         old_wd, old_ht = max(x2 - x1 + 1, 1), max(y2 - y1 + 1, 1)
         new_wd, new_ht = int(scale_x * old_wd), int(scale_y * old_ht)
         img_siz = img.resize((new_wd, new_ht), resample=method)
@@ -1248,7 +1250,9 @@ def fancy_index(d_obj, view):
         # test for zarr array
         elif have_zarr and isinstance(d_obj, zarr.Array):
             # <-- zarr object
-            view = np.ix_(*view)
+            # NOTE: unlike indexing with np.ix_(), this also works if there
+            # are fewer indexes than axes (e.g. X and Y of an RGB image)
+            return d_obj.oindex[view]
 
         # test for dask array
         elif have_dask and isinstance(d_obj, da.Array):
@@ -1269,5 +1273,94 @@ def fancy_index(d_obj, view):
 
     # <-- regular slicing, supported by all array types
     return d_obj[view]
+
+
+def index_points(d_obj, yi, xi, z=None):
+    """Return the values of individual pixels from a data object.
+
+    Parameters
+    ----------
+    d_obj : numpy ndarray, dask array, or zarr array
+        2D data array, or 3D if `z` is given
+
+    yi, xi : 1D int arrays of the same length
+        The Y and X indexes of each pixel
+
+    z : int (optional, default: None)
+        Index into the last axis of a 3D array
+
+    Returns
+    -------
+    arr : ndarray
+        1D array of the values
+    """
+    if have_zarr and isinstance(d_obj, zarr.Array):
+        if z is None:
+            return np.asarray(d_obj.vindex[yi, xi])
+        # zarr needs an index for every axis
+        return np.asarray(d_obj.vindex[yi, xi, np.full(len(yi), z)])
+
+    if z is not None:
+        d_obj = d_obj[..., z]
+    if have_dask and isinstance(d_obj, da.Array):
+        return np.asarray(d_obj.vindex[yi, xi])
+    return d_obj[yi, xi]
+
+
+def copy_array(d_obj):
+    """Return a copy of a data object.  The copy of a zarr array is a
+    numpy array; otherwise the type of array is preserved.
+    """
+    if have_zarr and isinstance(d_obj, zarr.Array):
+        return np.array(d_obj[...])
+    return d_obj.copy()
+
+
+def cast_array(d_obj, dtype):
+    """Return a data object converted to `dtype`, without copying it if
+    possible.  A zarr array is converted to a numpy array; otherwise the
+    type of array is preserved.
+    """
+    if have_zarr and isinstance(d_obj, zarr.Array):
+        d_obj = np.asarray(d_obj[...])
+    return d_obj.astype(dtype, copy=False)
+
+
+def get_minmax(d_obj):
+    """Get the minimum and maximum of a data object, ignoring NaNs.
+
+    Returns
+    -------
+    minval, maxval, minval_noinf, maxval_noinf : numbers
+        The last two also ignore infinite values.  If there are no finite
+        values they are the same as the first two.
+    """
+    if have_dask and isinstance(d_obj, da.Array):
+        # calculate everything together, to read the data only once
+        calc = [da.nanmin(d_obj), da.nanmax(d_obj)]
+        if np.issubdtype(d_obj.dtype, np.floating):
+            finite = da.isfinite(d_obj)
+            calc.extend([da.where(finite, d_obj, np.inf).min(),
+                         da.where(finite, d_obj, -np.inf).max()])
+        res = da.compute(*calc)
+        minval, maxval = res[:2]
+        lo, hi = res[-2:]
+        if not (np.isfinite(lo) and np.isfinite(hi)):
+            # <-- no finite values
+            lo, hi = minval, maxval
+
+    else:
+        if have_zarr and isinstance(d_obj, zarr.Array):
+            # read the data only once
+            d_obj = np.asarray(d_obj[...])
+        minval, maxval = np.nanmin(d_obj), np.nanmax(d_obj)
+        lo, hi = minval, maxval
+        if (np.issubdtype(d_obj.dtype, np.inexact) and
+            not (np.isfinite(lo) and np.isfinite(hi))):
+            finite = d_obj[np.isfinite(d_obj)]
+            if finite.size > 0:
+                lo, hi = finite.min(), finite.max()
+
+    return (minval, maxval, lo, hi)
 
 # END

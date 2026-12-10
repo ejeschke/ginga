@@ -45,6 +45,19 @@ since 7.8.0 (unreleased)
 - Fixed hiding the labels of the WCSAxes grid, which had no effect, and
   made its ``alpha`` apply to them.  Also fixed a placeholder label that
   could show on a plot axis without a title after swapping the axes.
+- Fixed several problems with images made from dask and zarr arrays:
+
+  - zarr: RGB images were displayed blank, and reading their pixels and
+    making thumbnails of them failed; so did copying an image or changing
+    its data type
+  - dask: images were displayed blank with an interpolation method other
+    than basic or nearest, images containing infinite values could fail to
+    display, and auto cut levels and other operations that read the data
+    through the viewer failed
+  - the minimum and maximum are calculated once, when the data is set,
+    reading the data only once (for dask they were recalculated from all
+    of the data at each use)
+
 
 ver 7.8.0 (2026.12.08)
 ======================

@@ -10,6 +10,7 @@ from collections import OrderedDict
 
 import numpy as np
 
+from ginga import trcalc
 from ginga.util import wcs, wcsmod
 from ginga.BaseImage import BaseImage, ImageError, Header
 
@@ -272,7 +273,7 @@ class AstroImage(BaseImage):
 
     def transfer(self, other, astype=None):
         data = self._get_data()
-        other.set_data(data.copy(), astype=astype)
+        other.set_data(trcalc.copy_array(data), astype=astype)
         other.update_metadata(self.metadata)
 
     def copy(self, astype=None):

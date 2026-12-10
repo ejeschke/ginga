@@ -183,7 +183,7 @@ class BaseImage(ViewerObjectBase):
 
     def copy_data(self):
         data = self._get_data()
-        return data.copy()
+        return trcalc.copy_array(data)
 
     def get_data_xy(self, x, y):
         assert (x >= 0) and (y >= 0), \
@@ -202,7 +202,7 @@ class BaseImage(ViewerObjectBase):
         """Use this method to SHARE (not copy) the incoming array.
         """
         if astype:
-            data = data_np.astype(astype, copy=False)
+            data = trcalc.cast_array(data_np, astype)
         else:
             data = data_np
         self._data = data
@@ -268,30 +268,13 @@ class BaseImage(ViewerObjectBase):
                 self.wcs.has_valid_wcs())
 
     def _set_minmax(self):
-        data = self._get_data()
         try:
-            self.maxval = np.nanmax(data)
-            self.minval = np.nanmin(data)
+            (self.minval, self.maxval, self.minval_noinf,
+             self.maxval_noinf) = trcalc.get_minmax(self._get_data())
         except Exception:
-            self.maxval = 0
-            self.minval = 0
-
-        # TODO: see if there is a faster way to ignore infinity
-        try:
-            if np.isfinite(self.maxval):
-                self.maxval_noinf = self.maxval
-            else:
-                self.maxval_noinf = np.nanmax(data[np.isfinite(data)])
-        except Exception:
-            self.maxval_noinf = self.maxval
-
-        try:
-            if np.isfinite(self.minval):
-                self.minval_noinf = self.minval
-            else:
-                self.minval_noinf = np.nanmin(data[np.isfinite(data)])
-        except Exception:
-            self.minval_noinf = self.minval
+            # e.g. no data
+            self.minval = self.maxval = 0
+            self.minval_noinf = self.maxval_noinf = 0
 
     def get_minmax(self, noinf=False):
         if not noinf:

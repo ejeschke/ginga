@@ -277,18 +277,18 @@ class ViewerImageProxy:
             # you get it or you don't; but it may be possible to do some
             # kind of blending in the future
             if len(src_data.shape) > 2:
-                img_data = src_data[..., z][yi, xi]
+                img_data = trcalc.index_points(src_data, yi, xi, z=z)
                 order = image.get_order()
                 if 'A' in order:
                     ai = order.index('A')
-                    a_arr = src_data[..., ai][yi, xi]
+                    a_arr = trcalc.index_points(src_data, yi, xi, z=ai)
                     amask = np.logical_not(np.isclose(a_arr, 0))
                     mask[np.nonzero(mask)] = amask
                     data_np[mask] = img_data[amask]
                 else:
                     data_np[mask] = img_data
             else:
-                data_np[mask] = src_data[yi, xi]
+                data_np[mask] = trcalc.index_points(src_data, yi, xi)
 
         self.logger.debug("time to cutout_data %.4f sec" % (time.time() - t1))
         return data_np
