@@ -8,10 +8,8 @@ from numpy.testing import assert_allclose
 from ginga import AstroImage
 from ginga.util import wcsmod
 
-# TODO: Add a test for native GWCS object.
-
 _logger = logging.getLogger("TestWCS")
-_wcsmods = ('starlink', 'astropy', 'astropy_ape14')
+_wcsmods = ('starlink', 'astropy')
 _hdr = {'2d': {'ADC-END': 6.28,
                'ADC-STR': 6.16,
                'ADC-TYPE': 'IN',
@@ -320,11 +318,7 @@ def test_scalar_2d(modname):
     assert_allclose(radec, radec_deg_v1, rtol=1e-4)
 
     xy = img.radectopix(*radec_deg_v1)
-    if modname == 'astropy_ape14':
-        # TODO: Remove rtol when load_header is fixed.
-        assert_allclose(xy, xy_v1, rtol=0.01)
-    else:
-        assert_allclose(xy, xy_v1)
+    assert_allclose(xy, xy_v1)
 
     gal = img.wcs.pixtosystem(xy_v1, system='galactic')
     assert_allclose(gal, (60.97030081935234, -3.9706229385605307), rtol=1e-4)
@@ -387,11 +381,7 @@ def test_scalar_3d(modname):
     vel_v1 = -159000.00382
 
     c = img.spectral_coord(idxs)
-    if modname == 'astropy_ape14':
-        # TODO: Remove rtol with load_header() is fixed.
-        assert_allclose(c, vel_v1, rtol=0.03)
-    else:
-        assert_allclose(c, vel_v1)
+    assert_allclose(c, vel_v1)
 
     # 0.01% agreement is good enough across different libraries.
     # RA can be off by 360 degrees and still be valid.
@@ -550,8 +540,7 @@ def test_spectral_coord_default(modname):
     if img is None:
         pytest.skip("WCS '{}' not available".format(modname))
     c = img.spectral_coord()
-    rtol = 0.03 if modname == 'astropy_ape14' else 1e-7
-    assert_allclose(c, -154800.00382, rtol=rtol)
+    assert_allclose(c, -154800.00382)
 
 
 @pytest.mark.parametrize('modname', _wcsmods)
@@ -596,7 +585,7 @@ def test_wcsaxes(modname):
     assert len(axes.objects) > 0
 
 
-@pytest.mark.parametrize('modname', ['astropy', 'astropy_ape14'])
+@pytest.mark.parametrize('modname', ['astropy'])
 def test_lookup_table_distortion(tmp_path, modname):
     # the record-valued keywords of a lookup-table distortion, as in HST
     # images (D2IM1 = 'AXIS.1: 1', ...), are kept in the header that the
@@ -671,3 +660,211 @@ def test_fits_header_keeps_all_keywords(tmp_path):
     assert list(fhdr.keys()) == list(orig.keys())
     for kwd in ('ESO DET CHIP NAME', 'D2IM1.EXTVER', 'LONGSTR'):
         assert fhdr[kwd] == orig[kwd]
+
+
+# ---- Coordinate frames ----
+
+def _without(hdr, *kwds):
+    return {k: v for k, v in hdr.items() if k not in kwds}
+
+
+def _frames():
+    from astropy.coordinates import (BarycentricMeanEcliptic, FK4, FK5, ICRS,
+                                     Galactic)
+    return {
+        'icrs': (dict(_base2d, RADESYS='ICRS'), ICRS()),
+        'fk5-j2000': (_base2d, FK5()),
+        'fk5-j1975': (dict(_base2d, EQUINOX=1975.0), FK5(equinox='J1975')),
+        'fk4-b1950': (dict(_base2d, RADESYS='FK4', EQUINOX=1950.0), FK4()),
+        'epoch-only': (dict(_without(_base2d, 'RADESYS', 'EQUINOX'),
+                            EPOCH=1950.0), FK4()),
+        'galactic': (_systems2d['galactic'], Galactic()),
+        'ecliptic': (dict(_without(_base2d, 'RADESYS', 'EQUINOX'),
+                          CTYPE1='ELON-TAN', CTYPE2='ELAT-TAN'),
+                     BarycentricMeanEcliptic()),
+        'ecliptic-1975': (dict(_base2d, CTYPE1='ELON-TAN', CTYPE2='ELAT-TAN',
+                               EQUINOX=1975.0),
+                          BarycentricMeanEcliptic(equinox='J1975')),
+        # not a type of coordinate that astropy recognizes
+        'linear-ra-dec': (dict(_base2d, CTYPE1='RA', CTYPE2='DEC',
+                               RADESYS='ICRS'), ICRS()),
+    }
+
+
+@pytest.mark.parametrize('name', list(_frames()))
+@pytest.mark.parametrize('system', ['icrs', 'fk5', 'fk4', 'galactic'])
+def test_convert_frame(name, system):
+    """Test conversions against those done with only astropy."""
+    from astropy.coordinates import SkyCoord, frame_transform_graph
+    hdr, frame = _frames()[name]
+    w = _wcs('astropy', hdr)
+    pts = np.array([(10.0, 20.0), (80.0, 5.0)])
+    sky = w.datapt_to_wcspt(pts)
+    # (fk5 is always J2000, and fk4 B1950)
+    to_frame = frame_transform_graph.lookup_name(system)()
+    expected = SkyCoord(
+        sky[:, 0], sky[:, 1], unit='deg', frame=frame).frame.transform_to(to_frame)
+    expected = np.array([expected.spherical.lon.deg,
+                         expected.spherical.lat.deg]).T
+
+    c = w.datapt_to_system(pts, system=system)
+    assert_allclose(np.array([c.spherical.lon.deg, c.spherical.lat.deg]).T,
+                    expected, rtol=0, atol=1e-8)
+    for pt, exp in zip(pts, expected):
+        assert_allclose(w.pixtosystem(pt, system=system), exp,
+                        rtol=0, atol=1e-8)
+
+
+@pytest.mark.parametrize('name', ['fk5-j1975', 'epoch-only', 'ecliptic',
+                                  'ecliptic-1975'])
+def test_convert_frame_like_starlink(name):
+    hdr, frame = _frames()[name]
+    w, ref = _wcs('astropy', hdr), _wcs('starlink', hdr)
+    for system in ('icrs', 'galactic'):
+        assert_allclose(w.pixtosystem((10, 20), system=system),
+                        ref.pixtosystem((10, 20), system=system),
+                        rtol=0, atol=0.1 / 3600)
+
+
+def test_latitude_first():
+    ref = _wcs('astropy', _base2d)
+    w = _wcs('astropy', dict(
+        _base2d, CTYPE1='DEC--TAN', CTYPE2='RA---TAN', CRVAL1=2.0,
+        CRVAL2=150.0, CDELT1=0.001, CDELT2=-0.001))
+    # the world coordinates are in the order of the header
+    lat, lon = w.pixtoradec((20, 10))
+    assert_allclose((lon, lat), ref.pixtoradec((10, 20)))
+    assert_allclose(w.radectopix(lat, lon), (20, 10), atol=1e-6)
+    # but not those of a named system
+    assert_allclose(w.pixtosystem((20, 10), system='galactic'),
+                    ref.pixtosystem((10, 20), system='galactic'))
+
+
+def test_no_sky_coordinates():
+    w = _wcs('astropy', dict(
+        _without(_base2d, 'CUNIT1', 'CUNIT2', 'RADESYS', 'EQUINOX'),
+        CTYPE1='LINEAR', CTYPE2='LINEAR'))
+    with pytest.raises(wcsmod.common.WCSError):
+        w.datapt_to_system([(10, 20)])
+    with pytest.raises(wcsmod.common.WCSError):
+        _wcs('astropy', _base2d).pixtosystem((10, 20), system='nonesuch')
+
+
+@pytest.mark.parametrize('modname', _wcsmods)
+def test_origin(modname):
+    # (coordinates that start from 1)
+    w = _wcs(modname, _base2d)
+    radec = w.pixtoradec((10, 20))
+    assert_allclose(w.pixtoradec((11, 21), coords='fits'), radec)
+    assert_allclose(w.radectopix(*radec, coords='fits'), (11, 21))
+    assert_allclose(w.datapt_to_wcspt([(11, 21)], coords='fits'), [radec])
+    assert_allclose(w.wcspt_to_datapt([radec], coords='fits'), [(11, 21)])
+
+
+def test_no_convergence(monkeypatch):
+    """If the inverse of a distortion is not found, use the best estimate."""
+    from astropy.wcs import NoConvergence
+    w = _wcs('astropy', _base2d)
+
+    def fail(pts, *args, **kwargs):
+        raise NoConvergence("failed", best_solution=np.array([[7.0, 8.0]]))
+
+    monkeypatch.setattr(w.wcs, 'all_world2pix', fail)
+    assert w.radectopix(150.0, 2.0) == (7.0, 8.0)
+    assert_allclose(w.wcspt_to_datapt([(150.0, 2.0)]), [(7.0, 8.0)])
+
+
+def test_ape14_is_deprecated():
+    import importlib
+    import sys
+    from ginga.util.wcsmod import common, wcs_astropy
+
+    name = 'ginga.util.wcsmod.wcs_astropy_ape14'
+    sys.modules.pop(name, None)
+    try:
+        with pytest.warns(DeprecationWarning, match="use 'astropy'"):
+            importlib.import_module(name)
+        assert (common.custom_wcs['astropy_ape14'].wrapper_class is
+                wcs_astropy.AstropyWCS)
+    finally:
+        sys.modules.pop(name, None)
+        if 'astropy_ape14' in common.custom_wcs:
+            del common.custom_wcs['astropy_ape14']
+
+
+# ---- Other WCS objects that follow APE 14 ----
+
+def _check_same(w, ref):
+    pts = np.array([(10.0, 20.0), (80.0, 5.0)])
+    sky = ref.datapt_to_wcspt(pts)
+    assert_allclose(w.datapt_to_wcspt(pts), sky, rtol=0, atol=1e-9)
+    assert_allclose(w.wcspt_to_datapt(sky), pts, atol=1e-5)
+    assert_allclose(w.pixtoradec(pts[0]), sky[0], rtol=0, atol=1e-9)
+    assert_allclose(w.radectopix(*sky[0]), pts[0], atol=1e-5)
+    assert_allclose(w.pixtoradec(pts[0] + 1, coords='fits'), sky[0],
+                    rtol=0, atol=1e-9)
+    assert_allclose(w.radectopix(*sky[0], coords='fits'), pts[0] + 1,
+                    atol=1e-5)
+    for system in ('icrs', 'fk5', 'galactic'):
+        assert_allclose(w.pixtosystem(pts[0], system=system),
+                        ref.pixtosystem(pts[0], system=system),
+                        rtol=0, atol=1e-8)
+        sep = w.datapt_to_system(pts, system=system).separation(
+            ref.datapt_to_system(pts, system=system))
+        assert sep.max().deg < 1e-8
+
+
+def test_sliced_wcs():
+    # e.g. of a slice of an NDData object
+    from astropy.nddata import NDData
+    from astropy.wcs.wcsapi import HighLevelWCSWrapper, SlicedLowLevelWCS
+    ref = _wcs('astropy', _base2d)
+    sliced = SlicedLowLevelWCS(ref.wcs, (slice(3, None), slice(5, None)))
+    ndd = NDData(np.zeros((97, 95)), wcs=HighLevelWCSWrapper(sliced),
+                 meta=dict(_base2d))
+    img = AstroImage.AstroImage(logger=_logger)
+    img.load_nddata(ndd)
+    _check_same(img.wcs, _wcs('astropy', dict(_base2d, CRPIX1=45.0,
+                                              CRPIX2=47.0)))
+
+
+def _make_gwcs(frame, name, unit='deg'):
+    """Make the GWCS equivalent of _base2d, except for the frame."""
+    gwcs = pytest.importorskip('gwcs')
+    from astropy import units as u
+    from astropy.modeling import models
+    from gwcs import coordinate_frames as cf
+
+    factor = u.deg.to(unit)
+    transform = (models.Shift(-49.0) & models.Shift(-49.0) |
+                 models.Scale(-0.001) & models.Scale(0.001) |
+                 models.Pix2Sky_TAN() |
+                 models.RotateNative2Celestial(150.0, 2.0, 180.0) |
+                 models.Scale(factor) & models.Scale(factor))
+    detector = cf.Frame2D(name='detector', unit=(u.pix, u.pix))
+    sky = cf.CelestialFrame(reference_frame=frame, name=name,
+                            unit=(u.Unit(unit), u.Unit(unit)))
+    return gwcs.WCS([(detector, transform), (sky, None)])
+
+
+@pytest.mark.parametrize('loader', ['asdf', 'nddata'])
+@pytest.mark.parametrize('equinox, name, unit', [
+    (2000.0, 'fk5', 'deg'), (2000.0, 'world', 'deg'),
+    (1975.0, 'world', 'deg'), (2000.0, 'world', 'arcsec')])
+def test_gwcs(loader, equinox, name, unit):
+    from astropy.coordinates import FK5
+    from astropy.nddata import NDData
+    from ginga.util.io import io_asdf
+
+    gw = _make_gwcs(FK5(equinox='J%.1f' % equinox), name, unit=unit)
+    data = np.zeros((100, 100))
+    if loader == 'asdf':
+        # (just needs something with the contents of an ASDF file)
+        img = io_asdf.load_asdf(dict(data=data, wcs=gw, meta={}),
+                                logger=_logger)
+    else:
+        img = AstroImage.AstroImage(logger=_logger)
+        img.load_nddata(NDData(data, wcs=gw))
+    assert img.wcs.wcs is gw
+    assert img.wcs.coordsys == name
+    _check_same(img.wcs, _wcs('astropy', dict(_base2d, EQUINOX=equinox)))

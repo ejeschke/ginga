@@ -20,7 +20,7 @@ from ginga import AstroImage
 from ginga.util import iohelper, wcsmod
 from ginga.util.io import io_base
 # need this specific WCS for ASDF loads
-from ginga.util.wcsmod import wcs_astropy_ape14   # noqa
+from ginga.util.wcsmod import wcs_astropy   # noqa
 
 __all__ = ['have_asdf', 'load_file', 'load_asdf', 'load_from_asdf',
            'ASDFFileHandler']
@@ -118,7 +118,7 @@ def load_asdf(asdf_obj, idx=None, logger=None):
 
     data_obj.setup_data(data, naxispath=None)
 
-    wcsinfo = wcsmod.get_wcs_class('astropy_ape14')
+    wcsinfo = wcsmod.get_wcs_class('astropy')
     data_obj.wcs = wcsinfo.wrapper_class(logger=logger)
     data_obj.wcs.wcs = wcs
 

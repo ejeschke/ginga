@@ -66,6 +66,16 @@ since 7.8.0 (unreleased)
   API standard (e.g. JAX arrays), and from others (e.g. PyTorch tensors) if
   the ``array-api-compat`` package is installed.  The ``dtype`` of an image
   is always a numpy data type.
+- The two astropy WCS wrappers are combined: ``astropy`` (the default) now
+  also supports GWCS and other WCS objects that follow Astropy APE 14, and
+  ``astropy_ape14`` is deprecated and is just another name for it.
+- Fixed converting the coordinates of some images to another system with
+  the ``astropy`` WCS wrapper: those of images with an equinox that is not
+  the usual one of their system (e.g. FK5 J1975, or only an ``EPOCH`` of
+  1950) were not precessed, so were wrong by up to a degree or so; and
+  those in ecliptic coordinates, or with latitude as the first axis, gave
+  an error.  Converting to ``fk5`` now always gives J2000 coordinates (and
+  ``fk4``, B1950).
 
 
 ver 7.8.0 (2026.12.08)

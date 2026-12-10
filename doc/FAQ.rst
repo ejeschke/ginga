@@ -113,15 +113,14 @@ Ginga uses :ref:`Astropy WCS <astropy:astropy-wcs>` (which wraps Mark
 Calabretta's "WCSLIB"), by default, or, if you prefer,
 `Starlink <https://github.com/Starlink/starlink-pyast>`_ (the
 ``starlink-pyast`` package, which wraps the Starlink AST library).
-Astropy WCS can also be used through its APE 14 interface
-(``'astropy_ape14'``), which supports GWCS.
+The Astropy one also supports GWCS (e.g. in ASDF files).
 
 To force the use of a particular one add this to your "general.cfg"
 in ``$HOME/.ginga``::
 
   WCSpkg = 'package'
 
-Replace ``'package'`` with one of ``'astropy'``, ``'astropy_ape14'``,
+Replace ``'package'`` with one of ``'astropy'``,
 ``'starlink'``, or ``'choose'``.  If you pick ``'choose'``, Ginga will try to
 pick one for you.
 

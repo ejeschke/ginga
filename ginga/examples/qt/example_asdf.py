@@ -16,7 +16,7 @@ from ginga.misc import log
 from ginga.util.loader import handle_drop_event
 
 from ginga.util import wcsmod
-wcsmod.use('astropy_ape14')
+wcsmod.use('astropy')
 import asdf
 
 STD_FORMAT = '%(asctime)s | %(levelname)1.1s | %(filename)s:%(lineno)d (%(funcName)s) | %(message)s'

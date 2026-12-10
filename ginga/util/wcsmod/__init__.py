@@ -6,9 +6,9 @@
 #
 """
 There are two choices of Python WCS package for Ginga: astropy (the
-default, which wraps Mark Calabretta's "WCSLIB"; also with its APE 14
-interface, 'astropy_ape14', which supports GWCS), and starlink (the
-"starlink-pyast" package, which wraps the Starlink AST library).
+default, which wraps Mark Calabretta's "WCSLIB", and also supports GWCS),
+and starlink (the "starlink-pyast" package, which wraps the Starlink AST
+library).
 
 To force the use of one, do:
 
@@ -53,7 +53,7 @@ display_types = ['sexagesimal', 'degrees']
 
 # try to load them in this order until we find one that works.
 # If none can be loaded, we default to the BareBones dummy WCS
-wcs_try_order = ('astropy', 'astropy_ape14', 'starlink', 'barebones')
+wcs_try_order = ('astropy', 'starlink', 'barebones')
 
 wcs_home = os.path.split(sys.modules[__name__].__file__)[0]
 
