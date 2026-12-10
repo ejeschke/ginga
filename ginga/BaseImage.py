@@ -156,7 +156,7 @@ class BaseImage(ViewerObjectBase):
 
     @property
     def dtype(self):
-        return self._get_data().dtype
+        return trcalc.get_dtype(self._get_data())
 
     def get_size(self):
         return (self.width, self.height)
@@ -226,7 +226,7 @@ class BaseImage(ViewerObjectBase):
     def _slice(self, view):
         d_obj = self._get_data()
         arr = trcalc.fancy_index(d_obj, view)
-        return np.asarray(arr)
+        return trcalc.to_numpy(arr)
 
     def get_slice(self, c):
         view = [slice(None)] * self.ndim

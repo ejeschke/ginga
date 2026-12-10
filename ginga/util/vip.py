@@ -133,8 +133,8 @@ class ViewerImageProxy:
             aix = order.index('A')
             data = image.get_data()
             _d_x, _d_y = int(np.floor(_x + off)), int(np.floor(_y + off))
-            val = data[_d_y, _d_x]
-            if np.isclose(val[aix], 0.0):
+            val = trcalc.to_numpy(data[_d_y, _d_x, aix])
+            if np.isclose(val, 0.0):
                 # alpha value is 0
                 continue
 

@@ -57,6 +57,21 @@ and ``zarr`` arrays::
   >>> data_z = zarr.array(data, chunks=(100, 100))
   >>> img.load_data(data_z)
 
+and other arrays that support the `Python array API standard
+<https://data-apis.org/array-api/latest/>`_, such as those of JAX::
+
+  >>> import jax.numpy as jnp
+  >>> img.load_data(jnp.asarray(data))
+
+Arrays of some other packages, such as PyTorch tensors, can be used if the
+``array-api-compat`` package is installed.
+
+.. note:: Ginga processes and draws images using ``numpy``, so the parts of
+          these arrays that are needed are converted to ``numpy`` arrays (and
+          copied to main memory, if they are on another device).  All of
+          the data is read when it is loaded, to find its minimum and
+          maximum.
+
 From an ``astropy.io.fits.HDU``::
 
   >>> from astropy.io import fits

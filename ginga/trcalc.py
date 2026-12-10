@@ -66,6 +66,16 @@ try:
 except ImportError:
     pass
 
+# Check for the package that adapts arrays that don't support the Python
+# array API standard by themselves (e.g. PyTorch tensors)
+have_array_api_compat = False
+try:
+    import array_api_compat
+    have_array_api_compat = True
+
+except ImportError:
+    pass
+
 # For testing
 #have_opencv = False
 
@@ -400,9 +410,10 @@ def get_scaled_cutout_wdht(data_np, x1, y1, x2, y2, new_wd, new_ht,
 
     rdim = data_np.shape[2:]
     open_cl_ok = (len(rdim) == 0 or (len(rdim) == 1 and rdim[0] == 4))
+    data_dtype = get_dtype(data_np)
     if dtype is None:
-        dtype = data_np.dtype
-    interpolation = _check_interpolation(interpolation, data_np.dtype, logger)
+        dtype = data_dtype
+    interpolation = _check_interpolation(interpolation, data_dtype, logger)
 
     if (have_opencv and _use in (None, 'opencv') and
         interpolation not in ('basic', 'nearest')):
@@ -413,8 +424,7 @@ def get_scaled_cutout_wdht(data_np, x1, y1, x2, y2, new_wd, new_ht,
             interpolation = 'nearest'
         method = cv2_resize[interpolation]
 
-        # (np.asarray because this could be a dask array)
-        cutout = np.asarray(data_np[y1:y2 + 1, x1:x2 + 1])
+        cutout = to_numpy(fancy_index(data_np, np.s_[y1:y2 + 1, x1:x2 + 1]))
         if cutout.dtype not in (_dtype_uint8, _dtype_uint16):
             # special hack for OpenCv resize on certain numpy array types
             cutout = cutout.astype(np.float64)
@@ -426,14 +436,15 @@ def get_scaled_cutout_wdht(data_np, x1, y1, x2, y2, new_wd, new_ht,
         ht, wd = newdata.shape[:2]
         scale_x, scale_y = float(wd) / old_wd, float(ht) / old_ht
 
-    elif (data_np.dtype == _dtype_uint8 and _use in (None, 'pillow') and
+    elif (data_dtype == _dtype_uint8 and _use in (None, 'pillow') and
           interpolation not in ('basic', 'nearest')):
         if logger is not None:
             logger.debug("resizing with pillow")
         if interpolation == 'basic':
             interpolation = 'nearest'
         method = pil_resize[interpolation]
-        img = Image.fromarray(np.asarray(data_np[y1:y2 + 1, x1:x2 + 1]))
+        cutout = to_numpy(fancy_index(data_np, np.s_[y1:y2 + 1, x1:x2 + 1]))
+        img = Image.fromarray(cutout)
         img_siz = img.resize((new_wd, new_ht), resample=method)
         newdata = np.array(img_siz, dtype=dtype)
 
@@ -447,7 +458,7 @@ def get_scaled_cutout_wdht(data_np, x1, y1, x2, y2, new_wd, new_ht,
         view, (scale_x, scale_y) = get_scaled_cutout_wdht_view(data_np.shape,
                                                                x1, y1, x2, y2,
                                                                new_wd, new_ht)
-        newdata = np.asarray(fancy_index(data_np, view))
+        newdata = to_numpy(fancy_index(data_np, view))
 
     newdata = newdata.astype(dtype, copy=False)
 
@@ -459,7 +470,7 @@ def get_scaled_cutout_wdhtdp(data_np, p1, p2, new_dims, logger=None):
         logger.debug('resizing by fancy indexing')
     view, scales = get_scaled_cutout_wdhtdp_view(data_np.shape,
                                                  p1, p2, new_dims)
-    newdata = np.asarray(fancy_index(data_np, view))
+    newdata = to_numpy(fancy_index(data_np, view))
 
     return newdata, scales
 
@@ -494,9 +505,10 @@ def get_scaled_cutout_basic(data_np, x1, y1, x2, y2, scale_x, scale_y,
 
     rdim = data_np.shape[2:]
     open_cl_ok = (len(rdim) == 0 or (len(rdim) == 1 and rdim[0] == 4))
+    data_dtype = get_dtype(data_np)
     if dtype is None:
-        dtype = data_np.dtype
-    interpolation = _check_interpolation(interpolation, data_np.dtype, logger)
+        dtype = data_dtype
+    interpolation = _check_interpolation(interpolation, data_dtype, logger)
 
     if (have_opencv and _use in (None, 'opencv') and
         interpolation not in ('basic', 'nearest')):
@@ -508,8 +520,7 @@ def get_scaled_cutout_basic(data_np, x1, y1, x2, y2, scale_x, scale_y,
         method = cv2_resize[interpolation]
 
         x1, y1, x2, y2 = int(x1), int(y1), int(x2), int(y2)
-        # (np.asarray because this could be a dask array)
-        cutout = np.asarray(data_np[y1:y2 + 1, x1:x2 + 1])
+        cutout = to_numpy(fancy_index(data_np, np.s_[y1:y2 + 1, x1:x2 + 1]))
 
         if cutout.dtype not in (_dtype_uint8, _dtype_uint16):
             # special hack for OpenCv resize on certain numpy array types
@@ -522,14 +533,15 @@ def get_scaled_cutout_basic(data_np, x1, y1, x2, y2, scale_x, scale_y,
         ht, wd = newdata.shape[:2]
         scale_x, scale_y = float(wd) / old_wd, float(ht) / old_ht
 
-    elif (data_np.dtype == _dtype_uint8 and _use in (None, 'pillow') and
+    elif (data_dtype == _dtype_uint8 and _use in (None, 'pillow') and
           interpolation not in ('basic', 'nearest')):
         if logger is not None:
             logger.debug("resizing with pillow")
         if interpolation == 'basic':
             interpolation = 'nearest'
         method = pil_resize[interpolation]
-        img = Image.fromarray(np.asarray(data_np[y1:y2 + 1, x1:x2 + 1]))
+        cutout = to_numpy(fancy_index(data_np, np.s_[y1:y2 + 1, x1:x2 + 1]))
+        img = Image.fromarray(cutout)
         old_wd, old_ht = max(x2 - x1 + 1, 1), max(y2 - y1 + 1, 1)
         new_wd, new_ht = int(scale_x * old_wd), int(scale_y * old_ht)
         img_siz = img.resize((new_wd, new_ht), resample=method)
@@ -545,7 +557,7 @@ def get_scaled_cutout_basic(data_np, x1, y1, x2, y2, scale_x, scale_y,
                                                     (x1, y1), (x2, y2),
                                                     (scale_x, scale_y))
         scale_x, scale_y = scales
-        newdata = np.asarray(fancy_index(data_np, view))
+        newdata = to_numpy(fancy_index(data_np, view))
 
     newdata = newdata.astype(dtype, copy=False)
 
@@ -569,7 +581,7 @@ def get_scaled_cutout_basic2(data_np, p1, p2, scales,
         logger.debug('resizing by slicing')
     view, oscales = get_scaled_cutout_basic_view(data_np.shape,
                                                  p1, p2, scales)
-    newdata = np.asarray(fancy_index(data_np, view))
+    newdata = to_numpy(fancy_index(data_np, view))
 
     return newdata, oscales
 
@@ -1242,12 +1254,61 @@ def calc_aspect_str(wd, ht):
     return _as
 
 
+def get_namespace(d_obj):
+    """Get the array API namespace of a data object.
+
+    Returns
+    -------
+    xp : module or None
+        The namespace (see https://data-apis.org/array-api), or None if
+        `d_obj` doesn't have one or is of a type that we handle specially
+        (a numpy, dask or zarr array)
+    """
+    if (isinstance(d_obj, np.ndarray) or
+        (have_dask and isinstance(d_obj, da.Array)) or
+        (have_zarr and isinstance(d_obj, zarr.Array))):
+        return None
+    if hasattr(d_obj, '__array_namespace__'):
+        return d_obj.__array_namespace__()
+    if have_array_api_compat and array_api_compat.is_array_api_obj(d_obj):
+        return array_api_compat.array_namespace(d_obj)
+    return None
+
+
+def to_numpy(d_obj):
+    """Convert a data object to a numpy array, without copying it if
+    possible.
+    """
+    try:
+        return np.asarray(d_obj)
+    except (TypeError, RuntimeError):
+        if not hasattr(d_obj, '__dlpack__'):
+            raise
+        # <-- the data is probably not in main memory (e.g. on a GPU)
+        return np.from_dlpack(d_obj, device='cpu')
+
+
+def get_dtype(d_obj):
+    """Get the numpy data type equivalent to that of a data object."""
+    try:
+        return np.dtype(d_obj.dtype)
+    except TypeError:
+        # <-- has its own kind of data types
+        return to_numpy(d_obj[(slice(0, 0),) * len(d_obj.shape)]).dtype
+
+
+def _make_indexes(xp, d_obj, *args):
+    # indexes need to be on the same device as the data
+    return [xp.asarray(np.asarray(idx, dtype=int), device=d_obj.device)
+            for idx in args]
+
+
 def fancy_index(d_obj, view):
     """Return a slice from a data object according to a view.
 
     Parameters
     ----------
-    d_obj : numpy ndarray, dask array, or zarr array
+    d_obj : numpy ndarray, dask array, zarr array, or array API array
         2D or 3D data array
 
     view : tuple of slice or int array
@@ -1256,8 +1317,9 @@ def fancy_index(d_obj, view):
 
     Returns
     -------
-    arr : ndarray
-        The result of the fancy index as a numpy array
+    arr : array
+        The result of the fancy index.  This may not be a numpy array, if
+        `d_obj` is not: use `to_numpy` to convert it.
     """
     if not isinstance(view, tuple):
         view = tuple(view)
@@ -1291,9 +1353,30 @@ def fancy_index(d_obj, view):
             raise ValueError("Array must be 2D or 3D for this indexing")
 
         else:
-            raise IndexError("Don't know how to fancy index this array type")
+            xp = get_namespace(d_obj)
+            if xp is None:
+                raise IndexError("Don't know how to fancy index this array type")
+
+            # <-- some other type that supports the array API standard
+            for axis, idx in enumerate(_make_indexes(xp, d_obj, *view)):
+                d_obj = xp.take(d_obj, idx, axis=axis)
+            return d_obj
 
     # <-- regular slicing, supported by all array types
+    if get_namespace(d_obj) is not None:
+        # unlike numpy etc., the array API standard needs all axes to be
+        # accounted for, and doesn't specify what happens if a slice extends
+        # beyond the array
+        ndim = len(d_obj.shape)
+        if not any(item is Ellipsis for item in view):
+            view = view + (Ellipsis,)
+        pos = [item is Ellipsis for item in view].index(True)
+        rest = view[pos + 1:]
+        view = (view[:pos] + (slice(None),) * (ndim - pos - len(rest)) + rest)
+        view = tuple(slice(*item.indices(size))
+                     if isinstance(item, slice) and (item.step or 1) > 0
+                     else item
+                     for item, size in zip(view, d_obj.shape, strict=True))
     return d_obj[view]
 
 
@@ -1302,7 +1385,7 @@ def index_points(d_obj, yi, xi, z=None):
 
     Parameters
     ----------
-    d_obj : numpy ndarray, dask array, or zarr array
+    d_obj : numpy ndarray, dask array, zarr array, or array API array
         2D data array, or 3D if `z` is given
 
     yi, xi : 1D int arrays of the same length
@@ -1326,26 +1409,36 @@ def index_points(d_obj, yi, xi, z=None):
         d_obj = d_obj[..., z]
     if have_dask and isinstance(d_obj, da.Array):
         return np.asarray(d_obj.vindex[yi, xi])
+
+    xp = get_namespace(d_obj)
+    if xp is not None:
+        yi, xi = _make_indexes(xp, d_obj, yi, xi)
+        return to_numpy(d_obj[yi, xi])
     return d_obj[yi, xi]
 
 
+def _in_memory(d_obj):
+    # these types can't be copied or converted by the methods that numpy
+    # and dask arrays have
+    if ((have_zarr and isinstance(d_obj, zarr.Array)) or
+        get_namespace(d_obj) is not None):
+        return to_numpy(d_obj)
+    return d_obj
+
+
 def copy_array(d_obj):
-    """Return a copy of a data object.  The copy of a zarr array is a
-    numpy array; otherwise the type of array is preserved.
+    """Return a copy of a data object.  The copy is a numpy array, except
+    that the copy of a dask array is a dask array.
     """
-    if have_zarr and isinstance(d_obj, zarr.Array):
-        return np.array(d_obj[...])
-    return d_obj.copy()
+    return _in_memory(d_obj).copy()
 
 
 def cast_array(d_obj, dtype):
     """Return a data object converted to `dtype`, without copying it if
-    possible.  A zarr array is converted to a numpy array; otherwise the
-    type of array is preserved.
+    possible.  The result is a numpy array, except that a dask array remains
+    a dask array.
     """
-    if have_zarr and isinstance(d_obj, zarr.Array):
-        d_obj = np.asarray(d_obj[...])
-    return d_obj.astype(dtype, copy=False)
+    return _in_memory(d_obj).astype(dtype, copy=False)
 
 
 def get_minmax(d_obj):
@@ -1372,9 +1465,8 @@ def get_minmax(d_obj):
             lo, hi = minval, maxval
 
     else:
-        if have_zarr and isinstance(d_obj, zarr.Array):
-            # read the data only once
-            d_obj = np.asarray(d_obj[...])
+        # (this also makes sure that we read the data only once)
+        d_obj = _in_memory(d_obj)
         minval, maxval = np.nanmin(d_obj), np.nanmax(d_obj)
         lo, hi = minval, maxval
         if (np.issubdtype(d_obj.dtype, np.inexact) and

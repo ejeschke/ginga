@@ -6,6 +6,7 @@
 #
 import numpy as np
 
+from ginga import trcalc
 from ginga.util.io import io_rgb
 from ginga.BaseImage import BaseImage, ImageError
 
@@ -27,7 +28,7 @@ class RGBImage(BaseImage):
 
     def set_color(self, r, g, b):
         # TODO: handle other sizes
-        ch_max = np.iinfo(self._data.dtype).max
+        ch_max = np.iinfo(self.dtype).max
         red = self.get_slice('R')
         red[:] = int(ch_max * r)
         grn = self.get_slice('G')
@@ -49,7 +50,7 @@ class RGBImage(BaseImage):
             self.set(name=self.name)
 
     def save_as_file(self, filepath):
-        data = np.asarray(self._get_data())
+        data = trcalc.to_numpy(self._get_data())
         data = data.astype(np.uint8)
         hdr = self.get_header()
         self.io.save_file_as(filepath, data, hdr)
@@ -58,7 +59,7 @@ class RGBImage(BaseImage):
         """Get image as a buffer in (format).
         Format should be 'jpeg', 'png', etc.
         """
-        return self.io.get_buffer(np.asarray(self._get_data()),
+        return self.io.get_buffer(trcalc.to_numpy(self._get_data()),
                                   self.get_header(), format, output=output)
 
     def set_naxispath(self, naxispath):
@@ -93,7 +94,7 @@ class RGBImage(BaseImage):
             order = list(self.order)
             l = [self.get_slice(c) for c in order]
             wd, ht = self.get_size()
-            a = np.zeros((ht, wd), dtype=self._data.dtype)
+            a = np.zeros((ht, wd), dtype=self.dtype)
             a.fill(alpha)
             l.insert(pos, a)
             self._data = np.dstack(l)

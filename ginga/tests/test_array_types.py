@@ -1,5 +1,5 @@
-"""Test that images made from dask and zarr arrays behave just like those
-made from numpy arrays.
+"""Test that images made from dask and zarr arrays, and others that support
+the Python array API standard, behave just like those made from numpy arrays.
 
 Each test does the same thing with the same data in each type of array,
 and compares the result to that for numpy.
@@ -58,8 +58,37 @@ def to_zarr(data):
     return zarr.array(data, chunks=(40,) * data.ndim)
 
 
-@pytest.fixture(params=[to_numpy, to_dask, to_zarr],
-                ids=['numpy', 'dask', 'zarr'])
+def to_strict(data):
+    # a minimal implementation of the array API standard, for testing
+    xp = pytest.importorskip('array_api_strict')
+    return xp.asarray(data.copy())
+
+
+def to_strict_device(data):
+    # the same, but pretending that the data is not in main memory, like
+    # that of an array on a GPU: numpy can't access it directly
+    xp = pytest.importorskip('array_api_strict')
+    arr = xp.asarray(data.copy(), device=xp.Device('device1'))
+    with pytest.raises(RuntimeError):
+        np.asarray(arr)
+    return arr
+
+
+def to_jax(data):
+    jnp = pytest.importorskip('jax.numpy')
+    return jnp.asarray(data)
+
+
+def to_torch(data):
+    # (tensors don't support the standard by themselves)
+    pytest.importorskip('array_api_compat')
+    torch = pytest.importorskip('torch')
+    return torch.tensor(data)
+
+
+@pytest.fixture(params=[to_numpy, to_dask, to_zarr, to_strict,
+                        to_strict_device, to_jax, to_torch],
+                ids=lambda func: func.__name__[3:])
 def convert(request):
     """A function to convert a numpy array to the type being tested."""
     # skip now if we don't have the package
@@ -122,19 +151,23 @@ def check(result, expected):
 @pytest.mark.parametrize('kind', ['float', 'rgb'])
 @pytest.mark.parametrize('view', [
     np.s_[10:111:11, 12:149:3],
+    # (extends beyond the data)
+    np.s_[100:1000, -20:1000:2],
+    np.s_[5:1000, ..., 1:1000],
+    np.s_[5:10, 3],
     (np.array([1, 5, 5, 119]), np.array([0, 3, 149])),
     (np.array([90, 2]), np.array([100, 4, 4])),
 ])
 def test_fancy_index(convert, kind, view):
     data = make_data(kind)
     expected = data[view] if isinstance(view[0], slice) else data[np.ix_(*view)]
-    check(np.asarray(trcalc.fancy_index(convert(data), view)), expected)
+    check(trcalc.to_numpy(trcalc.fancy_index(convert(data), view)), expected)
 
 
 def test_fancy_index_3_axes(convert):
     data = make_data('cube')
     view = (np.array([0, 0, 5]), np.array([7, 100]), np.array([3, 3, 4, 149]))
-    check(np.asarray(trcalc.fancy_index(convert(data), view)),
+    check(trcalc.to_numpy(trcalc.fancy_index(convert(data), view)),
           data[np.ix_(*view)])
 
 
@@ -247,8 +280,8 @@ def test_copy(convert, kind):
     image = make_image(convert(data))
     other = image.copy()
     assert other is not image
-    check(np.asarray(other.get_data()), data)
-    check(np.asarray(image.copy_data()), data)
+    check(trcalc.to_numpy(other.get_data()), data)
+    check(trcalc.to_numpy(image.copy_data()), data)
 
 
 def test_set_data_astype(convert):
@@ -256,7 +289,7 @@ def test_set_data_astype(convert):
     image = AstroImage()
     image.set_data(convert(data), astype=np.float64)
     assert image.dtype == np.float64
-    check(np.asarray(image.get_data()), data.astype(np.float64))
+    check(trcalc.to_numpy(image.get_data()), data.astype(np.float64))
 
 
 def test_multidim(convert):
@@ -266,7 +299,7 @@ def test_multidim(convert):
     for num in (0, 4):
         image.set_naxispath([num])
         assert image.shape == (HT, WD)
-        check(np.asarray(image.get_data()), data[num])
+        check(trcalc.to_numpy(image.get_data()), data[num])
 
 
 def test_save_fits(convert, tmp_path):

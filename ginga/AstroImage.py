@@ -309,6 +309,9 @@ class AstroImage(BaseImage):
         ahdr = self.get_header()
         header = fits.Header(ahdr.items())
         data = self.get_mddata()
+        if trcalc.get_namespace(data) is not None:
+            # astropy can write dask and zarr arrays, but not others
+            data = trcalc.to_numpy(data)
 
         hdu = fits.PrimaryHDU(data=data, header=header)
         return hdu

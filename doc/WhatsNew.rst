@@ -62,6 +62,10 @@ since 7.8.0 (unreleased)
   displayed blank if an interpolation method other than basic or nearest
   was chosen.  They are now displayed with basic interpolation, and a
   warning is logged.
+- Images can be made from any type of array that supports the Python array
+  API standard (e.g. JAX arrays), and from others (e.g. PyTorch tensors) if
+  the ``array-api-compat`` package is installed.  The ``dtype`` of an image
+  is always a numpy data type.
 
 
 ver 7.8.0 (2026.12.08)
