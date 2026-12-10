@@ -321,7 +321,7 @@ class XAxis(Axis):
                                    #fontsize=self.fontsize,
                                    fontscale=True,
                                    fontsize_min=4, fontsize_max=8,
-                                   alpha=0.0,
+                                   alpha=0.0, fillalpha=0.0,
                                    coord='window')
         self.objects.append(self._title)
 
@@ -371,10 +371,10 @@ class XAxis(Axis):
         if title is not None:
             self._title.x = cx
             self._title.y = cy
-            self._title.alpha = 1.0
+            self._title.alpha = self._title.fillalpha = 1.0
             cy = cy - self.txt_ht
         else:
-            self._title.alpha = 0.0
+            self._title.alpha = self._title.fillalpha = 0.0
 
         # set X labels/grid as needed
         # calculate evenly spaced interval on X axis in window coords
@@ -451,7 +451,7 @@ class YAxis(Axis):
                                    #fontsize=self.fontsize,
                                    fontscale=True,
                                    fontsize_min=4, fontsize_max=8,
-                                   alpha=0.0,
+                                   alpha=0.0, fillalpha=0.0,
                                    rot_deg=90.0,
                                    coord='window')
         self.objects.append(self._title)
@@ -508,9 +508,9 @@ class YAxis(Axis):
         if title is not None:
             self._title.x = cx
             self._title.y = cy
-            self._title.alpha = 1.0
+            self._title.alpha = self._title.fillalpha = 1.0
         else:
-            self._title.alpha = 0.0
+            self._title.alpha = self._title.fillalpha = 0.0
 
         cx = x_hi + self.pad_px
         cy = y_hi

@@ -1260,7 +1260,8 @@ class WCSAxes(CompoundObject):
 
             text_obj = Text(x, y, text=lbl, font=self.font,
                             fontsize=self.fontsize, color=self.color,
-                            alpha=self.alpha, rot_deg=rot, coord='data')
+                            alpha=self.alpha, fillalpha=self.alpha,
+                            rot_deg=rot, coord='data')
             text_obj.crdaxis = axis
             # this is necessary because we are not actually adding to a canvas
             text_obj.crdmap = viewer.get_coordmap('data')
@@ -1275,6 +1276,7 @@ class WCSAxes(CompoundObject):
             if obj.kind == 'text':
                 if self.show_label:
                     obj.alpha = self.alpha
+                    obj.fillalpha = self.alpha
                     obj.color = self.color
                     obj.fillcolor = self.color
                     obj.font = self.font
@@ -1284,7 +1286,9 @@ class WCSAxes(CompoundObject):
                     elif obj.crdaxis == 1 and self.ra_angle is not None:
                         obj.rot_deg = self.ra_angle
                 else:
-                    obj.alpha = 0  # hide
+                    # hide both the outline and the fill
+                    obj.alpha = 0.0
+                    obj.fillalpha = 0.0
 
             else:  # path
                 obj.alpha = self.alpha

@@ -42,6 +42,9 @@ since 7.8.0 (unreleased)
   (``None``) the bar shows the color map of the viewer, as before.
 - Fixed the Drawing plugin failing to open if the Astropy ``regions``
   package is installed, and exporting regions from it.
+- Fixed hiding the labels of the WCSAxes grid, which had no effect, and
+  made its ``alpha`` apply to them.  Also fixed a placeholder label that
+  could show on a plot axis without a title after swapping the axes.
 
 ver 7.8.0 (2026.12.08)
 ======================

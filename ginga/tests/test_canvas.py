@@ -472,3 +472,45 @@ def test_get_text_paint():
     assert cr.get_text_paint(cr.get_fill(None), line) is line
     assert cr.get_text_paint(None, cr.get_line('cyan', linewidth=0)) is None
     assert cr.get_text_paint(None, None) is None
+
+
+def test_wcsaxes_hide_labels():
+    """Hiding the labels of a WCS grid leaves only its lines, and the
+    opacity of the grid applies to its labels."""
+    import ginga.canvas.types.astro as A
+    viewer = CanvasView(logger=logging.getLogger("TestWCSAxes"))
+    viewer.configure(400, 400)
+    viewer.set_bg(0, 0, 0)
+    img = AstroImage(logger=viewer.logger)
+    img.set_data(np.zeros((400, 400)))
+    img.update_keywords(dict(
+        NAXIS=2, NAXIS1=400, NAXIS2=400, CTYPE1='RA---TAN', CTYPE2='DEC--TAN',
+        CRVAL1=150.0, CRVAL2=20.0, CRPIX1=200.0, CRPIX2=200.0,
+        CD1_1=-1e-3, CD1_2=0.0, CD2_1=0.0, CD2_2=1e-3,
+        CUNIT1='deg', CUNIT2='deg', RADESYS='ICRS', EQUINOX=2000.0))
+    viewer.set_image(img)
+    viewer.cut_levels(0, 1)
+    axes = A.WCSAxes(color='cyan', fontsize=12, alpha=0.5)
+    viewer.get_canvas().add(axes)
+
+    def draw():
+        viewer.redraw_now(whence=0)
+        return viewer.renderer.get_surface_as_array('RGB').copy()
+
+    shown = draw()
+    labels = [obj for obj in axes.objects if obj.kind == 'text']
+    assert len(labels) > 0
+    assert all(obj.alpha == obj.fillalpha == 0.5 for obj in labels)
+
+    axes.show_label = False
+    axes.sync_state()
+    hidden = draw()
+    assert not np.array_equal(hidden, shown)
+
+    axes.show_label = True
+    axes.sync_state()
+    assert np.array_equal(draw(), shown)
+
+    # hiding them is the same as not having them
+    axes.objects = [obj for obj in axes.objects if obj.kind != 'text']
+    assert np.array_equal(draw(), hidden)
