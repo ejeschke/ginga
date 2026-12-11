@@ -355,6 +355,22 @@ there was probably an error trying to load it.  Examine the log and
 search for the name of your plugin--you should find some error message
 associated with it.
 
+A plugin's ``self.logger`` logs in the plugin's own *logging area*,
+``plugin.<Name>`` (e.g. ``plugin.MyPlugin``), whose level can be set apart
+from the rest of Ginga's.  To see your plugin's debug messages without
+those of everything else::
+
+    ginga --plugins=MyPlugin --loglevel=20 --log-areas=plugin.MyPlugin=debug --stderr
+
+The rendering of the viewers logs in the area ``render``; several can be
+given, separated by commas (e.g.
+``--log-areas=render=debug,plugin.MyPlugin=debug``).  The records of an
+area go to the ``--log`` file and stderr with the rest, in the same
+format.  (The ``Log`` plugin shows only those at or above the ``loglevel``
+setting in ``general.cfg``, INFO by default.)  Objects that a plugin makes
+and gives its logger to (e.g. a viewer or a plot of its own) log in its
+area too.
+
 If you select your plugin from the menu, but it doesn't launch a GUI,
 there may be a problem or error in the plugin file.  Again, examine the
 log and search for the name of your plugin--you should find some error

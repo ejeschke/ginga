@@ -12,7 +12,7 @@ import threading
 import webbrowser
 
 # Local application imports
-from ginga.misc import Bunch
+from ginga.misc import Bunch, log
 from ginga.util import toolbox
 from ginga.doc import download_doc
 
@@ -421,9 +421,10 @@ class GenericShell(GwMain.GwMain, Widgets.Application):
             pass
 
     def set_loglevel(self, level):
-        handlers = self.logger.handlers
-        for hdlr in handlers:
-            hdlr.setLevel(level)
+        """Set the level of the logger and its handlers (and so of the
+        logging areas that don't have a level of their own; see
+        ginga.misc.log)."""
+        log.set_level(self.logger, level)
 
     def set_layout(self, layout, layout_file=None, save_layout=False,
                    main_wsname=None):

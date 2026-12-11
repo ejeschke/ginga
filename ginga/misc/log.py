@@ -4,6 +4,33 @@
 # This is open-source software licensed under a BSD license.
 # Please see the file LICENSE.txt for details.
 #
+"""
+Logging routines for Ginga.
+
+Logging areas
+-------------
+Ginga's code logs to one logger, which is passed to the objects that use
+it, but some parts of it log to a child of that logger for their *area*,
+so that the logging of each area can be turned up or down on its own:
+
+* ``render``: the renderers, which draw the viewers' images and graphics
+* ``plugin``: the reference viewer's plugins, each in its own area under
+  ``plugin`` (e.g. ``plugin.Pick``)
+
+The level of the logger applies to every area that has not been given a
+level of its own.  For example, to log the rendering, and the Pick plugin,
+at the debug level while the rest is logged at the info level::
+
+    ginga --loglevel=20 --log-areas=render=debug,plugin.Pick=debug
+
+or, in code, ``log.set_levels(logger, 'render=debug,plugin.Pick=debug')``.
+An area's records are written by the handlers of the logger (an area has
+no handlers of its own), so they go to the same places.  Giving an area a
+lower level than the logger's lowers the levels of the logger's handlers
+as far as needed to let its records through; the logger's own level still
+keeps the rest out.  Use :py:func:`set_level` rather than setting the
+levels of the handlers to change the level of the logger.
+"""
 import itertools
 import os
 import logging
@@ -92,6 +119,154 @@ class BatchingQueueListener:
             pass
 
 
+def _clear_level_caches(logger):
+    """Forget the levels that `logger`, its children and theirs have cached
+    (see :py:meth:`logging.Logger.isEnabledFor`)."""
+    getattr(logger, '_cache', {}).clear()
+    for child in getattr(logger, '_ginga_children', {}).values():
+        _clear_level_caches(child)
+
+
+class GingaLogger(logging.Logger):
+    """The logger made by :py:func:`get_logger`.
+
+    It is not registered with the :py:mod:`logging` module (not got with
+    :py:func:`logging.getLogger`), so that each one has its own handlers:
+    e.g. several viewers in one process, each logging to a different file.
+    It differs from :py:class:`logging.Logger` in only two ways, which make
+    logging areas (see the module's documentation) work without being
+    registered:
+
+    * :py:meth:`getChild` returns a child (for an area) that is not
+      registered either, and whose records go to this logger's handlers;
+    * :py:meth:`setLevel` takes effect at once for this logger and all its
+      children (the logging module only does that for registered loggers).
+    """
+
+    def getChild(self, suffix):
+        """Return the child of this logger named ``<name>.<suffix>``, making
+        it if need be.  `suffix` can name a child of a child: e.g.
+        ``plugin.Pick`` is the child ``Pick`` of the child ``plugin``.
+        """
+        logger = self
+        for part in suffix.split('.'):
+            children = logger.__dict__.setdefault('_ginga_children', {})
+            child = children.get(part)
+            if child is None:
+                child = GingaLogger('%s.%s' % (logger.name, part))
+                child.parent = logger
+                children[part] = child
+            logger = child
+        return logger
+
+    def setLevel(self, level):
+        super().setLevel(level)
+        # (the logging module clears only the caches of registered loggers)
+        root = self
+        while isinstance(root.parent, GingaLogger):
+            root = root.parent
+        _clear_level_caches(root)
+
+
+def _lowest_level(logger):
+    """Return the lowest level set on `logger` or any of its logging areas
+    (NOTSET if none is)."""
+    levels = [logger.level] if logger.level != logging.NOTSET else []
+    for child in getattr(logger, '_ginga_children', {}).values():
+        level = _lowest_level(child)
+        if level != logging.NOTSET:
+            levels.append(level)
+    return min(levels, default=logging.NOTSET)
+
+
+def set_level(logger, level):
+    """Set the level of `logger` and of its handlers, as Ginga has always
+    done, except that a handler is not set higher than the level of any of
+    the logging areas (see :py:func:`set_levels`), so that their records
+    still get through.  The areas that don't have a level of their own
+    follow the level of `logger`.
+    """
+    logger.setLevel(level)
+    lowest = _lowest_level(logger)
+    for hdlr in logger.handlers:
+        hdlr.setLevel(lowest)
+
+
+def get_child(logger, area):
+    """Return the logger for the logging area `area` (e.g. ``'render'`` or
+    ``'plugin.Pick'``) of `logger`, the logger it is given to log to.
+
+    This is `logger` itself if it can't have areas: if it is not a
+    :py:class:`logging.Logger` (e.g. a stand-in in a test), a
+    :py:class:`NullLogger`, or a logger that is not registered with the
+    :py:mod:`logging` module and is not a :py:class:`GingaLogger` (whose
+    standard children would be registered loggers, not writing to its
+    handlers).
+    """
+    if isinstance(logger, (GingaLogger, NullLogger)):
+        return logger.getChild(area)
+    if (isinstance(logger, logging.Logger) and
+            logging.Logger.manager.loggerDict.get(logger.name) is logger):
+        # registered (e.g. by an application that embeds Ginga)
+        return logger.getChild(area)
+    return logger
+
+
+def parse_levels(spec):
+    """Parse a specification of the levels of logging areas, such as
+    ``'render=debug,plugin.Pick=10'``, into a dict of area: level (int).
+    A level is a number or a name (e.g. ``debug``, ``INFO``).
+    """
+    levels = {}
+    for item in spec.split(','):
+        item = item.strip()
+        if not item:
+            continue
+        area, sep, level = item.partition('=')
+        area, level = area.strip(), level.strip()
+        if not sep or not area or not level:
+            raise ValueError("expected AREA=LEVEL in the logging areas, "
+                             "not '%s'" % (item))
+        if level.isdigit():
+            levels[area] = int(level)
+        else:
+            num = logging.getLevelName(level.upper())
+            if not isinstance(num, int):
+                raise ValueError("unknown logging level '%s' for area "
+                                 "'%s'" % (level, area))
+            levels[area] = num
+    return levels
+
+
+def set_levels(logger, levels):
+    """Set the levels of logging areas of `logger`.
+
+    Parameters
+    ----------
+    logger : `logging.Logger`
+        The logger the areas belong to (see :py:func:`get_child`).
+
+    levels : dict or str
+        Area: level, or a string to parse with :py:func:`parse_levels`.
+        A level of `None` (or ``logging.NOTSET``) makes an area follow the
+        level of the logger again.
+    """
+    if isinstance(levels, str):
+        levels = parse_levels(levels)
+    for area, level in levels.items():
+        child = get_child(logger, area)
+        if child is logger:
+            raise ValueError("logger '%s' can't have logging areas" % (
+                getattr(logger, 'name', logger)))
+        child.setLevel(logging.NOTSET if level is None else level)
+    # let the areas' records through the handlers (the logger's own level
+    # keeps out the rest)
+    lowest = _lowest_level(logger)
+    for hdlr in logger.handlers:
+        if hdlr.level > lowest:
+            hdlr.setLevel(lowest)
+
+
 #: What the hand-written NullLogger printed when given a file, kept so that
 #: output looks the same as it did.
 NULL_LOG_FORMAT = '| %(levelname)1.1s | %(message)s'
@@ -160,6 +335,12 @@ class NullLogger(logging.Logger):
         """Kept because callers use it and Python 3.13 removed it."""
         return self.warning(msg, *args, **kwargs)
 
+    def getChild(self, suffix):
+        """A null logger has no logging areas: return itself (a standard
+        child would be a registered logger, writing to the root logger's
+        handlers)."""
+        return self
+
 
 def get_logger(name='ginga', level=None, null=False,
                options=None, log_file=None, log_stderr=False):
@@ -170,13 +351,18 @@ def get_logger(name='ginga', level=None, null=False,
         return NullLogger()
 
     # Create a logger
-    logger = logging.Logger('ginga')
+    logger = GingaLogger('ginga')
 
     if level is None:
         if (options is not None) and (options.loglevel is not None):
             level = options.loglevel
         else:
             level = logging.WARN
+    # NOTE: the level is set on the logger (so that a call below it doesn't
+    # even make a log record), as well as on its handlers (as it always
+    # has been; see set_level()).  The levels of any logging areas are set
+    # at the end, when the handlers are in place.
+    logger.setLevel(level)
 
     fmt = logging.Formatter(LOG_FORMAT)
     if (not log_file) and (options is not None) and (options.logfile is not None):
@@ -208,6 +394,10 @@ def get_logger(name='ginga', level=None, null=False,
         with open(options.pidfile, 'w') as pid_f:
             pid_f.write("{}\n".format(os.getpid()))
 
+    areas = getattr(options, 'logareas', None)
+    if areas:
+        set_levels(logger, areas)
+
     return logger
 
 
@@ -224,6 +414,10 @@ def addlogopts(parser):
     add_argument("--loglevel", dest="loglevel", metavar="LEVEL",
                  default=20, type=int,
                  help="Set logging level to LEVEL")
+    add_argument("--log-areas", dest="logareas", metavar="AREA=LEVEL,...",
+                 default=None,
+                 help="Set the logging level of logging areas, e.g. "
+                 "render=debug,plugin.Pick=debug (see ginga.misc.log)")
     add_argument("--lognull", dest="nulllogger", default=False,
                  action="store_true",
                  help="Use a null logger")

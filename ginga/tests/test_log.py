@@ -240,3 +240,178 @@ def test_captured_warnings_reach_the_viewers_log_not_stderr(capsys):
         assert 'axes sizes collapsed to zero' in records[0]
     finally:
         logging.captureWarnings(False)
+
+
+# ------------------------------------------------------ logging areas --
+
+"""Parts of Ginga log to a child of the logger they are given, for their
+*area* ('render', 'plugin.<Name>'), so that each area's level can be set on
+its own, while its records still go to the logger's handlers."""
+
+
+class Collect(logging.Handler):
+    def __init__(self, level=logging.NOTSET):
+        super().__init__(level)
+        self.records = []
+
+    def emit(self, record):
+        self.records.append((record.name, record.levelname,
+                             record.getMessage()))
+
+
+def _logger(level=logging.INFO):
+    from ginga.misc import log
+    logger = log.get_logger(level=level)
+    hdlr = Collect(level)
+    logger.addHandler(hdlr)
+    return logger, hdlr
+
+
+def test_an_area_logs_to_the_loggers_handlers():
+    from ginga.misc import log
+    logger, hdlr = _logger()
+    render = log.get_child(logger, 'render')
+    assert render.name == 'ginga.render'
+    assert log.get_child(logger, 'render') is render
+    render.info("drawn %d", 3)
+    render.debug("not logged")
+    assert hdlr.records == [('ginga.render', 'INFO', 'drawn 3')]
+
+
+def test_an_area_can_log_more_than_the_logger():
+    from ginga.misc import log
+    logger, hdlr = _logger()
+    log.set_levels(logger, 'render=debug,plugin.Pick=10')
+    log.get_child(logger, 'render').debug("render debug")
+    log.get_child(logger, 'plugin.Pick').debug("Pick debug")
+    log.get_child(logger, 'plugin.Cuts').debug("Cuts debug")
+    logger.debug("ginga debug")
+    assert [r[2] for r in hdlr.records] == ['render debug', 'Pick debug']
+    # nested areas: Pick is in the 'plugin' area
+    assert log.get_child(logger, 'plugin.Pick').parent is \
+        log.get_child(logger, 'plugin')
+
+
+def test_an_area_can_log_less_than_the_logger():
+    from ginga.misc import log
+    logger, hdlr = _logger(logging.DEBUG)
+    log.set_levels(logger, {'plugin': logging.WARNING})
+    log.get_child(logger, 'plugin.Pick').info("quiet")
+    log.get_child(logger, 'render').debug("loud")
+    assert [r[2] for r in hdlr.records] == ['loud']
+
+
+def test_levels_changed_later_take_effect():
+    """The logging module only refreshes the levels cached by registered
+    loggers; Ginga's are not registered."""
+    from ginga.misc import log
+    logger, hdlr = _logger()
+    render = log.get_child(logger, 'render')
+    render.debug("1")                   # caches 'debug not enabled'
+    log.set_levels(logger, {'render': logging.DEBUG})
+    render.debug("2")
+    log.set_levels(logger, {'render': None})       # follow the logger
+    render.debug("3")
+    log.set_level(logger, logging.DEBUG)
+    render.debug("4")
+    assert [r[2] for r in hdlr.records] == ['2', '4']
+
+
+def test_set_level_sets_the_handlers_but_not_above_an_area():
+    from ginga.misc import log
+    logger, hdlr = _logger()
+    log.set_level(logger, logging.WARNING)
+    assert logger.level == hdlr.level == logging.WARNING
+    log.set_levels(logger, 'render=debug')
+    assert hdlr.level == logging.DEBUG
+    log.set_level(logger, logging.ERROR)
+    assert hdlr.level == logging.DEBUG
+    logger.warning("no")
+    log.get_child(logger, 'render').debug("yes")
+    assert [r[2] for r in hdlr.records] == ['yes']
+
+
+def test_handler_levels_are_as_they_were():
+    """Code outside Ginga reads and sets the levels of the handlers of the
+    loggers get_logger() makes (e.g. to pass them on to another logger)."""
+    from ginga.misc import log
+    logger = log.get_logger(level=logging.INFO, log_stderr=True)
+    assert [h.level for h in logger.handlers] == [logging.INFO]
+    assert logger.level == logging.INFO
+
+
+def test_a_call_below_the_level_makes_no_record():
+    logger, hdlr = _logger()
+    made = []
+    logger.addFilter(lambda rec: made.append(rec) or True)
+    logger.debug("x")
+    assert made == [] and not logger.isEnabledFor(logging.DEBUG)
+
+
+def test_the_areas_option():
+    import argparse
+    from ginga.misc import log
+    parser = argparse.ArgumentParser()
+    log.addlogopts(parser)
+    options = parser.parse_args(['--loglevel=30',
+                                 '--log-areas=render=debug,plugin.Pick=info'])
+    logger = log.get_logger(options=options)
+    assert logger.level == logging.WARNING
+    assert log.get_child(logger, 'render').getEffectiveLevel() == \
+        logging.DEBUG
+    assert log.get_child(logger, 'plugin.Pick').getEffectiveLevel() == \
+        logging.INFO
+    assert log.get_child(logger, 'plugin.Cuts').getEffectiveLevel() == \
+        logging.WARNING
+
+
+@pytest.mark.parametrize('spec', ['render', 'render=', '=debug',
+                                  'render=loud'])
+def test_bad_areas(spec):
+    from ginga.misc import log
+    with pytest.raises(ValueError):
+        log.parse_levels(spec)
+
+
+def test_loggers_that_cant_have_areas():
+    from unittest import mock
+    from ginga.misc import log
+    null = NullLogger()
+    assert log.get_child(null, 'render') is null
+    stand_in = mock.Mock()
+    assert log.get_child(stand_in, 'render') is stand_in
+    # an unregistered logger that isn't Ginga's: its standard children
+    # would be registered ones, not logging to its handlers
+    plain = logging.Logger('plain')
+    assert log.get_child(plain, 'render') is plain
+    with pytest.raises(ValueError):
+        log.set_levels(plain, 'render=debug')
+
+
+def test_a_registered_logger_has_standard_areas():
+    """e.g. the logger of an application that embeds Ginga."""
+    from ginga.misc import log
+    app = logging.getLogger('test_log_app')
+    assert log.get_child(app, 'render') is \
+        logging.getLogger('test_log_app.render')
+
+
+def test_renderers_and_plugins_log_in_their_areas():
+    from unittest import mock
+    from ginga.misc import log
+    from ginga.pilw.ImageViewPil import CanvasView
+    from ginga.GingaPlugin import LocalPlugin
+    logger, hdlr = _logger()
+    viewer = CanvasView(logger=logger)
+    assert viewer.renderer.logger is log.get_child(logger, 'render')
+    # the stages of its pipeline log in the same area
+    assert all(stage.logger is viewer.renderer.logger
+               for stage in viewer.renderer.pipeline)
+
+    class Pick(LocalPlugin):
+        pass
+
+    fv = mock.Mock()
+    fv.logger = logger
+    plugin = Pick(fv, viewer)
+    assert plugin.logger is log.get_child(logger, 'plugin.Pick')
