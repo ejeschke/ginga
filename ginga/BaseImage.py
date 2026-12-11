@@ -100,8 +100,7 @@ class ViewerObjectBase(Callback.Callbacks):
             profile = Settings.SettingGroup()
             self.set(profile=profile)
 
-        self.logger.debug("saving to profile: params=%s" % (
-            str(params)))
+        self.logger.debug("saving to profile: params=%s", params)
         profile.set(**params)
         return profile
 

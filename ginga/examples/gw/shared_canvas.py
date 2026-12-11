@@ -28,7 +28,7 @@ class FitsViewer:
         self.app = Widgets.Application(logger=logger, **kwargs)
         base_url = self.app.get_url()
         if base_url is not None:
-            self.logger.info(f"view application at: {base_url}")
+            self.logger.info("view application at: %s", base_url)
             print(f"visit {base_url} to view the application")
         #self.app.add_callback('shutdown', self.quit)
         self.top = self.app.make_window("Ginga shared canvas example")
@@ -249,8 +249,7 @@ class FitsViewer:
             ra_txt, dec_txt = image.pixtoradec(fits_x, fits_y,
                                                format='str', coords='fits')
         except Exception as e:
-            self.logger.warning("Bad coordinate conversion: %s" % (
-                str(e)))
+            self.logger.warning("Bad coordinate conversion: %s", e)
             ra_txt = 'BAD WCS'
             dec_txt = 'BAD WCS'
 
@@ -259,7 +258,7 @@ class FitsViewer:
         self.readout.set_text(text)
 
     def set_mode_cb(self, mode, tf):
-        self.logger.info("canvas mode changed (%s) %s" % (mode, tf))
+        self.logger.info("canvas mode changed (%s) %s", mode, tf)
         if tf is not False:
             self.canvas.set_draw_mode(mode)
         return True

@@ -5,7 +5,6 @@
 # Please see the file LICENSE.txt for details.
 #
 # stdlib imports
-import sys
 import os
 import traceback
 import tempfile
@@ -89,7 +88,7 @@ class GenericShell(GwMain.GwMain, Widgets.Application):
         return self.prefs
 
     def stop(self):
-        self.logger.info(f"shutting down {self.appname}...")
+        self.logger.info("shutting down %s...", self.appname)
         self.ev_quit.set()
         self.logger.debug("should be exiting now")
 
@@ -149,8 +148,7 @@ class GenericShell(GwMain.GwMain, Widgets.Application):
             self.gpmon.load_plugin(name, spec)
 
         except Exception as e:
-            self.logger.error("Unable to load global plugin '%s': %s" % (
-                name, str(e)))
+            self.logger.error("Unable to load global plugin '%s': %s", name, e)
 
     def add_plugin(self, spec):
         self.add_global_plugin(spec)
@@ -207,14 +205,9 @@ class GenericShell(GwMain.GwMain, Widgets.Application):
 
         except Exception as e:
             errmsg = "\n".join([e.__class__.__name__, str(e)])
-            try:
-                (type, value, tb) = sys.exc_info()
-                tb_str = "\n".join(traceback.format_tb(tb))
-            except Exception as e:
-                tb_str = "Traceback information unavailable."
-            errmsg += tb_str
-            self.logger.error(errmsg)
-            self.gui_do(self.show_error, errmsg, raisetab=True)
+            self.logger.exception(errmsg)
+            self.gui_do(self.show_error, errmsg + '\n' + traceback.format_exc(),
+                        raisetab=True)
 
     def help_text(self, name, text, text_kind='plain', trim_pfx=0):
         """
@@ -264,7 +257,7 @@ class GenericShell(GwMain.GwMain, Widgets.Application):
         """
         Open a URL in an external browser using Python's webbrowser module.
         """
-        self.logger.info(f"opening '{url}' in external browser...")
+        self.logger.info("opening '%s' in external browser...", url)
         webbrowser.open(url)
 
     def help_plugin(self, plugin_obj, text_kind='rst', url=None):
@@ -589,7 +582,7 @@ class GenericShell(GwMain.GwMain, Widgets.Application):
         try:
             self.settings.save()
         except Exception as e:
-            self.logger.error("Could not save language preference: %s" % (e))
+            self.logger.error("Could not save language preference: %s", e)
 
         dialog = Widgets.MessageDialog(title=_tr("Language"), modal=True,
                                        parent=self.w.root, autoclose=False,

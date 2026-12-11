@@ -192,10 +192,10 @@ class Overlays(GingaPlugin.LocalPlugin):
             self.lo_value = float(lo_value_s)
         else:
             self.lo_value = None
-        self.logger.debug("set lo=%s hi=%s" % (self.lo_value, self.hi_value))
+        self.logger.debug("set lo=%s hi=%s", self.lo_value, self.hi_value)
 
         self.opacity = self.w.opacity.get_value()
-        self.logger.debug("set alpha to %f" % (self.opacity))
+        self.logger.debug("set alpha to %f", self.opacity)
 
         # look up the colors
         self.hi_color = self.colornames[self.w.hi_color.get_index()]
@@ -252,7 +252,7 @@ class Overlays(GingaPlugin.LocalPlugin):
                 bc[idx] = int(bl * 255)
                 ac[idx] = int(self.opacity * 255)
         except Exception as e:
-            self.logger.error("Error setting alpha channel: %s" % (str(e)))
+            self.logger.error("Error setting alpha channel: %s", e)
 
         if self.canvas_img is None:
             self.logger.debug("Adding image to canvas")

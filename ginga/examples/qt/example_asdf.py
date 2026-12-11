@@ -224,8 +224,7 @@ class FitsViewer(QtGui.QMainWindow):
             ra_txt, dec_txt = image.pixtoradec(fits_x, fits_y,
                                                format='str', coords='fits')
         except Exception as e:
-            self.logger.warning("Bad coordinate conversion: %s" % (
-                str(e)))
+            self.logger.warning("Bad coordinate conversion: %s", e)
             ra_txt = 'BAD WCS'
             dec_txt = 'BAD WCS'
 
@@ -234,7 +233,7 @@ class FitsViewer(QtGui.QMainWindow):
         self.readout.setText(text)
 
     def set_mode_cb(self, mode, tf):
-        self.logger.info("canvas mode changed (%s) %s" % (mode, tf))
+        self.logger.info("canvas mode changed (%s) %s", mode, tf)
         if tf is not False:
             self.canvas.set_draw_mode(mode)
         return True
@@ -252,12 +251,12 @@ class FitsViewer(QtGui.QMainWindow):
         obj.add_callback('edited', self.edit_cb)
 
     def pick_cb(self, obj, canvas, event, pt, ptype):
-        self.logger.info("pick event '%s' with obj %s at (%.2f, %.2f)" % (
-            ptype, obj.kind, pt[0], pt[1]))
+        self.logger.info("pick event '%s' with obj %s at (%.2f, %.2f)",
+                         ptype, obj.kind, pt[0], pt[1])
         return True
 
     def edit_cb(self, obj):
-        self.logger.info("object %s has been edited" % (obj.kind))
+        self.logger.info("object %s has been edited", obj.kind)
         return True
 
     def quit(self, *args):

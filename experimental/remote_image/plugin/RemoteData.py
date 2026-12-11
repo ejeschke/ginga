@@ -105,7 +105,7 @@ class RemoteData(GingaPlugin.LocalPlugin):
                 imname = self.fv.name_image_from_path(path)
                 image.set(name=imname)
 
-            self.logger.debug("Adding image '%s'" % (imname))
+            self.logger.debug("Adding image '%s'", imname)
             self.fv.add_image(imname, image, chname=chname)
 
         except Exception as e:

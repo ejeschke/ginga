@@ -83,7 +83,7 @@ class Clock:
         It deletes and reconstructs the placement of the text objects
         in the canvas.
         """
-        self.logger.info("resized canvas to %dx%d" % (width, height))
+        self.logger.info("resized canvas to %dx%d", width, height)
         # add text objects to canvas
 
         self.canvas.delete_all_objects()
@@ -265,7 +265,7 @@ class ClockApp:
         timer.start(1.0)
 
         dt_now = datetime.now(tz=timezone.utc)
-        self.logger.debug("timer fired. utc time is '%s'" % (str(dt_now)))
+        self.logger.debug("timer fired. utc time is '%s'", dt_now)
 
         for clock in self.clocks.values():
             clock.update_clock(dt_now)
@@ -358,7 +358,7 @@ def main(options, args):
     app = clock.top.get_app()
     base_url = app.get_url()
     if base_url is not None:
-        logger.info(f"view application at: {base_url}")
+        logger.info("view application at: %s", base_url)
         print(f"visit {base_url} to view the application")
 
     try:

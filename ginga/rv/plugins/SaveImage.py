@@ -248,7 +248,7 @@ class SaveImage(GlobalPlugin):
             self.w.status.set_text('Nothing available for saving')
         elif n_rows < self.settings.get('max_rows_for_col_resize', 5000):
             self.treeview.set_optimal_column_widths()
-            self.logger.debug('Resized columns for {0} row(s)'.format(n_rows))
+            self.logger.debug('Resized columns for %s row(s)', n_rows)
 
     def update_channels(self):
         """Update the GUI to reflect channels and image listing.
@@ -288,7 +288,7 @@ class SaveImage(GlobalPlugin):
 
     def select_channel_cb(self, w, idx):
         self.chname = self.chnames[idx]
-        self.logger.debug("channel name changed to '%s'" % (self.chname))
+        self.logger.debug("channel name changed to '%s'", self.chname)
         self.redo()
 
     def _format_extname(self, ext):
@@ -310,15 +310,15 @@ class SaveImage(GlobalPlugin):
         dirname = self.w.outdir.get_text()
         if os.path.isdir(dirname):
             self.outdir = dirname
-            self.logger.debug('Output directory set to {0}'.format(self.outdir))
+            self.logger.debug('Output directory set to %s', self.outdir)
         else:
             self.w.outdir.set_text(self.outdir)
-            self.logger.error('{0} is not a directory'.format(dirname))
+            self.logger.error('%s is not a directory', dirname)
 
     def set_suffix(self):
         """Set output suffix."""
         self.suffix = self.w.suffix.get_text()
-        self.logger.debug('Output suffix set to {0}'.format(self.suffix))
+        self.logger.debug('Output suffix set to %s', self.suffix)
 
     def _write_history(self, pfx, hdu, linechar=60, indentchar=2):
         """Write change history to given HDU header.
@@ -334,14 +334,14 @@ class SaveImage(GlobalPlugin):
             history_obj = self.fv.gpmon.getPlugin(history_plgname)
         except Exception:
             self.logger.error(
-                '{0} plugin is not loaded. No HISTORY will be written to '
-                '{1}.'.format(history_plgname, pfx))
+                '%s plugin is not loaded. No HISTORY will be written to %s.',
+                history_plgname, pfx)
             return
 
         if channel.name not in history_obj.name_dict:
             self.logger.error(
-                '{0} channel not found in {1}. No HISTORY will be written to '
-                '{2}.'.format(channel.name, history_plgname, pfx))
+                '%s channel not found in %s. No HISTORY will be written to '
+                '%s.', channel.name, history_plgname, pfx)
             return
 
         file_dict = history_obj.name_dict[channel.name]
@@ -468,10 +468,10 @@ class SaveImage(GlobalPlugin):
                 'Writing out {0} to {1} ...'.format(shorten_name(infile, 10),
                                                     shorten_name(oname, 10)))
             self.logger.debug(
-                'Writing out {0} to {1} ...'.format(infile, oname))
+                'Writing out %s to %s ...', infile, oname)
 
             if os.path.exists(outfile) and not clobber:
-                self.logger.error('{0} already exists'.format(outfile))
+                self.logger.error('%s already exists', outfile)
                 continue
 
             bnch = res_dict[infile]
@@ -482,7 +482,7 @@ class SaveImage(GlobalPlugin):
                 shutil.copyfile(bnch.path, outfile)
                 self._write_mef(f_pfx, bnch.extlist, outfile)
 
-            self.logger.info('{0} written'.format(outfile))
+            self.logger.info('%s written', outfile)
 
         self.w.status.set_text('Saving done, see log')
 

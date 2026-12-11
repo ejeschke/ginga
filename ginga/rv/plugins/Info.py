@@ -289,7 +289,7 @@ class Info_Ginga_Image(Info_Common):
     def autocuts_cb(self, setting, option):
         if not self.gui_up:
             return
-        self.logger.debug("autocuts changed to %s" % option)
+        self.logger.debug("autocuts changed to %s", option)
         index = self.autocut_options.index(option)
         self.w.cut_new.set_index(index)
 
@@ -443,7 +443,7 @@ class Info_Ginga_Image(Info_Common):
             histr = self.w.cut_high.get_text().strip()
             if histr != '':
                 hival = float(histr)
-            self.logger.debug("locut=%f hicut=%f" % (loval, hival))
+            self.logger.debug("locut=%f hicut=%f", loval, hival)
 
             return self.fitsimage.cut_levels(loval, hival)
         except Exception as e:
@@ -794,7 +794,7 @@ class Info_Ginga_Plot(Info_Common):
         except Exception as e:
             self.logger.error(str(e))
         else:
-            self.logger.info('Table plot saved as {0}'.format(target))
+            self.logger.info('Table plot saved as %s', target)
 
     # --- TABLE METHODS ---
 

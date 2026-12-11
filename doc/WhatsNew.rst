@@ -4,6 +4,12 @@ What's New
 
 since 7.8.0 (unreleased)
 ========================
+- Log messages are formatted only if they are logged: the arguments are
+  passed to the logger (``logger.debug("x=%s", x)``) instead of being
+  formatted into the message beforehand with ``%``, ``str.format()`` or an
+  f-string.  Errors logged with their traceback use ``logger.exception()``,
+  whose traceback ends with the exception's type and message (the
+  tracebacks that were formatted by hand left them out).
 - The widgets' ``ComboBox`` has a new method, ``set_dropdown_limit()``,
   to show at most a number of items at a time in its drop-down list, which
   scrolls to show the rest.  It works in the Qt widget set (most Qt styles

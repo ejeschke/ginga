@@ -240,8 +240,7 @@ class PluginConfig(GingaPlugin.GlobalPlugin):
                 out_f.write(yaml.dump(_plugins))
 
         except Exception as e:
-            self.logger.error(f"failed to save plugin file: {e}",
-                              exc_info=True)
+            self.logger.exception("failed to save plugin file: %s", e)
             self.fv.show_error(str(e))
 
     def select_cb(self, w, dct):

@@ -480,8 +480,8 @@ class ReferenceViewer:
                     app_config.init_config(self)
 
             except Exception as e:
-                self.logger.error("Error processing %s config file: %s" % (
-                    self.appname, str(e)), exc_info=True)
+                self.logger.exception("Error processing %s config file: %s",
+                                      self.appname, e)
 
         # Choose a toolkit
         toolkit = self.settings.get('widgetSet', 'choose')
@@ -495,8 +495,8 @@ class ReferenceViewer:
             ginga_toolkit.use(toolkit)
 
         tkname = ginga_toolkit.get_family()
-        self.logger.info("Chosen toolkit (%s) family is '%s'" % (
-            ginga_toolkit.toolkit, tkname))
+        self.logger.info("Chosen toolkit (%s) family is '%s'",
+                         ginga_toolkit.toolkit, tkname)
 
         # these imports have to be here, otherwise they force the choice
         # of toolkit too early
@@ -509,7 +509,7 @@ class ReferenceViewer:
                 cmap.add_matplotlib_cmaps(fail_on_import_error=False)
             except Exception as e:
                 self.logger.warning(
-                    "failed to load matplotlib colormaps: %s" % (str(e)))
+                    "failed to load matplotlib colormaps: %s", e)
 
         # Set a working RGB ICC profile if user has one
         working_profile = self.settings.get('icc_working_profile', None)
@@ -524,7 +524,7 @@ class ReferenceViewer:
                 assert wcsmod.use(wcspkg) is True
         except Exception as e:
             self.logger.warning(
-                "failed to set WCS package preference '{}': {}".format(wcspkg, e))
+                "failed to set WCS package preference '%s': %s", wcspkg, e)
 
         # User wants to customize the FITS package?
         fitspkg = self.settings.get('FITSpkg', 'choose')
@@ -542,7 +542,7 @@ class ReferenceViewer:
 
         except Exception as e:
             self.logger.warning(
-                "failed to set FITS package preference '{}': {}".format(fitspkg, e))
+                "failed to set FITS package preference '%s': %s", fitspkg, e)
 
         # Create and start the task pool.  The default is a thread pool;
         # set ``task_pool='async'`` to run all tasks on a single event
@@ -580,8 +580,8 @@ class ReferenceViewer:
                 if hasattr(app_config, 'pre_gui_config'):
                     app_config.pre_gui_config(ginga_shell)
             except Exception as e:
-                self.logger.error("Error importing %s config file: %s" % (
-                    self.appname, str(e)), exc_info=True)
+                self.logger.exception("Error importing %s config file: %s",
+                                      self.appname, e)
 
         # Build desired layout
         norestore = self.settings.get('ignore_saved_layout', False)
@@ -654,8 +654,8 @@ class ReferenceViewer:
                                           note=opener.__doc__)
 
             except Exception as e:
-                self.logger.error(f"failed to process loader file '{path}': {e}",
-                                  exc_info=True)
+                self.logger.exception("failed to process loader file '%s': %s",
+                                      path, e)
 
         # Does user have a saved plugin setup?  If so, check which
         # plugins should be disabled, or have a customized category or
@@ -664,7 +664,7 @@ class ReferenceViewer:
         if plugin_file is not None:
             plugin_file = os.path.join(self.basedir, plugin_file)
             if os.path.exists(plugin_file):
-                self.logger.info("Reading plugin file '%s'..." % (plugin_file))
+                self.logger.info("Reading plugin file '%s'...", plugin_file)
                 try:
                     with open(plugin_file, 'r') as in_f:
                         buf = in_f.read()
@@ -688,8 +688,7 @@ class ReferenceViewer:
                             self.add_plugin_spec(spec)
 
                 except Exception as e:
-                    self.logger.error(f"Error reading plugin file: {e}",
-                                      exc_info=True)
+                    self.logger.exception("Error reading plugin file: %s", e)
 
         # Load any custom global plugins named on command line or in
         # general.cfg
@@ -786,8 +785,8 @@ class ReferenceViewer:
                     app_config.post_gui_config(ginga_shell)
 
             except Exception as e:
-                self.logger.error("Error processing %s config file: %s" % (
-                    self.appname, str(e)), exc_info=True)
+                self.logger.exception("Error processing %s config file: %s",
+                                      self.appname, e)
 
         # Redirect warnings to logger
         self.redirect_logger('py.warnings')
@@ -891,7 +890,8 @@ class ReferenceViewer:
                     base_url = self.ginga_shell.get_url()
                     if base_url is not None:
                         print(f"visit {base_url} to view the application")
-                        self.logger.info(f"visit {base_url} to view the application")
+                        self.logger.info("visit %s to view the application",
+                                         base_url)
 
                 # Main loop to handle GUI events
                 self.logger.info("entering mainloop...")
@@ -946,8 +946,8 @@ class ReferenceViewer:
                 os.mkdir(self.basedir)
             except OSError as e:
                 self.logger.warning(
-                    "Couldn't create %s settings area (%s): %s" % (
-                        self.appname, self.basedir, str(e)))
+                    "Couldn't create %s settings area (%s): %s",
+                    self.appname, self.basedir, e)
                 self.logger.warning("Preferences will not be able to be saved")
 
         # set up preferences

@@ -94,8 +94,8 @@ class RGBInput(RGBMapStage):
             return
 
         if self.trace:
-            self.logger.debug("{}: sending data ({})".format(self._stagename,
-                                                             self.in_arr))
+            self.logger.debug("%s: sending data (%s)",
+                              self._stagename, self.in_arr)
         self.pipeline.send(res_np=self.in_arr)
 
 
@@ -154,8 +154,8 @@ class Distribute(RGBMapStage):
         arr_out = self.get_hasharray(arr_in)
 
         if self.trace:
-            self.logger.debug("{}: sending result ({})".format(self._stagename,
-                                                               arr_out))
+            self.logger.debug("%s: sending result (%s)",
+                              self._stagename, arr_out)
         self.pipeline.send(res_np=arr_out)
 
 
@@ -332,8 +332,8 @@ class ShiftMap(RGBMapStage):
         #arr_out.clip(0, self.maxc, out=arr_out)
 
         if self.trace:
-            self.logger.debug("{}: sending data ({})".format(self._stagename,
-                                                             arr_out))
+            self.logger.debug("%s: sending data (%s)",
+                              self._stagename, arr_out)
         self.pipeline.send(res_np=arr_out)
 
 
@@ -384,8 +384,8 @@ class IntensityMap(RGBMapStage):
         arr_out = self._iarr[arr_in]
 
         if self.trace:
-            self.logger.debug("{}: sending data ({})".format(self._stagename,
-                                                             arr_out))
+            self.logger.debug("%s: sending data (%s)",
+                              self._stagename, arr_out)
         self.pipeline.send(res_np=arr_out)
 
 
@@ -536,6 +536,6 @@ class ColorMap(RGBMapStage):
         arr_out = self.do_map_index(arr_in, self._carr.T)
 
         if self.trace:
-            self.logger.debug("{}: sending data ({})".format(self._stagename,
-                                                             arr_out))
+            self.logger.debug("%s: sending data (%s)",
+                              self._stagename, arr_out)
         self.pipeline.send(res_np=arr_out)

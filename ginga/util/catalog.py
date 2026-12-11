@@ -211,7 +211,7 @@ class AstroqueryCatalogServer:
         For compatibility with generic star catalog search.
         """
 
-        self.logger.debug("search params=%s" % (str(params)))
+        self.logger.debug("search params=%s", params)
         ra, dec = params['ra'], params['dec']
         if ':' not in ra:
             # Assume RA and DEC are in degrees
@@ -230,7 +230,7 @@ class AstroqueryCatalogServer:
         c = coordinates.SkyCoord(ra_deg * units.degree,
                                  dec_deg * units.degree,
                                  frame='icrs')
-        self.logger.info("Querying catalog: %s" % (self.full_name))
+        self.logger.info("Querying catalog: %s", self.full_name)
         time_start = time.time()
         with warnings.catch_warnings():  # Ignore VO warnings
             warnings.simplefilter('ignore')
@@ -239,13 +239,12 @@ class AstroqueryCatalogServer:
 
         time_elapsed = time.time() - time_start
         if results is None:
-            self.logger.info("Null result in %.2f sec" % (
-                time_elapsed))
+            self.logger.info("Null result in %.2f sec", time_elapsed)
             raise SourceError("Null result from query")
         else:
             numsources = len(results)
-            self.logger.info("Found %d sources in %.2f sec" % (
-                numsources, time_elapsed))
+            self.logger.info("Found %d sources in %.2f sec",
+                             numsources, time_elapsed)
 
         # Scan the returned fields to find ones we need to extract
         # particulars from (ra, dec, id, magnitude)
@@ -261,7 +260,7 @@ class AstroqueryCatalogServer:
                 ext['dec'] = name
             if name in self.mapping.get('mag', []):
                 mags.append(name)
-        self.logger.debug("possible magnitude fields: %s" % str(mags))
+        self.logger.debug("possible magnitude fields: %s", mags)
         if len(mags) > 0:
             magfield = mags[0]
         else:
@@ -414,7 +413,7 @@ class AstroqueryVizierCatalogServer(AstroqueryCatalogServer):
         For compatibility with generic star catalog search.
         """
 
-        self.logger.debug("search params=%s" % (str(params)))
+        self.logger.debug("search params=%s", params)
         ra, dec = params['ra'], params['dec']
         if ':' not in ra:
             # Assume RA and DEC are in degrees
@@ -430,7 +429,7 @@ class AstroqueryVizierCatalogServer(AstroqueryCatalogServer):
                                  dec_deg * units.degree,
                                  frame='icrs')
 
-        self.logger.info("Querying catalog: %s" % (self.full_name))
+        self.logger.info("Querying catalog: %s", self.full_name)
         time_start = time.time()
         with warnings.catch_warnings():  # Ignore VO warnings
             warnings.simplefilter('ignore')
@@ -456,18 +455,18 @@ class AstroqueryVizierCatalogServer(AstroqueryCatalogServer):
                     results = self._search_radius(c, radius_deg * units.degree,
                                                   self.full_name)
             except Exception as e:
-                self.logger.error(f"vizier query raised an exception: {e}", exc_info=True)
+                self.logger.exception("vizier query raised an exception: %s",
+                                      e)
                 results = None
 
         time_elapsed = time.time() - time_start
         if results is None:
-            self.logger.info("Null result in %.2f sec" % (
-                time_elapsed))
+            self.logger.info("Null result in %.2f sec", time_elapsed)
             raise SourceError("Null result from query")
         else:
             numsources = len(results)
-            self.logger.info("Found %d sources in %.2f sec" % (
-                numsources, time_elapsed))
+            self.logger.info("Found %d sources in %.2f sec",
+                             numsources, time_elapsed)
 
         # Scan the returned fields to find ones we need to extract
         # particulars from (ra, dec, id, magnitude)
@@ -484,7 +483,7 @@ class AstroqueryVizierCatalogServer(AstroqueryCatalogServer):
             if name in self.mapping.get('mag', []):
                 mags.append(name)
 
-        self.logger.debug("possible magnitude fields: %s" % str(mags))
+        self.logger.debug("possible magnitude fields: %s", mags)
         if len(mags) > 0:
             magfield = mags[0]
         else:
@@ -566,7 +565,7 @@ class AstroqueryImageServer:
         For compatibility with generic image catalog search.
         """
 
-        self.logger.debug("search params=%s" % (str(params)))
+        self.logger.debug("search params=%s", params)
         ra, dec = params['ra'], params['dec']
         if ':' not in ra:
             # Assume RA and DEC are in degrees
@@ -585,7 +584,7 @@ class AstroqueryImageServer:
         c = coordinates.SkyCoord(ra_deg * units.degree,
                                  dec_deg * units.degree,
                                  frame='icrs')
-        self.logger.info("Querying image source: %s" % (self.full_name))
+        self.logger.info("Querying image source: %s", self.full_name)
         time_start = time.time()
         with warnings.catch_warnings():
             warnings.simplefilter('ignore')
@@ -593,13 +592,12 @@ class AstroqueryImageServer:
 
         time_elapsed = time.time() - time_start
         if results is None:
-            self.logger.info("Null result in %.2f sec" % (
-                time_elapsed))
+            self.logger.info("Null result in %.2f sec", time_elapsed)
             return None
         else:
             numsources = len(results)
-            self.logger.info("Found %d images in %.2f sec" % (
-                numsources, time_elapsed))
+            self.logger.info("Found %d images in %.2f sec",
+                             numsources, time_elapsed)
             if numsources == 0:
                 self.logger.warning("Found no images in this area")
                 return None
@@ -730,7 +728,7 @@ class SesameNameServer:
     def search(self, name, **kwargs):
         """Resolve *name* synchronously (native/blocking convenience)."""
         url = self.make_url(name)
-        self.logger.info("Sesame name lookup: %s" % (url))
+        self.logger.info("Sesame name lookup: %s", url)
         req = Request(url)
         with urlopen(req) as response:  # nosec
             data = response.read()
@@ -781,18 +779,18 @@ class URLServer:
         req = Request(url)
 
         try:
-            self.logger.info("Opening url=%s" % (url))
+            self.logger.info("Opening url=%s", url)
             try:
                 response = urlopen(req)  # nosec
 
             except HTTPError as e:
-                self.logger.error("Server returned error code %s" % (e.code))
+                self.logger.error("Server returned error code %s", e.code)
                 raise e
             except URLError as e:
-                self.logger.error("Server URL failure: %s" % (str(e.reason)))
+                self.logger.error("Server URL failure: %s", e.reason)
                 raise e
             except Exception as e:
-                self.logger.error("URL fetch failure: %s" % (str(e)))
+                self.logger.error("URL fetch failure: %s", e)
                 raise e
 
             self.logger.debug("getting HTTP headers")
@@ -800,12 +798,11 @@ class URLServer:
 
             self.logger.debug("getting data")
             data = response.read()
-            self.logger.debug("fetched %d bytes" % (len(data)))
+            self.logger.debug("fetched %d bytes", len(data))
             # data = data.decode('ascii')
 
         except Exception as e:
-            self.logger.error("Error reading data from '%s': %s" % (
-                url, str(e)))
+            self.logger.error("Error reading data from '%s': %s", url, e)
             raise e
 
         if filepath:
@@ -824,7 +821,7 @@ class URLServer:
                 filepath = out_f.name
 
         try:
-            self.logger.info("Opening url=%s" % (url))
+            self.logger.info("Opening url=%s", url)
 
             if cb_fn is not None:
                 localpath, info = urlretrieve(url, filepath, cb_fn)  # nosec
@@ -832,7 +829,7 @@ class URLServer:
                 localpath, info = urlretrieve(url, filepath)  # nosec
 
         except Exception as e:
-            self.logger.error("URL fetch failure: %s" % (str(e)))
+            self.logger.error("URL fetch failure: %s", e)
             raise e
 
         if ofilepath is not None:
@@ -900,7 +897,7 @@ class CatalogServer(URLServer):
         self.index.update(kwdargs)
 
     def search(self, **params):
-        self.logger.debug("search params=%s" % (str(params)))
+        self.logger.debug("search params=%s", params)
         url = self.base_url % params
 
         data = self.fetch(url, filepath=None)
@@ -913,7 +910,7 @@ class CatalogServer(URLServer):
             offset += 1
             if line.startswith('-'):
                 break
-        self.logger.debug("offset=%d" % (offset))
+        self.logger.debug("offset=%d", offset)
 
         results = []
         table = [lines[offset - 2]]
@@ -950,8 +947,8 @@ class CatalogServer(URLServer):
 
                 ra_txt = wcs.ra_deg_to_str(ra_deg)
                 dec_txt = wcs.dec_deg_to_str(dec_deg)
-                self.logger.debug("STAR %s AT ra=%s dec=%s mag=%f" % (
-                    name, ra_txt, dec_txt, mag))
+                self.logger.debug("STAR %s AT ra=%s dec=%s mag=%f",
+                                  name, ra_txt, dec_txt, mag)
 
                 results.append(Star(name=name, ra_deg=ra_deg, dec_deg=dec_deg,
                                     ra=ra_txt, dec=dec_txt, mag=mag,
@@ -959,8 +956,7 @@ class CatalogServer(URLServer):
                                     description=''))
 
             except Exception as e:
-                self.logger.error("Error parsing catalog query results: %s" % (
-                    str(e)))
+                self.logger.error("Error parsing catalog query results: %s", e)
 
         # metadata about the list
         columns = [('Name', 'name'),

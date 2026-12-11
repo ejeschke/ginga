@@ -198,8 +198,7 @@ class FitsViewer:
             ra_txt, dec_txt = image.pixtoradec(fits_x, fits_y,
                                                format='str', coords='fits')
         except Exception as e:
-            self.logger.warning(_("Bad coordinate conversion") + ": %s" % (
-                str(e)))
+            self.logger.warning("%s: %s", _("Bad coordinate conversion"), e)
             ra_txt = _('BAD WCS')
             dec_txt = _('BAD WCS')
 

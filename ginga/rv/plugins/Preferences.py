@@ -1549,7 +1549,7 @@ class Preferences(GingaPlugin.LocalPlugin):
             histr = self.w.cut_high.get_text().strip()
             if histr != '':
                 hival = float(histr)
-            self.logger.debug("locut=%f hicut=%f" % (loval, hival))
+            self.logger.debug("locut=%f hicut=%f", loval, hival)
 
             return fitsimage.cut_levels(loval, hival)
         except Exception as e:
@@ -1636,7 +1636,7 @@ class Preferences(GingaPlugin.LocalPlugin):
         self.t_.set(autocuts=option)
 
     def autocuts_changed_ext_cb(self, setting, option):
-        self.logger.debug("autocuts changed to %s" % option)
+        self.logger.debug("autocuts changed to %s", option)
         index = self.autocut_options.index(option)
         if self.gui_up:
             self.w.cut_new.set_index(index)
@@ -1701,7 +1701,7 @@ class Preferences(GingaPlugin.LocalPlugin):
         # update the datasrc length
         chinfo = self.channel
         chinfo.datasrc.set_bufsize(num_images)
-        self.logger.debug("num images was set to {0}".format(num_images))
+        self.logger.debug("num images was set to %s", num_images)
 
         if not self.gui_up:
             return
@@ -1877,7 +1877,7 @@ class Preferences(GingaPlugin.LocalPlugin):
 
     def set_buffer_cb(self, *args):
         num_images = int(self.w.num_images.get_text())
-        self.logger.debug("setting num images {0}".format(num_images))
+        self.logger.debug("setting num images %s", num_images)
         self.t_.set(numImages=num_images)
 
     def set_wcs_params_cb(self, *args):

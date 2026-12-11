@@ -107,7 +107,7 @@ class stepTask(Task.Task):
             while True:
                 self.logger.debug("About to call step()")
                 res = self.step()
-                self.logger.debug("Result is %d" % (res))
+                self.logger.debug("Result is %d", res)
 
         except StopIteration:
             # Raised when tasklogic() "runs off the end" (terminates)
@@ -161,8 +161,8 @@ class TestTask01:
         t.init_and_start(self.parentTask)
 
         res = t.wait()
-        self.logger.debug("res = %s" % (str(res)))
-        self.logger.debug("Total time is %f" % t.getExecutionTime())
+        self.logger.debug("res = %s", res)
+        self.logger.debug("Total time is %f", t.getExecutionTime())
         assert 't2_2' == res
 
     def test_03(self):
@@ -173,8 +173,8 @@ class TestTask01:
         t.wait()
         resTuple = (t.taskseq[0].result, t.taskseq[1].result,
                     t.taskseq[2].result)
-        self.logger.debug("resTuple = %s" % (str(resTuple)))
-        self.logger.debug("Total time is %f" % t.getExecutionTime())
+        self.logger.debug("resTuple = %s", resTuple)
+        self.logger.debug("Total time is %f", t.getExecutionTime())
         # test against the values assigned in make_CompoundTask()
         assert 't3_1' in resTuple
         assert 't3_0' in resTuple
@@ -189,8 +189,8 @@ class TestTask01:
 
         t.wait()
         resTuple = (t1.result, t2.result)
-        self.logger.debug("resTuple = %s" % (str(resTuple)))
-        self.logger.debug("Total time is %f" % t.getExecutionTime())
+        self.logger.debug("resTuple = %s", resTuple)
+        self.logger.debug("Total time is %f", t.getExecutionTime())
         # test against the values assigned to final task in each make_CompoundTask()
         assert 't4b_2' in resTuple
         assert 't4a_2' in resTuple
@@ -204,8 +204,8 @@ class TestTask01:
 
         res = t.wait()
         resTuple = (t1.result, t2.result)
-        self.logger.debug("resTuple = %s" % (str(resTuple)))
-        self.logger.debug("Total time is %f" % t.getExecutionTime())
+        self.logger.debug("resTuple = %s", resTuple)
+        self.logger.debug("Total time is %f", t.getExecutionTime())
         assert 't5b_2' == res
         # test against the values assigned in make_CompoundTask()
         assert 't5a_2' == resTuple[0]
@@ -223,8 +223,8 @@ class TestTask01:
                     t1.taskseq[2].result,
                     t2.taskseq[0].result, t2.taskseq[1].result,
                     t2.taskseq[2].result)
-        self.logger.debug("resTuple = %s" % (str(resTuple)))
-        self.logger.debug("Total time is %f" % t.getExecutionTime())
+        self.logger.debug("resTuple = %s", resTuple)
+        self.logger.debug("Total time is %f", t.getExecutionTime())
         assert t.taskseq[0].result in ('t6a_0', 't6a_1', 't6a_2')
         assert t.taskseq[1].result in ('t6b_0', 't6b_1', 't6b_2')
         # test against the values assigned in make_CompoundTask()
@@ -241,7 +241,7 @@ class TestTask01:
         t.init_and_start(self.parentTask)
 
         res = t.wait()
-        self.logger.debug("Total time is %f" % t.getExecutionTime())
+        self.logger.debug("Total time is %f", t.getExecutionTime())
         assert 8 == res
 
     def test_08(self):
@@ -250,8 +250,8 @@ class TestTask01:
         t.init_and_start(self.parentTask)
 
         res = t.wait()
-        self.logger.debug("res = %s" % (str(res)))
-        self.logger.debug("Total time is %f" % t.getExecutionTime())
+        self.logger.debug("res = %s", res)
+        self.logger.debug("Total time is %f", t.getExecutionTime())
         assert 'ct_4' == res
 
 # END

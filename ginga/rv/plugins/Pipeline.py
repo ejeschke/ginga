@@ -358,16 +358,16 @@ class Pipeline(GingaPlugin.LocalPlugin):
         try:
             d = self.pipeline.save()
         except Exception as e:
-            self.logger.error(f"error collecting pipeline configuration: {e}",
-                              exc_info=True)
+            self.logger.exception("error collecting pipeline configuration: %s",
+                                  e)
             return
         try:
             import yaml
             with open(path, 'w') as out_f:
                 out_f.write(yaml.dump(d))
         except Exception as e:
-            self.logger.error(f"error writing pipeline configuration to {path}: {e}",
-                              exc_info=True)
+            self.logger.exception("error writing pipeline configuration to "
+                                  "%s: %s", path, e)
 
     def load_pipeline(self, path):
         self.pipelist.remove_all(delete=True)
@@ -380,8 +380,8 @@ class Pipeline(GingaPlugin.LocalPlugin):
             d = yaml.safe_load(s)
             self.pipeline.load(d, self.stage_dict)
         except Exception as e:
-            self.logger.error(f"error reading pipeline configuration from {path}: {e}",
-                              exc_info=True)
+            self.logger.exception("error reading pipeline configuration from "
+                                  "%s: %s", path, e)
             return
 
         self.pipeline.set(fv=self.fv, viewer=self.fitsimage)

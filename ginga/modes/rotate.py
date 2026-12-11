@@ -124,13 +124,11 @@ class RotateMode(Mode):
 
         (x, y, xn, yn, xe, ye) = wcs.calc_compass_center(image)
         degn = math.degrees(math.atan2(xn - x, yn - y))
-        self.logger.info("degn=%f xe=%f ye=%f" % (
-            degn, xe, ye))
+        self.logger.info("degn=%f xe=%f ye=%f", degn, xe, ye)
         # rotate east point also by degn
         xe2, ye2 = trcalc.rotate_pt(xe, ye, degn, xoff=x, yoff=y)
         dege = math.degrees(math.atan2(xe2 - x, ye2 - y))
-        self.logger.info("dege=%f xe2=%f ye2=%f" % (
-            dege, xe2, ye2))
+        self.logger.info("dege=%f xe2=%f ye2=%f", dege, xe2, ye2)
 
         # if right-hand image, flip it to make left hand
         xflip = righthand

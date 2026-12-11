@@ -198,7 +198,7 @@ def astropy_wcs(image):
         if not wcs.has_celestial:
             wcs = None
     except Exception as e:
-        image.logger.warning("can't make an astropy WCS: {}".format(e))
+        image.logger.warning("can't make an astropy WCS: %s", e)
         wcs = None
     _wcs_cache[image] = wcs
     return wcs
@@ -617,7 +617,7 @@ class Reproject(GingaPlugin.LocalPlugin):
         if cache_dir is not None:
             path = os.path.join(cache_dir, name + '.fits')
             hdulst.writeto(path)
-            self.logger.info("wrote {}".format(path))
+            self.logger.info("wrote %s", path)
 
         img_out = AstroImage.AstroImage(logger=self.logger)
         # (the WCS reads the lookup tables from the other HDUs)

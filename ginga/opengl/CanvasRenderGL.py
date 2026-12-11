@@ -443,8 +443,8 @@ class CanvasRenderer(vec.VectorRenderMixin, render.StandardPipelineRenderer):
 
         cache.drawn = True
         t5 = time.time()
-        self.logger.debug("draw: t2=%.4f t3=%.4f t4=%.4f t5=%.4f total=%.4f" % (
-            t2 - t1, t3 - t2, t4 - t3, t5 - t4, t5 - t1))
+        self.logger.debug("draw: t2=%.4f t3=%.4f t4=%.4f t5=%.4f total=%.4f",
+                          t2 - t1, t3 - t2, t4 - t3, t5 - t4, t5 - t1)
 
     def prepare_image(self, cvs_img, cache, whence):
         if cvs_img.kind == 'image':
@@ -499,11 +499,12 @@ class CanvasRenderer(vec.VectorRenderMixin, render.StandardPipelineRenderer):
             out[..., gi] = arr[..., 1]
             out[..., bi] = arr[..., 2]
 
-            self.logger.debug("Converted from '%s' to '%s' profile" % (
-                inprof_name, outprof_name))
+            self.logger.debug("Converted from '%s' to '%s' profile",
+                              inprof_name, outprof_name)
 
         except Exception as e:
-            self.logger.warning("Error converting output from working profile: %s" % (str(e)))
+            self.logger.warning("Error converting output from working profile: %s",
+                                e)
             # TODO: maybe should have a traceback here
             self.logger.info("Output left unprofiled")
 
@@ -542,7 +543,7 @@ class CanvasRenderer(vec.VectorRenderMixin, render.StandardPipelineRenderer):
                          "Renderer: '%(renderer)s'  "
                          "Version: '%(opengl_version)s'  "
                          "Shader: '%(shader_version)s' "
-                         "Max texture: '%(max_tex)s'" % d)
+                         "Max texture: '%(max_tex)s'", d)
 
         opengl_version = parse_version(d['opengl_version'].split(' ')[0])
 
@@ -649,30 +650,34 @@ class CanvasRenderer(vec.VectorRenderMixin, render.StandardPipelineRenderer):
                     gl.glPixelStorei(gl.GL_UNPACK_ALIGNMENT, 1)
                     gl.glTexImage2D(gl.GL_TEXTURE_2D, 0, gl.GL_RGB, wd, ht, 0,
                                     gl.GL_RGB, gl.GL_UNSIGNED_BYTE, img_arr)
-                    self.logger.debug("uploaded 8 bpp RGB as texture {}".format(tex_id))
+                    self.logger.debug("uploaded 8 bpp RGB as texture %s",
+                                      tex_id)
                 elif img_arr.shape[2] == 4:
                     # 8bpp RGBA
                     gl.glPixelStorei(gl.GL_UNPACK_ALIGNMENT, 1)
                     gl.glTexImage2D(gl.GL_TEXTURE_2D, 0, gl.GL_RGBA, wd, ht, 0,
                                     gl.GL_RGBA, gl.GL_UNSIGNED_BYTE, img_arr)
-                    self.logger.debug("uploaded 8 bpp RGBA as texture {}".format(tex_id))
+                    self.logger.debug("uploaded 8 bpp RGBA as texture %s",
+                                      tex_id)
             elif img_arr.dtype == np.dtype(np.uint16):
                 if img_arr.shape[2] == 3:
                     # 16bpp RGB
                     gl.glPixelStorei(gl.GL_UNPACK_ALIGNMENT, 2)
                     gl.glTexImage2D(gl.GL_TEXTURE_2D, 0, gl.GL_RGB16, wd, ht, 0,
                                     gl.GL_RGB, gl.GL_UNSIGNED_SHORT, img_arr)
-                    self.logger.debug("uploaded 16 bpp RGB as texture {}".format(tex_id))
+                    self.logger.debug("uploaded 16 bpp RGB as texture %s",
+                                      tex_id)
                 elif img_arr.shape[2] == 4:
                     # 16bpp RGBA
                     gl.glPixelStorei(gl.GL_UNPACK_ALIGNMENT, 2)
                     gl.glTexImage2D(gl.GL_TEXTURE_2D, 0, gl.GL_RGBA16, wd, ht, 0,
                                     gl.GL_RGBA, gl.GL_UNSIGNED_SHORT, img_arr)
-                    self.logger.debug("uploaded 16 bpp RGBA as texture {}".format(tex_id))
+                    self.logger.debug("uploaded 16 bpp RGBA as texture %s",
+                                      tex_id)
             else:
                 raise ValueError("unknown image type: {}".format(hex(image_type)))
 
-            self.logger.debug("uploaded rgbarr as texture {}".format(tex_id))
+            self.logger.debug("uploaded rgbarr as texture %s", tex_id)
 
         else:
             if len(img_arr.shape) < 3 or img_arr.shape[2] == 1:
@@ -680,25 +685,26 @@ class CanvasRenderer(vec.VectorRenderMixin, render.StandardPipelineRenderer):
                 gl.glPixelStorei(gl.GL_UNPACK_ALIGNMENT, 4)
                 gl.glTexImage2D(gl.GL_TEXTURE_2D, 0, gl.GL_R32F, wd, ht, 0,
                                 gl.GL_RED, gl.GL_FLOAT, img_arr)
-                self.logger.debug("uploaded mono as texture {}".format(tex_id))
+                self.logger.debug("uploaded mono as texture %s", tex_id)
             elif len(img_arr.shape) == 3 and img_arr.shape[2] == 2:
                 # mono, with alpha
                 gl.glPixelStorei(gl.GL_UNPACK_ALIGNMENT, 4)
                 gl.glTexImage2D(gl.GL_TEXTURE_2D, 0, gl.GL_RG32F, wd, ht, 0,
                                 gl.GL_RG, gl.GL_FLOAT, img_arr)
-                self.logger.debug("uploaded mono w/alpha as texture {}".format(tex_id))
+                self.logger.debug("uploaded mono w/alpha as texture %s",
+                                  tex_id)
             elif len(img_arr.shape) == 3 and img_arr.shape[2] == 3:
                 # RGB, no alpha
                 gl.glPixelStorei(gl.GL_UNPACK_ALIGNMENT, 4)
                 gl.glTexImage2D(gl.GL_TEXTURE_2D, 0, gl.GL_RGB32F, wd, ht, 0,
                                 gl.GL_RGB, gl.GL_FLOAT, img_arr)
-                self.logger.debug("uploaded RGB as texture {}".format(tex_id))
+                self.logger.debug("uploaded RGB as texture %s", tex_id)
             elif len(img_arr.shape) == 3 and img_arr.shape[2] == 4:
                 # RGBA
                 gl.glPixelStorei(gl.GL_UNPACK_ALIGNMENT, 4)
                 gl.glTexImage2D(gl.GL_TEXTURE_2D, 0, gl.GL_RGBA32F, wd, ht, 0,
                                 gl.GL_RGBA, gl.GL_FLOAT, img_arr)
-                self.logger.debug("uploaded RGBA as texture {}".format(tex_id))
+                self.logger.debug("uploaded RGBA as texture %s", tex_id)
 
             else:
                 raise ValueError("unknown image type: {}".format(hex(image_type)))
@@ -745,7 +751,7 @@ class CanvasRenderer(vec.VectorRenderMixin, render.StandardPipelineRenderer):
         gl.glBindBuffer(gl.GL_TEXTURE_BUFFER, self.cmap_buf)
         gl.glBufferSubData(gl.GL_TEXTURE_BUFFER, 0, img_arr)
         gl.glBindBuffer(gl.GL_TEXTURE_BUFFER, 0)
-        self.logger.debug("uploaded cmap as texture buffer {}".format(map_id))
+        self.logger.debug("uploaded cmap as texture buffer %s", map_id)
 
     def gl_draw_image(self, cvs_img, cp):
         if not self._drawing:
@@ -972,7 +978,7 @@ class CanvasRenderer(vec.VectorRenderMixin, render.StandardPipelineRenderer):
             err = gl.glGetError()
             if err == gl.GL_NO_ERROR:
                 return
-            self.logger.error("gl error: {}".format(err))
+            self.logger.error("gl error: %s", err)
 
     def gl_resize(self, width, height):
         self.wd, self.ht = width, height
@@ -1173,8 +1179,7 @@ class CanvasRenderer(vec.VectorRenderMixin, render.StandardPipelineRenderer):
                 try:
                     self._replay_op(cr, tup)
                 except Exception as e:
-                    self.logger.error("Error drawing '{}': {}".format(dtyp, e),
-                                      exc_info=True)
+                    self.logger.exception("Error drawing '%s': %s", dtyp, e)
             if screen_pass:
                 gl.glEnable(gl.GL_DEPTH_TEST)
 

@@ -117,8 +117,7 @@ class Log(GingaPlugin.GlobalPlugin):
                 "Limit exceeds maximum value of %d" % (self.histmax))
         self.histlimit = histlimit
         self._lines = deque(self._lines, histlimit)
-        self.logger.debug("Logging history limit set to %d" % (
-            histlimit))
+        self.logger.debug("Logging history limit set to %d", histlimit)
         if self.tw is not None:
             self.tw.set_limit(histlimit)
 
@@ -128,8 +127,7 @@ class Log(GingaPlugin.GlobalPlugin):
     def set_loglevel_cb(self, w, index):
         name, level = self.levels[index]
         self.fv.set_loglevel(level)
-        self.logger.info("GUI log level changed to '%s'" % (
-            name))
+        self.logger.info("GUI log level changed to '%s'", name)
 
     def set_autoscroll_cb(self, w, val):
         self.autoscroll = val

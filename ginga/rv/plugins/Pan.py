@@ -35,8 +35,6 @@ make it so by setting the "closeable" setting to True in the configuration
 file--then Close and Help buttons will be added to the bottom of the UI.
 
 """
-import sys
-import traceback
 import math
 
 from ginga.gw import Widgets, Viewers
@@ -207,8 +205,7 @@ class PanChild(GingaPlugin.ChildPlugin):
         self.panimage.clear()
 
     def reconfigure(self, panimage, width, height):
-        self.logger.debug("new pan image dimensions are %dx%d" % (
-            width, height))
+        self.logger.debug("new pan image dimensions are %dx%d", width, height)
 
         panimage.zoom_fit()
         panimage.redraw(whence=0)
@@ -257,15 +254,8 @@ class PanChild(GingaPlugin.ChildPlugin):
 
                 p_canvas.add_object(self.compass_wcs)
             except Exception as e:
-                self.logger.warning("Can't calculate wcs compass: {}".format(e))
-                try:
-                    # log traceback, if possible
-                    (type_, value_, tb) = sys.exc_info()
-                    tb_str = "".join(traceback.format_tb(tb))
-                    self.logger.debug("Traceback:\n%s" % (tb_str))
-                except Exception:
-                    tb_str = "Traceback information unavailable."
-                    self.logger.debug(tb_str)
+                self.logger.warning("Can't calculate wcs compass: %s", e)
+                self.logger.debug("wcs compass error:", exc_info=True)
 
         self.panset()
 
@@ -375,13 +365,13 @@ class PanChild(GingaPlugin.ChildPlugin):
             wd_scale = float(wwidth) / float(wd)
             ht_scale = float(wheight) / float(ht)
             scale = min(wd_scale, ht_scale)
-            self.logger.debug("wd_scale=%f ht_scale=%f scale=%f" % (
-                wd_scale, ht_scale, scale))
+            self.logger.debug("wd_scale=%f ht_scale=%f scale=%f",
+                              wd_scale, ht_scale, scale)
             if scale < 1.0:
                 zoomlevel = - max(2, int(math.ceil(1.0 / scale)))
             else:
                 zoomlevel = max(1, int(math.floor(scale)))
-            self.logger.debug("zoomlevel=%d" % (zoomlevel))
+            self.logger.debug("zoomlevel=%d", zoomlevel)
 
             chviewer.zoom_to(zoomlevel)
 

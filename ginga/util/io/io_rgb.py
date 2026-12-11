@@ -238,12 +238,12 @@ class BaseRGBFileHandler(io_base.BaseIOHandler):
         if not typ:
             typ = 'image/jpeg'
         typ, subtyp = typ.split('/')
-        self.logger.debug("MIME type is %s/%s" % (typ, subtyp))
+        self.logger.debug("MIME type is %s/%s", typ, subtyp)
 
         data_np = self._imload(filepath, metadata)
 
         end_time = time.time()
-        self.logger.debug("loading time %.4f sec" % (end_time - start_time))
+        self.logger.debug("loading time %.4f sec", end_time - start_time)
         return data_np
 
     def imresize(self, data, new_wd, new_ht, method='bilinear'):
@@ -255,7 +255,7 @@ class BaseRGBFileHandler(io_base.BaseIOHandler):
         newdata = self._imresize(data, new_wd, new_ht, method=method)
 
         end_time = time.time()
-        self.logger.debug("scaling time %.4f sec" % (end_time - start_time))
+        self.logger.debug("scaling time %.4f sec", end_time - start_time)
 
         return newdata
 
@@ -309,7 +309,7 @@ class BaseRGBFileHandler(io_base.BaseIOHandler):
 
         except Exception as e:
             self.logger.warning("Can't make a WCS of the AVM metadata of "
-                                "'{}': {}".format(filepath, e))
+                                "'%s': %s", filepath, e)
             return None
 
         from ginga.AstroImage import AstroHeader
@@ -332,8 +332,8 @@ class BaseRGBFileHandler(io_base.BaseIOHandler):
                 hdr.set_card(kwd, str(val), comment='from AVM ' + avm_kwd)
         quality = avm.Spatial.Quality
         if quality is not None and quality != 'Full':
-            self.logger.info("the AVM WCS of '{}' is of quality "
-                             "'{}'".format(filepath, quality))
+            self.logger.info("the AVM WCS of '%s' is of quality '%s'",
+                             filepath, quality)
         return hdr
 
     def _make_image(self, data_np, metadata, filepath, wcs_ok=True):
@@ -361,9 +361,8 @@ class BaseRGBFileHandler(io_base.BaseIOHandler):
             del kwds['Orientation']
         if orient not in (None, 1):
             # (its WCS is of the pixels as stored)
-            self.logger.warning("ignoring the EXIF orientation ({}) of "
-                                "'{}', which has a WCS".format(orient,
-                                                               filepath))
+            self.logger.warning("ignoring the EXIF orientation (%s) of '%s', "
+                                "which has a WCS", orient, filepath)
         # (the other metadata, e.g. EXIF tags or the ICC profile, which
         # can't be FITS cards, are left out of the WCS by the WCS wrapper)
         for kwd, val in kwds.items():
@@ -377,8 +376,8 @@ class BaseRGBFileHandler(io_base.BaseIOHandler):
         data_obj.naxispath = []
         metadata = dict(metadata, header=hdr)
         data_obj.update_metadata(metadata)
-        self.logger.info("'{}' has a WCS (AVM): loaded as an "
-                         "AstroImage".format(filepath))
+        self.logger.info("'%s' has a WCS (AVM): loaded as an AstroImage",
+                         filepath)
         return data_obj
 
     def get_thumb(self, filepath):
@@ -495,7 +494,7 @@ class OpenCvFileHandler(BaseRGBFileHandler):
         self.hdu_info = []
         self.hdu_db = {}
         self.numframes = int(self.rgb_f.get(cv2.CAP_PROP_FRAME_COUNT))
-        self.logger.debug("number of frames: {}".format(self.numframes))
+        self.logger.debug("number of frames: %s", self.numframes)
 
         name = "image{}".format(idx)
         extver = 0
@@ -626,8 +625,8 @@ class OpenCvFileHandler(BaseRGBFileHandler):
 
         except Exception as e:
             # e.g. a format Pillow doesn't know (a video)
-            self.logger.debug("Can't get the metadata of '{}' with "
-                              "Pillow: {}".format(filepath, e))
+            self.logger.debug("Can't get the metadata of '%s' with Pillow: %s",
+                              filepath, e)
 
     def _reorder_array(self, data_np, metadata=None):
         """Put the channels of an image read by OpenCv in the order Ginga
@@ -715,12 +714,12 @@ class PillowFileHandler(BaseRGBFileHandler):
         if not pillow_reduces_depth(image_pil):
             return None
         if not have_opencv:
-            self.logger.warning("'{}' has more than 8 bits per channel, "
-                                "but will be read with 8 (install 'opencv' "
-                                "to read it at full depth)".format(filepath))
+            self.logger.warning("'%s' has more than 8 bits per channel, but "
+                                "will be read with 8 (install 'opencv' to "
+                                "read it at full depth)", filepath)
             return None
-        self.logger.info("'{}' has more than 8 bits per channel: reading "
-                         "it with OpenCv".format(filepath))
+        self.logger.info("'%s' has more than 8 bits per channel: reading it "
+                         "with OpenCv", filepath)
         return OpenCvFileHandler(self.logger).open_file(filepath)
 
     def open_file(self, filespec, **kwargs):
@@ -749,7 +748,7 @@ class PillowFileHandler(BaseRGBFileHandler):
             self.numframes = self.rgb_f.n_frames - 1
         else:
             self.numframes = 0
-        self.logger.debug("number of frames: {}".format(self.numframes))
+        self.logger.debug("number of frames: %s", self.numframes)
 
         name = "image{}".format(idx)
         extver = 0
@@ -869,7 +868,7 @@ class PillowFileHandler(BaseRGBFileHandler):
         try:
             self._get_header(image_pil, kwds)
         except Exception as e:
-            self.logger.warning("Failed to get image metadata: {!r}".format(e))
+            self.logger.warning("Failed to get image metadata: %r", e)
 
         image_pil, order = self._normalize_mode(image_pil, kwds)
 
@@ -917,7 +916,7 @@ class PillowFileHandler(BaseRGBFileHandler):
                 return image_pil, 'RGB'
             except Exception as e:
                 self.logger.warning("Failed to convert CMYK image with its "
-                                    "color profile: {!r}".format(e))
+                                    "color profile: %r", e)
 
         has_alpha = ('A' in mode or 'a' in mode or
                      (mode in ('P', 'L', 'RGB') and

@@ -183,8 +183,7 @@ class CanvasRenderer(render.StandardPipelineRenderer):
         given dimensions.
         """
         width, height = dims[:2]
-        self.logger.debug("renderer reconfigured to %dx%d" % (
-            width, height))
+        self.logger.debug("renderer reconfigured to %dx%d", width, height)
 
         # create cairo surface the size of the window
         #surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, width, height)
@@ -222,7 +221,7 @@ class CanvasRenderer(render.StandardPipelineRenderer):
         dst_x, dst_y = win_coord[:2]
 
         daht, dawd, depth = arr.shape
-        self.logger.debug("arr shape is %dx%dx%d" % (dawd, daht, depth))
+        self.logger.debug("arr shape is %dx%dx%d", dawd, daht, depth)
 
         ctx = cairo.Context(self.surface)
         # TODO: is it really necessary to hang on to this context?

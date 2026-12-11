@@ -59,7 +59,7 @@ class StarlinkWCS(common.BaseWCS):
         self._lonlat = None
         self._sys_trans = {}
         self.coordsys = common.get_coord_system_name(self.header)
-        self.logger.debug("Coordinate system is: %s" % (self.coordsys))
+        self.logger.debug("Coordinate system is: %s", self.coordsys)
 
         try:
             self.logger.debug("Trying to make starlink wcs object")
@@ -73,7 +73,7 @@ class StarlinkWCS(common.BaseWCS):
             wcs = fitschan.read()
 
         except Exception as e:
-            self.logger.error("Error making WCS object: %s" % (str(e)))
+            self.logger.error("Error making WCS object: %s", e)
             return
 
         if wcs is None:
@@ -175,7 +175,7 @@ class StarlinkWCS(common.BaseWCS):
 
         except Exception as e:
             self.logger.debug(
-                "Error calculating spectral coordinate: %s" % (str(e)))
+                "Error calculating spectral coordinate: %s", e)
             raise common.WCSError(e)
 
     def pixtoradec(self, idxs, coords='data'):
@@ -183,7 +183,7 @@ class StarlinkWCS(common.BaseWCS):
             wcspt = self._pix2world([idxs], coords)
 
         except Exception as e:
-            self.logger.debug("Error calculating pixtoradec: %s" % (str(e)))
+            self.logger.debug("Error calculating pixtoradec: %s", e)
             raise common.WCSError(e)
 
         return float(wcspt[0, 0]), float(wcspt[0, 1])
@@ -194,7 +194,7 @@ class StarlinkWCS(common.BaseWCS):
                                      naxispath=naxispath)
 
         except Exception as e:
-            self.logger.debug("Error calculating radectopix: %s" % (str(e)))
+            self.logger.debug("Error calculating radectopix: %s", e)
             raise common.WCSError(e)
 
         return float(datapt[0, 0]), float(datapt[0, 1])
@@ -215,7 +215,7 @@ class StarlinkWCS(common.BaseWCS):
             res = self._to_system(wcspt, system)
 
         except Exception as e:
-            self.logger.debug("Error calculating pixtosystem: %s" % (str(e)))
+            self.logger.debug("Error calculating pixtosystem: %s", e)
             raise common.WCSError(e)
 
         return float(res[0, 0]), float(res[0, 1])
@@ -226,7 +226,7 @@ class StarlinkWCS(common.BaseWCS):
 
         except Exception as e:
             self.logger.debug(
-                "Error calculating datapt_to_wcspt: %s" % (str(e)))
+                "Error calculating datapt_to_wcspt: %s", e)
             raise common.WCSError(e)
 
     def wcspt_to_datapt(self, wcspt, coords='data', naxispath=None):
@@ -235,7 +235,7 @@ class StarlinkWCS(common.BaseWCS):
 
         except Exception as e:
             self.logger.debug(
-                "Error calculating wcspt_to_datapt: %s" % (str(e)))
+                "Error calculating wcspt_to_datapt: %s", e)
             raise common.WCSError(e)
 
         return datapt[:, :2]
@@ -279,7 +279,7 @@ class StarlinkWCS(common.BaseWCS):
 
         except Exception as e:
             self.logger.debug(
-                "Error calculating datapt_to_system: %s" % (str(e)))
+                "Error calculating datapt_to_system: %s", e)
             raise common.WCSError(e)
 
         frame = _astropy_system.get(system.lower(), system.lower())

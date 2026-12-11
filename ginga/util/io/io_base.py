@@ -119,7 +119,7 @@ class BaseIOHandler:
                 loader_cont_fn(dst_obj)
 
             except Exception as e:
-                self.logger.error("Error loading index '{}': {}".format(idx, str(e)))
+                self.logger.error("Error loading index '%s': %s", idx, e)
 
     def get_matching_indexes(self, idx_spec):
         """

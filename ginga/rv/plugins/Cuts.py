@@ -475,7 +475,7 @@ class Cuts(GingaPlugin.LocalPlugin):
         new_cut.set_data(count=new_index)
         self._update_tines(new_cut)
 
-        self.logger.debug("adding new cut {} from {}".format(new_tag, old_tag))
+        self.logger.debug("adding new cut %s from %s", new_tag, old_tag)
         self.canvas.add(new_cut, tag=new_tag)
         self.add_cuts_tag(new_tag)
 
@@ -1091,11 +1091,11 @@ class Cuts(GingaPlugin.LocalPlugin):
             fig, xarr, yarr = self.slit_plot.get_data()
 
         figname = filename + '.png'
-        self.logger.info("saving figure as: %s" % (figname))
+        self.logger.info("saving figure as: %s", figname)
         fig.savefig(figname, dpi=fig_dpi)
 
         dataname = filename + '.npz'
-        self.logger.info("saving data as: %s" % (dataname))
+        self.logger.info("saving data as: %s", dataname)
         np.savez_compressed(dataname, x=xarr, y=yarr)
 
     def axis_toggle_cb(self, w, tf, pos):

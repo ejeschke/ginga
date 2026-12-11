@@ -217,7 +217,7 @@ class TVMask(LocalPlugin):
             return
 
         n_obj = len(self._maskobjs)
-        self.logger.debug('Displaying {0} masks'.format(n_obj))
+        self.logger.debug('Displaying %s masks', n_obj)
         if n_obj == 0:
             return
 
@@ -265,13 +265,13 @@ class TVMask(LocalPlugin):
         if not os.path.isfile(filename):
             return
 
-        self.logger.info('Loading mask image from {0}'.format(filename))
+        self.logger.info('Loading mask image from %s', filename)
 
         try:
             # 0=False, everything else True
             dat = fits.getdata(filename).astype(bool)
         except Exception as e:
-            self.logger.error('{0}: {1}'.format(e.__class__.__name__, str(e)))
+            self.logger.error('%s: %s', e.__class__.__name__, e)
             return
 
         key = '{0},{1}'.format(self.maskcolor, self.maskalpha)
@@ -422,7 +422,7 @@ class TVMask(LocalPlugin):
 
     def _highlight_path(self, hlpath):
         """Highlight an entry in the table and associated mask."""
-        self.logger.debug('Highlighting {0}'.format(hlpath))
+        self.logger.debug('Highlighting %s', hlpath)
         self.treeview.select_path(hlpath)
 
         # TODO: Does not work in Qt. This is known issue in Ginga.

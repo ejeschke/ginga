@@ -58,18 +58,18 @@ class Toolbar(GingaPlugin.GlobalPlugin):
             self.focus_cb(fv, channel)
 
     def delete_channel_cb(self, fv, channel):
-        self.logger.debug("delete channel %s" % (channel.name))
+        self.logger.debug("delete channel %s", channel.name)
         if channel is self.channel:
             self.channel = None
 
     def focus_cb(self, fv, channel):
-        self.logger.debug("{} focused".format(channel.name))
+        self.logger.debug("%s focused", channel.name)
         if channel is not self.channel:
             old_channel, self.channel = self.channel, channel
 
             if self.channel is not None:
                 opname = self.get_opname(self.channel)
-                self.logger.debug(f"starting {opname} in {channel}")
+                self.logger.debug("starting %s in %s", opname, channel)
                 self.start_local_plugin(self.channel, opname)
 
             # NOTE: can stop toolbar plugins that aren't focused
@@ -77,13 +77,13 @@ class Toolbar(GingaPlugin.GlobalPlugin):
             if self.settings.get('close_unfocused_toolbars', False):
                 if old_channel is not None:
                     opname = self.get_opname(old_channel)
-                    self.logger.debug(f"stopping {opname} in {old_channel}")
+                    self.logger.debug("stopping %s in %s", opname, old_channel)
                     self.stop_local_plugin(old_channel, opname)
 
         return True
 
     def viewer_select_cb(self, fv, channel, old_viewer, new_viewer):
-        self.logger.debug("viewer changed: {}".format(new_viewer.name))
+        self.logger.debug("viewer changed: %s", new_viewer.name)
         if channel is self.channel and channel is not None:
             #opname = self.get_opname(self.channel)
             opname = self.opname_prefix + new_viewer.vname.replace(' ', '_')
@@ -103,7 +103,7 @@ class Toolbar(GingaPlugin.GlobalPlugin):
         try:
             p_obj.redo()
         except Exception as e:
-            self.logger.error(f"error updating toolbar {opmon}: {e}")
+            self.logger.error("error updating toolbar %s: %s", opmon, e)
 
     # LOGIC
 
@@ -116,7 +116,7 @@ class Toolbar(GingaPlugin.GlobalPlugin):
         if wname in self.w and self.w[wname] is not None:
             vbox = self.w[wname]
             idx = self.w.nb.index_of(vbox)
-            self.logger.debug(f"raising {wname}")
+            self.logger.debug("raising %s", wname)
             self.w.nb.set_index(idx)
             return
         opmon = channel.opmon
@@ -141,7 +141,7 @@ class Toolbar(GingaPlugin.GlobalPlugin):
             self.w[wname] = None
             vbox.delete()
         except Exception:
-            self.logger.error(f"error stopping plugin '{wname}'")
+            self.logger.error("error stopping plugin '%s'", wname)
 
     def __str__(self):
         return 'toolbar'
@@ -209,7 +209,7 @@ class Toolbar_Common(GingaPlugin.LocalPlugin):
 
     def viewer_cb(self, w, idx):
         vinfo = self.viewers[idx]
-        self.logger.debug(f"viewer {vinfo.name} selected")
+        self.logger.debug("viewer %s selected", vinfo.name)
         dataobj = self.channel.viewer.get_dataobj()
         self.channel.open_with_viewer(vinfo, dataobj)
 
@@ -226,7 +226,8 @@ class Toolbar_Common(GingaPlugin.LocalPlugin):
             self.viewers = viewers
             new_names = [viewer.name for viewer in viewers]
             self.w.btn_viewer.clear()
-            self.logger.debug("available viewers for {} are {}".format(type(dataobj), new_names))
+            self.logger.debug("available viewers for %s are %s",
+                              type(dataobj), new_names)
             for name in new_names:
                 self.w.btn_viewer.append_text(name)
             # set the box to the viewer we have selected
@@ -526,7 +527,7 @@ class Toolbar_Ginga_Image(Toolbar_Common):
             # update mode toggles
             bm = chviewer.get_bindmap()
             modename, mode_type = bm.current_mode()
-            self.logger.debug("modename=%s" % (modename))
+            self.logger.debug("modename=%s", modename)
             # toolbar follows view
             self.w.btn_pan.set_state(modename == 'pan')
             self.w.btn_zoom.set_state(modename == 'zoom')
@@ -542,7 +543,7 @@ class Toolbar_Ginga_Image(Toolbar_Common):
                 self.w.btn_modelock.set_state(is_locked)
 
         except Exception as e:
-            self.logger.error("error updating toolbar: %s" % str(e))
+            self.logger.error("error updating toolbar: %s", e)
             raise e
 
     def __str__(self):
@@ -644,7 +645,7 @@ class Toolbar_Ginga_Plot(Toolbar_Common):
             self.w.btn_down.set_enabled(enabled)
 
         except Exception as e:
-            self.logger.error("error updating toolbar: %s" % str(e))
+            self.logger.error("error updating toolbar: %s", e)
             raise e
 
     def __str__(self):
@@ -710,7 +711,7 @@ class Toolbar_Ginga_Table(Toolbar_Common):
             self.w.btn_down.set_enabled(enabled)
 
         except Exception as e:
-            self.logger.error("error updating toolbar: %s" % str(e))
+            self.logger.error("error updating toolbar: %s", e)
             raise e
 
     def __str__(self):

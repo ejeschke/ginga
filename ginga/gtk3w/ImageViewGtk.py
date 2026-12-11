@@ -143,7 +143,7 @@ class ImageViewGtk(ImageView.ImageViewBase):
         for name in self.possible_renderers:
             try:
                 self.choose_renderer(name)
-                self.logger.info("best renderer available is '{}'".format(name))
+                self.logger.info("best renderer available is '%s'", name)
                 return
             except Exception:
                 # uncomment to troubleshoot
@@ -196,7 +196,7 @@ class ImageViewGtk(ImageView.ImageViewBase):
             arr = np.ascontiguousarray(arr)
 
             daht, dawd, depth = arr.shape
-            self.logger.debug("arr shape is %dx%dx%d" % (dawd, daht, depth))
+            self.logger.debug("arr shape is %dx%dx%d", dawd, daht, depth)
 
             stride = cairo.ImageSurface.format_stride_for_width(cairo.FORMAT_ARGB32,
                                                                 dawd)
@@ -238,8 +238,7 @@ class ImageViewGtk(ImageView.ImageViewBase):
         return False
 
     def configure_window(self, width, height):
-        self.logger.debug("window size reconfigured to %dx%d" % (
-            width, height))
+        self.logger.debug("window size reconfigured to %dx%d", width, height)
         self.configure(width, height)
 
     def configure_event(self, widget, event):
@@ -257,14 +256,13 @@ class ImageViewGtk(ImageView.ImageViewBase):
             if (wwd == width) and (wht == height):
                 return True
 
-        self.logger.debug("allocation is %d,%d %dx%d" % (
-            x, y, width, height))
+        self.logger.debug("allocation is %d,%d %dx%d", x, y, width, height)
         self.configure_window(width, height)
         return True
 
     def configure_glarea_cb(self, widget, width, height):
         # NOTE: this callback is only for the GLArea (OpenGL) widget
-        self.logger.debug("allocation is %dx%d" % (width, height))
+        self.logger.debug("allocation is %dx%d", width, height)
         self.configure_window(width, height)
         return True
 
@@ -529,7 +527,7 @@ class GtkEventMixin:
         #widget.grab_add()
         keyname = Gdk.keyval_name(event.keyval)
         keyname = self.transkey(keyname)
-        self.logger.debug("key press event, key=%s" % (keyname))
+        self.logger.debug("key press event, key=%s", keyname)
         return self.make_ui_callback_viewer(self, 'key-press', keyname)
 
     def key_release_event(self, widget, event):
@@ -537,7 +535,7 @@ class GtkEventMixin:
         #widget.grab_remove()
         keyname = Gdk.keyval_name(event.keyval)
         keyname = self.transkey(keyname)
-        self.logger.debug("key release event, key=%s" % (keyname))
+        self.logger.debug("key release event, key=%s", keyname)
         return self.make_ui_callback_viewer(self, 'key-release', keyname)
 
     def button_press_event(self, widget, event):
@@ -549,7 +547,7 @@ class GtkEventMixin:
         button = 0
         if event.button != 0:
             button |= 0x1 << (event.button - 1)
-        self.logger.debug("button event at %dx%d, button=%x" % (x, y, button))
+        self.logger.debug("button event at %dx%d, button=%x", x, y, button)
 
         data_x, data_y = self.check_cursor_location()
 
@@ -565,7 +563,7 @@ class GtkEventMixin:
         button = 0
         if event.button != 0:
             button |= 0x1 << (event.button - 1)
-        self.logger.debug("button release at %dx%d button=%x" % (x, y, button))
+        self.logger.debug("button release at %dx%d button=%x", x, y, button)
 
         data_x, data_y = self.check_cursor_location()
 
@@ -606,8 +604,7 @@ class GtkEventMixin:
         if not valid:
             # discrete scroll (no smooth scrolling from this device)
             degrees, direction = GtkHelp.get_scroll_info(event)
-            self.logger.debug("scroll deg=%f direction=%f" % (
-                degrees, direction))
+            self.logger.debug("scroll deg=%f direction=%f", degrees, direction)
             return self.make_ui_callback_viewer(self, 'scroll', direction,
                                                 degrees, data_x, data_y)
 
@@ -633,8 +630,7 @@ class GtkEventMixin:
             return True
         direction = math.degrees(math.atan2(dy, dx)) - 90.0
         direction = math.fmod(direction + 360.0, 360.0)
-        self.logger.debug("scroll deg=%f direction=%f" % (
-            num_degrees, direction))
+        self.logger.debug("scroll deg=%f direction=%f", num_degrees, direction)
 
         return self.make_ui_callback_viewer(self, 'scroll', direction,
                                             num_degrees, data_x, data_y)
@@ -660,7 +656,7 @@ class GtkEventMixin:
             return
         factor = scale / self._pinch['scale']
         self._pinch['scale'] = scale
-        self.logger.debug("pinch scale=%f" % (factor))
+        self.logger.debug("pinch scale=%f", factor)
         self.make_ui_callback_viewer(self, 'pinch', 'move',
                                      self._pinch['rot'], factor)
 
@@ -671,7 +667,7 @@ class GtkEventMixin:
         # within +/- 180 deg
         rot = math.degrees(math.remainder(angle, 2.0 * math.pi))
         self._pinch['rot'] = rot
-        self.logger.debug("pinch rot=%f" % (rot))
+        self.logger.debug("pinch rot=%f", rot)
         self.make_ui_callback_viewer(self, 'pinch', 'move', rot, 1.0)
 
     def drag_drop_cb(self, widget, context, x, y, time):
@@ -727,9 +723,10 @@ class GtkEventMixin:
             # selection contains URIs
             uris = selection.get_uris()
             drop.set_uris(uris)
-            self.logger.debug("dropped filename(s): %s" % (str(uris)))
+            self.logger.debug("dropped filename(s): %s", uris)
         else:
-            self.logger.error("Dropped selection type ({}) is not recognized!".format(info))
+            self.logger.error("Dropped selection type (%s) is not recognized!",
+                              info)
             return
 
         if len(paths) > 0:

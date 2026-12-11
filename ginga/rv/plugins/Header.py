@@ -160,9 +160,9 @@ class HeaderChild(GingaPlugin.ChildPlugin):
         n_rows = len(tree_dict)
         if n_rows < self.settings.get('max_rows_for_col_resize', 5000):
             table.set_optimal_column_widths()
-            self.logger.debug("Resized columns for {0} row(s)".format(n_rows))
+            self.logger.debug("Resized columns for %s row(s)", n_rows)
 
-        self.logger.debug("setting header done ({0})".format(is_sorted))
+        self.logger.debug("setting header done (%s)", is_sorted)
         self._image = image
 
     def start(self):

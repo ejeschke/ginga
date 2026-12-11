@@ -148,8 +148,7 @@ class LoaderConfig(GingaPlugin.GlobalPlugin):
                 out_f.write(yaml.dump(self.loader_dct, indent=4))
 
         except Exception as e:
-            self.logger.error(f"failed to save loader file: {e}",
-                              exc_info=True)
+            self.logger.exception("failed to save loader file: %s", e)
             self.fv.show_error(str(e))
 
     def select_cb(self, w, dct):

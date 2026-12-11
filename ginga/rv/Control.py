@@ -5,7 +5,6 @@
 # Please see the file LICENSE.txt for details.
 #
 # stdlib imports
-import sys
 import os
 import traceback
 import time
@@ -258,8 +257,7 @@ class GingaShell(GenericShell):
                 self.mm.load_module(spec.module, pfx=pfx, path=path)
 
         except Exception as e:
-            self.logger.error("Unable to load local plugin '%s': %s" % (
-                name, str(e)))
+            self.logger.error("Unable to load local plugin '%s': %s", name, e)
 
     def add_plugin(self, spec):
         ptype = spec.get('ptype', 'local')
@@ -301,13 +299,9 @@ class GingaShell(GenericShell):
             errmsg = "Failed to load file '%s': %s" % (
                 filespec, str(e))
             self.logger.error(errmsg)
-            try:
-                (type, value, tb) = sys.exc_info()
-                tb_str = "\n".join(traceback.format_tb(tb))
-            except Exception as e:
-                tb_str = "Traceback information unavailable."
             if show_error:
-                self.gui_do(self.show_error, errmsg + '\n' + tb_str)
+                self.gui_do(self.show_error,
+                            errmsg + '\n' + traceback.format_exc())
             raise ControlError(errmsg)
 
         self.logger.debug("Successfully loaded file into object.")
@@ -487,12 +481,11 @@ class GingaShell(GenericShell):
             dl = catalog.URLServer(self.logger, "downloader", "dl", url, "")
             filepath = dl.retrieve(url, filepath=localpath,
                                    cb_fn=_dl_indicator)
-            self.logger.info("download of '%s' finished" % (filepath))
+            self.logger.info("download of '%s' finished", filepath)
             future.resolve(filepath)
 
         except Exception as e:
-            self.logger.error("download of '%s' failed: %s" % (url, e),
-                              exc_info=True)
+            self.logger.exception("download of '%s' failed: %s", url, e)
             future.resolve(e)
 
     async def _download_file_async(self, url, localpath, future, progress_cb):
@@ -508,7 +501,7 @@ class GingaShell(GenericShell):
             if proxy:
                 import urllib.parse
                 fetch_url = proxy + urllib.parse.quote(url, safe='')
-            self.logger.info("downloading (async) '%s'..." % (fetch_url))
+            self.logger.info("downloading (async) '%s'...", fetch_url)
             # browser fetch -- the only way to do network I/O under Pyodide
             from pyodide.http import pyfetch
             resp = await pyfetch(fetch_url)
@@ -540,12 +533,11 @@ class GingaShell(GenericShell):
 
             if progress_cb is not None:
                 progress_cb(1.0)
-            self.logger.info("download of '%s' finished" % (localpath))
+            self.logger.info("download of '%s' finished", localpath)
             future.resolve(localpath)
 
         except Exception as e:
-            self.logger.error("download of '%s' failed: %s" % (url, e),
-                              exc_info=True)
+            self.logger.exception("download of '%s' failed: %s", url, e)
             future.resolve(e)
 
     def fetch_url(self, url, future):
@@ -573,15 +565,14 @@ class GingaShell(GenericShell):
     def _fetch_url_sync(self, url, future):
         try:
             from urllib.request import Request, urlopen
-            self.logger.info("fetching '%s'..." % (url))
+            self.logger.info("fetching '%s'...", url)
             req = Request(url)
             with urlopen(req) as response:  # nosec
                 data = response.read()
             future.resolve(data)
 
         except Exception as e:
-            self.logger.error("fetch of '%s' failed: %s" % (url, e),
-                              exc_info=True)
+            self.logger.exception("fetch of '%s' failed: %s", url, e)
             future.resolve(e)
 
     async def _fetch_url_async(self, url, future):
@@ -594,15 +585,14 @@ class GingaShell(GenericShell):
             if proxy:
                 import urllib.parse
                 fetch_url = proxy + urllib.parse.quote(url, safe='')
-            self.logger.info("fetching (async) '%s'..." % (fetch_url))
+            self.logger.info("fetching (async) '%s'...", fetch_url)
             from pyodide.http import pyfetch
             resp = await pyfetch(fetch_url)
             data = await resp.bytes()
             future.resolve(data)
 
         except Exception as e:
-            self.logger.error("fetch of '%s' failed: %s" % (url, e),
-                              exc_info=True)
+            self.logger.exception("fetch of '%s' failed: %s", url, e)
             future.resolve(e)
 
     def open_uri_cont(self, filespec, loader_cont_fn, download_cb=None):
@@ -636,7 +626,7 @@ class GingaShell(GenericShell):
             # callback to handle it when finished
             def _download_cb(future):
                 filepath = future.get_value(block=False)
-                self.logger.debug("downloaded: %s" % (filepath))
+                self.logger.debug("downloaded: %s", filepath)
                 self.gui_do(loader_cont_fn, filepath + info.idx)
 
             future = Future.Future()
@@ -698,12 +688,8 @@ class GingaShell(GenericShell):
 
             except Exception as e:
                 errmsg = "Error opening '%s': %s" % (filepath, str(e))
-                try:
-                    (_type, value, tb) = sys.exc_info()
-                    tb_str = "\n".join(traceback.format_tb(tb))
-                except Exception as e:
-                    tb_str = "Traceback information unavailable."
-                self.gui_do(self.show_error, errmsg + '\n' + tb_str)
+                self.gui_do(self.show_error,
+                            errmsg + '\n' + traceback.format_exc())
 
         def _check_open(errmsg):
             if typ is None:
@@ -840,9 +826,9 @@ class GingaShell(GenericShell):
                 buf = f_dct['data']
                 buf_size = len(buf)
                 if buf_size != size:
-                    self.logger.warning(f"size of blob ({buf_size}) does not"
-                                        f" match passed size ({size})")
-                self.logger.info(f"to open: {name}")
+                    self.logger.warning("size of blob (%s) does not match "
+                                        "passed size (%s)", buf_size, size)
+                self.logger.info("to open: %s", name)
 
                 # TODO!
                 import tempfile
@@ -1150,7 +1136,7 @@ class GingaShell(GenericShell):
 
             except Exception as e:
                 self.logger.error(
-                    "Failed to continue operation: %s" % (str(e)))
+                    "Failed to continue operation: %s", e)
                 # TODO: log traceback?
 
         # update active local plugins
@@ -1168,7 +1154,7 @@ class GingaShell(GenericShell):
 
             except Exception as e:
                 self.logger.error(
-                    "Failed to continue operation: %s" % (str(e)))
+                    "Failed to continue operation: %s", e)
                 # TODO: log traceback?
 
     def close_plugins(self, channel):
@@ -1181,7 +1167,7 @@ class GingaShell(GenericShell):
 
             except Exception as e:
                 self.logger.error(
-                    "Failed to continue operation: %s" % (str(e)))
+                    "Failed to continue operation: %s", e)
                 # TODO: log traceback?
 
     def channel_image_updated(self, channel, image):
@@ -1199,11 +1185,11 @@ class GingaShell(GenericShell):
             self.redo_plugins(image, channel)
 
             split_time1 = time.time()
-            self.logger.info("Channel image update: %.4f sec" % (
-                split_time1 - start_time))
+            self.logger.info("Channel image update: %.4f sec",
+                             split_time1 - start_time)
 
     def change_channel(self, chname, image=None, raisew=True):
-        self.logger.debug("change channel: %s" % (chname))
+        self.logger.debug("change channel: %s", chname)
         name = chname.lower()
         if self.cur_channel is None:
             oldchname = None
@@ -1342,7 +1328,7 @@ class GingaShell(GenericShell):
 
                 except Exception as e:
                     self.logger.info("no saved preferences found for channel "
-                                     "'%s', using default: %s" % (name, str(e)))
+                                     "'%s', using default: %s", name, e)
 
                     # copy template settings to new channel
                     if settings_template is not None:
@@ -1354,7 +1340,7 @@ class GingaShell(GenericShell):
                             # provided
                             osettings = self.prefs.get_settings('channel_Image')
                             self.logger.debug("Copying settings from 'Image' to "
-                                              "'%s'" % (name))
+                                              "'%s'", name)
                             osettings.copy_settings(settings)
                         except KeyError:
                             pass
@@ -1373,7 +1359,7 @@ class GingaShell(GenericShell):
                                   focus_indicator=False,
                                   sort_order='loadtime')
 
-            self.logger.debug("Adding channel '%s'" % (chname))
+            self.logger.debug("Adding channel '%s'", chname)
             channel = Channel(chname, self, datasrc=None,
                               settings=settings)
 
@@ -1431,8 +1417,8 @@ class GingaShell(GenericShell):
         name = chname.lower()
 
         if len(self.channel_names) < 1:
-            self.logger.error('Delete channel={0} failed. '
-                              'No channels left.'.format(chname))
+            self.logger.error('Delete channel=%s failed. No channels left.',
+                              chname)
             return
 
         with self.lock:
@@ -1501,7 +1487,7 @@ class GingaShell(GenericShell):
     def remove_image_by_name(self, chname, imname, impath=None):
         channel = self.get_channel(chname)
         viewer = channel.viewer
-        self.logger.info("removing image %s" % (imname))
+        self.logger.info("removing image %s", imname)
         # If this is the current image in the viewer, clear the viewer
         image = viewer.get_dataobj()
         if image is not None:
@@ -1532,7 +1518,7 @@ class GingaShell(GenericShell):
 
     def play_soundfile(self, filepath, format=None, priority=20):
         self.logger.debug("Subclass could override this to play sound file "
-                          "'%s'" % (filepath))
+                          "'%s'", filepath)
 
     def get_color_maps(self):
         """Get the list of named color maps.
@@ -2117,8 +2103,7 @@ class GingaShell(GenericShell):
         lsize, msize, rsize = sizes
         if self._lsize is None:
             self._lsize, self._rsize = lsize, rsize
-        self.logger.debug("left=%d mid=%d right=%d" % (
-            lsize, msize, rsize))
+        self.logger.debug("left=%d mid=%d right=%d", lsize, msize, rsize)
         if side == 'right':
             if rsize < 10:
                 # restore pane
@@ -2196,7 +2181,7 @@ class GingaShell(GenericShell):
                 return
             self.delete_channel(chname)
         except Exception as e:
-            self.logger.error(f"error deleting channel: {e}", exc_info=True)
+            self.logger.exception("error deleting channel: %s", e)
         return True
 
     def delete_tab_cb(self, w, rsp, tabname):
@@ -2367,7 +2352,7 @@ class GingaShell(GenericShell):
                                  settings_share=settings,
                                  share_keylist=share_list)
         except Exception as e:
-            self.logger.error("Exception building workspace: %s" % (str(e)))
+            self.logger.error("Exception building workspace: %s", e)
 
         return True
 
@@ -2391,18 +2376,17 @@ class GingaShell(GenericShell):
         return None
 
     def page_switch_cb(self, ws, child):
-        self.logger.debug("page switched to %s" % (str(child)))
+        self.logger.debug("page switched to %s", child)
 
         # Find the channel that contains this widget
         channel = self._get_channel_by_container(child)
-        self.logger.debug("channel: %s" % (str(channel)))
+        self.logger.debug("channel: %s", channel)
         if channel is not None:
             viewer = channel.viewer
             if viewer != self.getfocus_viewer():
                 chname = channel.name
 
-                self.logger.debug("Active channel switch to '%s'" % (
-                    chname))
+                self.logger.debug("Active channel switch to '%s'", chname)
                 self.change_channel(chname, raisew=False)
 
         return True
@@ -2445,7 +2429,7 @@ class GingaShell(GenericShell):
         super().delete_workspace(ws)
 
     def page_added_cb(self, ws, child):
-        self.logger.debug("page added in %s: '%s'" % (ws.name, str(child)))
+        self.logger.debug("page added in %s: '%s'", ws.name, child)
 
         num_pages = ws.num_pages()
         if ws.toolbar is not None:
@@ -2455,7 +2439,7 @@ class GingaShell(GenericShell):
             ws.extdata.w_del_channel.set_enabled(True)
 
     def page_removed_cb(self, ws, child):
-        self.logger.debug("page removed in %s: '%s'" % (ws.name, str(child)))
+        self.logger.debug("page removed in %s: '%s'", ws.name, child)
         num_pages = ws.num_pages()
         if num_pages <= 1:
             if ws.toolbar is not None:
@@ -2472,7 +2456,7 @@ class GingaShell(GenericShell):
 
     def page_close_cb(self, ws, child):
         # user is attempting to close the page
-        self.logger.info("page closed in %s: '%s'" % (ws.name, str(child)))
+        self.logger.info("page closed in %s: '%s'", ws.name, child)
 
         channel = self._get_channel_by_container(child)
         if channel is not None:
@@ -2591,7 +2575,7 @@ class GingaShell(GenericShell):
         if not self.settings.get('channel_follows_focus', False):
             return True
 
-        self.logger.debug("focus %s=%s" % (name, tf))
+        self.logger.debug("focus %s=%s", name, tf)
         if tf:
             if viewer != self.getfocus_viewer():
                 self.change_channel(name, raisew=False)

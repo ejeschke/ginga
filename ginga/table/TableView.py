@@ -136,8 +136,8 @@ def draw_table_thumbnail(tbl, size, logger=None):
 
     use_cols, cells, n_rows, n_cols = table_preview(tbl, max_rows, max_cols)
     if logger is not None:
-        logger.debug("table thumb: %dx%d, drawing %d col(s), %d row(s)" % (
-            n_rows, n_cols, len(use_cols), len(cells)))
+        logger.debug("table thumb: %dx%d, drawing %d col(s), %d row(s)",
+                     n_rows, n_cols, len(use_cols), len(cells))
 
     n_draw_cols = max(1, len(use_cols))
     col_wd = (wd - 2) / n_draw_cols
@@ -258,8 +258,7 @@ class TableViewBase(ViewerBase):
             return draw_table_thumbnail(dataobj, size, logger=self.logger)
 
         except Exception as e:
-            self.logger.warning("Error drawing table thumbnail: %s" % (
-                str(e)))
+            self.logger.warning("Error drawing table thumbnail: %s", e)
             return None
 
 
@@ -358,10 +357,10 @@ class TableViewGw(TableViewBase):
         n_rows = len(tree_dict)
         if n_rows < self.settings.get('max_rows_for_col_resize', 5000):
             self.widget.set_optimal_column_widths()
-            self.logger.debug('Resized columns for {0} row(s)'.format(n_rows))
+            self.logger.debug('Resized columns for %s row(s)', n_rows)
 
         tablename = table.get('name', 'NoName')
-        self.logger.debug('Displayed {0}'.format(tablename))
+        self.logger.debug('Displayed %s', tablename)
 
     def clear(self):
         self.widget.clear()

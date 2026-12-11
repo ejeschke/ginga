@@ -126,7 +126,9 @@ class TestColorMapName:
     def setup_method(self):
         self.errors = []
         self.viewer = CanvasView(logger=logging.getLogger("TestColorMapName"))
-        self.viewer.logger.error = lambda *args, **kw: self.errors.append(args)
+        # (the message, formatted as logging would)
+        self.viewer.logger.error = lambda msg, *args, **kw: \
+            self.errors.append((msg % args if args else msg,))
         self.viewer.configure(300, 60)
         self.viewer.cut_levels(0.0, 100.0)
         self.viewer.set_color_map('heat')

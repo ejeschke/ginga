@@ -83,7 +83,7 @@ def test_exc_info_is_honoured_rather_than_accepted_and_ignored():
     try:
         raise RuntimeError('kaboom')
     except RuntimeError:
-        logger.error('it failed', exc_info=True)
+        logger.exception('it failed')
 
     written = stream.getvalue()
     assert 'it failed' in written

@@ -155,7 +155,8 @@ class Catalogs(GingaPlugin.LocalPlugin):
                                                        d['shortname'], None,
                                                        d['fullname'])
             else:
-                self.logger.debug("Unknown type ({}) specified for catalog source--skipping".format(typ))
+                self.logger.debug("Unknown type (%s) specified for catalog "
+                                  "source--skipping", typ)
 
             if obj is not None:
                 bank.add_name_server(obj)
@@ -175,9 +176,9 @@ class Catalogs(GingaPlugin.LocalPlugin):
                                                             description=d['fullname'])
                 else:
                     self.logger.warning(
-                        "VO cone search catalog '{}' skipped: neither "
-                        "astroquery.vo_conesearch nor pyvo is available".format(
-                            d.get('shortname', typ)))
+                        "VO cone search catalog '%s' skipped: neither "
+                        "astroquery.vo_conesearch nor pyvo is available",
+                        d.get('shortname', typ))
             elif typ == 'astroquery.catalog':
                 if catalog.have_astroquery:
                     obj = catalog.AstroqueryCatalogServer(self.logger,
@@ -200,7 +201,8 @@ class Catalogs(GingaPlugin.LocalPlugin):
                     if 'cat_columns' in d:
                         obj.set_cat_columns(d['cat_columns'])
             else:
-                self.logger.debug("Unknown type ({}) specified for catalog source--skipping".format(typ))
+                self.logger.debug("Unknown type (%s) specified for catalog "
+                                  "source--skipping", typ)
 
             if obj is not None:
                 bank.add_catalog_server(obj)
@@ -218,7 +220,8 @@ class Catalogs(GingaPlugin.LocalPlugin):
                                                         d['source'],
                                                         d['fullname'])
             else:
-                self.logger.debug("Unknown type ({}) specified for image source--skipping".format(typ))
+                self.logger.debug("Unknown type (%s) specified for image "
+                                  "source--skipping", typ)
 
             if obj is not None:
                 bank.add_image_server(obj)
@@ -733,8 +736,8 @@ class Catalogs(GingaPlugin.LocalPlugin):
         try:
             os.remove(filepath)
         except Exception as e:
-            self.logger.error("failed to remove tmp file '%s': %s" % (
-                filepath, str(e)))
+            self.logger.error("failed to remove tmp file '%s': %s",
+                              filepath, e)
         try:
             dstpath = srvbank.get_image(servername, filepath, **params)
             return dstpath
@@ -754,7 +757,7 @@ class Catalogs(GingaPlugin.LocalPlugin):
             self.fv.gui_do(self.fv.show_error, errmsg)
             return
 
-        self.logger.debug("result found and it is '{}'".format(fitspath))
+        self.logger.debug("result found and it is '%s'", fitspath)
         self.fv.gui_do(self.fv.open_uris, [fitspath], chname=chname)
 
     def getcatalog_cb(self):
@@ -792,7 +795,7 @@ class Catalogs(GingaPlugin.LocalPlugin):
         try:
             srvbank = self.fv.get_server_bank()
             starlist, info = self._get_catalog(srvbank, server, params)
-            self.logger.debug("starlist=%s" % str(starlist))
+            self.logger.debug("starlist=%s", starlist)
 
             starlist = self.filter_results(starlist, obj)
 
@@ -821,7 +824,7 @@ class Catalogs(GingaPlugin.LocalPlugin):
         # Filter starts by a containing object, if provided
         if filter_obj:
             num_cat = len(starlist)
-            self.logger.debug("number of incoming stars=%d" % (num_cat))
+            self.logger.debug("number of incoming stars=%d", num_cat)
             coords = np.asarray([(star['ra_deg'], star['dec_deg'])
                                  for star in starlist])
 
@@ -830,13 +833,13 @@ class Catalogs(GingaPlugin.LocalPlugin):
 
             # vectorized test for inclusion in shape
             res = filter_obj.contains_pts(coords)
-            self.logger.debug("res.shape = %s" % str(res.shape))
+            self.logger.debug("res.shape = %s", res.shape)
 
             # NOTE: index the list itself rather than np.array(starlist),
             # which only holds stars because a star is not sized --
             # anything numpy can walk it unpacks into an array of fields
             starlist = [starlist[i] for i in np.flatnonzero(res)]
-            self.logger.debug("number of filtered stars=%d" % (len(starlist)))
+            self.logger.debug("number of filtered stars=%d", len(starlist))
 
         return starlist
 
@@ -847,7 +850,7 @@ class Catalogs(GingaPlugin.LocalPlugin):
         try:
             srvbank = self.fv.get_server_bank()
             namesvc = srvbank.get_name_server(server)
-            self.logger.info("looking up name '{}' at {}".format(name, server))
+            self.logger.info("looking up name '%s' at %s", name, server)
 
             ra_str, dec_str = namesvc.search(name)
 
@@ -863,7 +866,7 @@ class Catalogs(GingaPlugin.LocalPlugin):
 
         except Exception as e:
             errmsg = "Name service query exception: %s" % (str(e))
-            self.logger.error(errmsg, exc_info=True)
+            self.logger.exception(errmsg)
             # pop up the error in the GUI under "Errors" tab
             self.fv.gui_do(self.fv.show_error, errmsg)
 
@@ -1168,8 +1171,8 @@ class CatalogListing:
         """Mark or unmark a star as selected.  (fromtable)==True if the
         selection action came from the table (instead of the star plot).
         """
-        self.logger.debug("star selected name=%s ra=%s dec=%s" % (
-            star['name'], star['ra'], star['dec']))
+        self.logger.debug("star selected name=%s ra=%s dec=%s",
+                          star['name'], star['ra'], star['dec'])
 
         if star in self.selected:
             # Item is already selected--so unselect it
@@ -1178,7 +1181,7 @@ class CatalogListing:
                 # remove selection from table
                 self._unselect_tv(star, fromtable=fromtable)
             except Exception as e:
-                self.logger.warning("Error unhilighting star: %s" % (str(e)))
+                self.logger.warning("Error unhilighting star: %s", e)
 
             self.catalog.update_selected()
             return False
@@ -1191,7 +1194,7 @@ class CatalogListing:
                         self._unselect_tv(star2, fromtable=fromtable)
                     except Exception as e:
                         self.logger.warning(
-                            "Error unhilighting star: %s" % (str(e)))
+                            "Error unhilighting star: %s", e)
             self.selected.append(star)
             try:
                 # highlight line in table
@@ -1199,7 +1202,7 @@ class CatalogListing:
                 if self.catalog.pan_to_selected:
                     self.catalog.pan_to_star(star)
             except Exception as e:
-                self.logger.warning("Error hilighting star: %s" % (str(e)))
+                self.logger.warning("Error hilighting star: %s", e)
 
             self.catalog.update_selected()
             return True

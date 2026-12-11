@@ -148,8 +148,8 @@ class AutoCutsBase:
         num_px = wd * ht
 
         if px_limit is not None and num_px > px_limit:
-            self.logger.info(f"size ({num_px}) > px limit ({px_limit}); "
-                             "falling back to crop")
+            self.logger.info("size (%s) > px limit (%s); falling back to crop",
+                             num_px, px_limit)
             return self.get_crop(image)
 
         data = image.cutout_data(0, 0, wd, ht)
@@ -295,7 +295,7 @@ class AutoCutsBase:
         loval, hival = float(loval), float(hival)
         # ensure hival >= loval
         hival = max(loval, hival)
-        self.logger.debug("loval=%.2f hival=%.2f" % (loval, hival))
+        self.logger.debug("loval=%.2f hival=%.2f", loval, hival)
         delta = hival - loval
         if delta > 0.0:
             f = (((data_np - loval) / delta) * vmax)
@@ -503,11 +503,10 @@ class Histogram(AutoCutsBase):
     def calc_histogram(self, data, pct=1.0, numbins=2048):
         """Internal function used by this class."""
 
-        self.logger.debug("Computing histogram, pct=%.4f numbins=%d" % (
-            pct, numbins))
+        self.logger.debug("Computing histogram, pct=%.4f numbins=%d",
+                          pct, numbins)
         height, width = data.shape[:2]
-        self.logger.debug("Median analysis array is %dx%d" % (
-            width, height))
+        self.logger.debug("Median analysis array is %dx%d", width, height)
 
         data = data[np.isfinite(data)]
         total_px = len(data.flat)
@@ -517,7 +516,7 @@ class Histogram(AutoCutsBase):
 
         cutoff = int((float(total_px) * (1.0 - pct)) / 2.0)
         top = len(dist) - 1
-        self.logger.debug("top=%d cutoff=%d" % (top, cutoff))
+        self.logger.debug("top=%d cutoff=%d", top, cutoff)
 
         # calculate low cutoff
         cumsum = np.cumsum(dist)
@@ -542,8 +541,8 @@ class Histogram(AutoCutsBase):
         else:
             interp = 0.0
         loval = val1 + ((val2 - val1) * interp)
-        self.logger.debug("loval=%f val1=%f val2=%f interp=%f" % (
-            loval, val1, val2, interp))
+        self.logger.debug("loval=%f val1=%f val2=%f interp=%f",
+                          loval, val1, val2, interp)
 
         # calculate high cutoff
         revdist = dist[::-1]
@@ -570,8 +569,8 @@ class Histogram(AutoCutsBase):
         else:
             interp = 0.0
         hival = val1 + ((val2 - val1) * interp)
-        self.logger.debug("hival=%f val1=%f val2=%f interp=%f" % (
-            hival, val1, val2, interp))
+        self.logger.debug("hival=%f val1=%f val2=%f interp=%f",
+                          hival, val1, val2, interp)
 
         return Bunch.Bunch(dist=dist, bins=bins, loval=loval, hival=hival,
                            loidx=loidx, hiidx=hiidx)
@@ -694,7 +693,7 @@ class StdDev(AutoCutsBase):
             return (0, 0)
         mean = np.mean(data)
         sdev = np.std(data)
-        self.logger.debug(f"mean={mean} std={sdev}")
+        self.logger.debug("mean=%s std=%s", mean, sdev)
 
         loval = hensa_lo * sdev + mean
         hival = hensa_hi * sdev + mean

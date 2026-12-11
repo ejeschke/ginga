@@ -338,8 +338,8 @@ class FuncTask(Task):
             s_kwdargs = str(self.kwdargs)
             if len(s_kwdargs) > 500:
                 s_kwdargs = s_kwdargs[:500]
-            self.logger.debug("Running %s(%s, %s)" % (
-                self.func.__name__, s_args, s_kwdargs))
+            self.logger.debug("Running %s(%s, %s)",
+                              self.func.__name__, s_args, s_kwdargs)
             s_args = None
             s_kwdargs = None
 
@@ -348,13 +348,12 @@ class FuncTask(Task):
             self.done(res)
 
             if self.logger:
-                self.logger.debug("Function returned %s" % (
-                    str(res)))
+                self.logger.debug("Function returned %s", res)
 
         except Exception as e:
             if self.logger:
-                self.logger.error("Task '%s' terminated with exception: %s" %
-                                  (str(self), str(e)), exc_info=True)
+                self.logger.exception("Task '%s' terminated with exception: %s",
+                                      self, e)
             self.done(e)
 
 
@@ -373,7 +372,7 @@ class AsyncFuncTask(FuncTask):
 
     async def execute_async(self):
         if self.logger:
-            self.logger.debug("Running (async) %s" % (self.func.__name__,))
+            self.logger.debug("Running (async) %s", self.func.__name__)
         try:
             res = self.func(*self.args, **self.kwdargs)
             if inspect.isawaitable(res):
@@ -381,12 +380,12 @@ class AsyncFuncTask(FuncTask):
             self.done(res)
 
             if self.logger:
-                self.logger.debug("Function returned %s" % (str(res),))
+                self.logger.debug("Function returned %s", res)
 
         except Exception as e:
             if self.logger:
-                self.logger.error("Task '%s' terminated with exception: %s" %
-                                  (str(self), str(e)), exc_info=True)
+                self.logger.exception("Task '%s' terminated with exception: %s",
+                                      self, e)
             self.done(e)
 
 
@@ -414,17 +413,16 @@ def make_tasker(func):
     def anonFunc(*args, **kwdargs):
         class anonTask(Task):
             def execute(self):
-                self.logger.debug("Executing fn %s" % func)
+                self.logger.debug("Executing fn %s", func)
                 try:
                     val = func(*args, **kwdargs)
 
-                    self.logger.debug("Done executing fn %s" % func)
+                    self.logger.debug("Done executing fn %s", func)
                     return val
 
                 except Exception as e:
                     # Log error message and re-raise exception.
-                    self.logger.error("fn %s raised exception: %s" % (
-                        func, str(e)))
+                    self.logger.error("fn %s raised exception: %s", func, e)
                     raise e
 
         return anonTask()
@@ -467,8 +465,8 @@ class SequentialTaskset(Task):
         """
         while self.index < len(self.tasklist):
             res = self.step()
-            self.logger.debug('SeqSet task %i has completed with result %s' %
-                              (self.index, res))
+            self.logger.debug('SeqSet task %i has completed with result %s',
+                              self.index, res)
 
         # Returns result of last task to quit
         return res
@@ -482,7 +480,7 @@ class SequentialTaskset(Task):
             self.task.stop()
 
         except TaskError as e:
-            self.logger.error("Error cancelling child task: %s" % (str(e)))
+            self.logger.error("Error cancelling child task: %s", e)
 
     def addTask(self, task):
         """Append a task to the task sequence.  If the SequentialTaskset has
@@ -565,8 +563,8 @@ class ConcurrentAndTaskset(Task):
             value = self.results[key]
             if isinstance(value, Exception):
                 (count, task) = key
-                self.logger.error("Child task %s terminated with exception: %s" % (
-                    task.tag, str(value)))
+                self.logger.error("Child task %s terminated with exception: %s",
+                                  task.tag, value)
                 raise value
 
         # Return value of last child to complete
@@ -575,8 +573,8 @@ class ConcurrentAndTaskset(Task):
     def child_done(self, result, task):
         with self._lock_c:
             self.count += 1
-            self.logger.debug('Concurrent task %d/%d has completed' % (
-                self.count, self.numtasks))
+            self.logger.debug('Concurrent task %d/%d has completed',
+                              self.count, self.numtasks)
             self.taskset.remove(task)
             self.totaltime += task.getExecutionTime()
             self.results[(self.count, task)] = result
@@ -700,17 +698,17 @@ class QueueTaskset(Task):
                 try:
                     task.initialize(self)
 
-                    self.logger.debug("Starting task '%s'" % str(task))
+                    self.logger.debug("Starting task '%s'", task)
                     task.start()
 
                     if self.waitflag:
                         res = task.wait()
 
-                        self.logger.debug("Task %s terminated with result %s" % (
-                                          (str(task), str(res))))
+                        self.logger.debug("Task %s terminated with result %s",
+                                          task, res)
                 except Exception as e:
-                    self.logger.error("Task '%s' terminated with exception: %s" %
-                                      (str(task), str(e)), exc_info=True)
+                    self.logger.exception("Task '%s' terminated with exception: %s",
+                                          task, e)
 
                     # If task raised exception then it didn't call done,
                     task.done(e, noraise=True)
@@ -802,7 +800,7 @@ class WorkerThread:
             # it becomes the result.
             self.setstatus('executing %s' % taskid)
 
-            self.logger.debug("now executing task '%s'" % taskid)
+            self.logger.debug("now executing task '%s'", taskid)
             try:
                 res = task.execute()
 
@@ -810,12 +808,12 @@ class WorkerThread:
                 res = e
 
             except Exception as e:
-                self.logger.error("Task '%s' raised exception: %s" %
-                                  (str(task), str(e)), exc_info=True)
+                self.logger.exception("Task '%s' raised exception: %s",
+                                      task, e)
                 res = e
 
         finally:
-            self.logger.debug("done executing task '%s'" % str(task))
+            self.logger.debug("done executing task '%s'", task)
 
             self.setstatus('cleaning %s' % taskid)
             # Wake up waiters on other threads
@@ -828,7 +826,7 @@ class WorkerThread:
     def taskloop(self, ev_start):
         self.tid = threading.get_ident()
         self.setstatus('starting')
-        self.logger.debug(f"thread {self.tid} starting worker thread loop.")
+        self.logger.debug("thread %s starting worker thread loop.", self.tid)
 
         # If we were handed a thread pool upon startup, then register
         # ourselves with it.
@@ -869,7 +867,7 @@ class WorkerThread:
 
             self.setstatus('stopped')
 
-        self.logger.debug(f"thread {self.tid} exiting.")
+        self.logger.debug("thread %s exiting.", self.tid)
 
     def start(self, wait=False):
         if self.thread is not None:
@@ -1010,8 +1008,7 @@ class ThreadPool:
                 self.analyze_threads()
             except Exception:
                 if self.logger is not None:
-                    self.logger.error("error analyzing threads",
-                                      exc_info=True)
+                    self.logger.exception("error analyzing threads")
 
     def _reap(self):
         """Join the threads of workers that have retired.
@@ -1031,8 +1028,7 @@ class ThreadPool:
             except Exception:
                 still_going.append(worker)
                 if self.logger is not None:
-                    self.logger.error("error reclaiming a worker",
-                                      exc_info=True)
+                    self.logger.exception("error reclaiming a worker")
         with self.regcond:
             # Only the ones whose threads have really finished go back into
             # circulation; the rest are looked at again next time.
@@ -1190,8 +1186,8 @@ class ThreadPool:
             "thread pool has no worker to run a queued task: "
             "%d running (ceiling %d), %d unstarted, %d queued.  A task "
             "that never returns holds its worker for good; raise "
-            "numthreads, or give such tasks a pool of their own." % (
-                running, self.numthreads, spare, self.queue.qsize()))
+            "numthreads, or give such tasks a pool of their own.",
+            running, self.numthreads, spare, self.queue.qsize())
 
     def analyze_threads(self):
         """Log what every thread in the process is currently doing."""
@@ -1203,10 +1199,12 @@ class ThreadPool:
             count += 1
             if thread.ident is None:
                 # Exclude threads that haven't started yet
-                self.logger.info(f"{count:3d}: thread named {thread.name} is initializing...")
+                self.logger.info("%3d: thread named %s is initializing...",
+                                 count, thread.name)
                 continue
 
-            self.logger.info(f"{count:3d}: thread name: {thread.name}, thread id: {thread.ident}")
+            self.logger.info("%3d: thread name: %s, thread id: %s",
+                             count, thread.name, thread.ident)
             try:
                 # Get the top-level stack frame for the thread
                 frame = sys._current_frames().get(thread.ident)
@@ -1214,7 +1212,8 @@ class ThreadPool:
                     # Iterate through the stack frames to find the current function
                     while frame:
                         function_name = frame.f_code.co_name
-                        self.logger.info(f"currently in function: {function_name}")
+                        self.logger.info("currently in function: %s",
+                                         function_name)
                         frame = frame.f_back   # Move to the calling frame
                         if function_name != '<module>':
                             # Stop if we're not in the global scope
@@ -1222,7 +1221,8 @@ class ThreadPool:
                 else:
                     self.logger.warning("could not retrieve stack frame for this thread (might be idle or finished).")
             except Exception as e:
-                self.logger.error(f"error inspecting thread {thread.name}: {e}")
+                self.logger.error("error inspecting thread %s: %s",
+                                  thread.name, e)
         self.logger.info("--- done analyzing")
 
     def delTask(self, taskid):
@@ -1260,8 +1260,8 @@ class ThreadPool:
             self.running.append(worker)
             num_running = len(self.running)
             if self.logger is not None:
-                self.logger.debug("register_up: (%s) count is %d" % (
-                    worker.tid, num_running))
+                self.logger.debug("register_up: (%s) count is %d",
+                                  worker.tid, num_running)
             if num_running >= max(1, self.minthreads):
                 self.status = 'up'
             self.regcond.notify_all()
@@ -1281,8 +1281,8 @@ class ThreadPool:
             self.cleanup.append(worker)
             num_running = len(self.running)
             if self.logger is not None:
-                self.logger.debug("register_dn: (%s) count is %d" % (
-                    worker.tid, num_running))
+                self.logger.debug("register_dn: (%s) count is %d",
+                                  worker.tid, num_running)
             if num_running == 0:
                 self.status = 'down'
             self.regcond.notify_all()
@@ -1370,8 +1370,7 @@ class AsyncTaskPool:
                     await res
         except Exception as e:
             if self.logger is not None:
-                self.logger.error("async task '%s' error: %s" %
-                                  (str(task), str(e)), exc_info=True)
+                self.logger.exception("async task '%s' error: %s", task, e)
             # safety net: ensure waiters are released even if execute()
             # raised before calling done() itself
             try:

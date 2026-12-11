@@ -94,11 +94,11 @@ class ImageViewBokeh(ImageView.ImageViewBase):
         for name in self.possible_renderers:
             try:
                 self.choose_renderer(name)
-                self.logger.info("best renderer available is '{}'".format(name))
+                self.logger.info("best renderer available is '%s'", name)
                 return
             except Exception as e:
                 # uncomment to troubleshoot
-                self.logger.info("can't choose renderer '{}': {}".format(name, e),
+                self.logger.info("can't choose renderer '%s': %s", name, e,
                                  exc_info=True)
                 continue
 
@@ -257,7 +257,7 @@ class BokehEventMixin:
         self.logger.info("setup event handlers")
 
     def transkey(self, keyname):
-        self.logger.debug("bokeh keyname='%s'" % (keyname))
+        self.logger.debug("bokeh keyname='%s'", keyname)
         if keyname is None:
             return keyname
         try:
@@ -290,20 +290,20 @@ class BokehEventMixin:
         keyname = event.key
         keyname = self.transkey(keyname)
         if keyname is not None:
-            self.logger.debug("key press event, key=%s" % (keyname))
+            self.logger.debug("key press event, key=%s", keyname)
             return self.make_ui_callback_viewer(self, 'key-press', keyname)
 
     def key_release_event(self, event):
         keyname = event.key
         keyname = self.transkey(keyname)
         if keyname is not None:
-            self.logger.debug("key release event, key=%s" % (keyname))
+            self.logger.debug("key release event, key=%s", keyname)
             return self.make_ui_callback_viewer(self, 'key-release', keyname)
 
     def motion_notify_event(self, event):
         button = 0
         x, y = int(event.sx), int(event.sy)
-        self.logger.debug("motion event at %dx%d, button=%x" % (x, y, button))
+        self.logger.debug("motion event at %dx%d, button=%x", x, y, button)
 
         self.last_win_x, self.last_win_y = x, y
         data_x, data_y = self.check_cursor_location()
@@ -329,7 +329,7 @@ class BokehEventMixin:
         #amount = abs(event.delta) * 15.0
         amount = int(abs(event.delta))
 
-        self.logger.info(f"scroll deg={amount} direction={direction}")
+        self.logger.info("scroll deg=%s direction=%s", amount, direction)
 
         self.last_win_x, self.last_win_y = x, y
         data_x, data_y = self.check_cursor_location()
@@ -343,7 +343,7 @@ class BokehEventMixin:
         # no rotation (seemingly) in the Bokeh pinch event
         rot = 0.0
         scale = event.scale
-        self.logger.debug("pinch gesture rot=%f scale=%f" % (rot, scale))
+        self.logger.debug("pinch gesture rot=%f scale=%f", rot, scale)
 
         return self.make_ui_callback_viewer(self, 'pinch', 'move', rot, scale)
 
@@ -352,7 +352,8 @@ class BokehEventMixin:
         x, y = int(event.sx), int(event.sy)
         button = 0x1
         self.last_win_x, self.last_win_y = x, y
-        self.logger.debug("button down event at %dx%d, button=%x" % (x, y, button))
+        self.logger.debug("button down event at %dx%d, button=%x",
+                          x, y, button)
         data_x, data_y = self.check_cursor_location()
 
         return self.make_ui_callback_viewer(self, 'button-press', button,
@@ -377,14 +378,14 @@ class BokehEventMixin:
 
         data_x, data_y = self.check_cursor_location()
 
-        self.logger.debug("button up event at %dx%d, button=%x" % (x, y, button))
+        self.logger.debug("button up event at %dx%d, button=%x", x, y, button)
         return self.make_ui_callback_viewer(self, 'button-release', button,
                                             data_x, data_y)
 
     def tap_event(self, event):
         x, y = int(event.sx), int(event.sy)
         button = 0
-        self.logger.debug("tap event at %dx%d, button=%x" % (x, y, button))
+        self.logger.debug("tap event at %dx%d, button=%x", x, y, button)
 
         self.last_win_x, self.last_win_y = x, y
         data_x, data_y = self.check_cursor_location()
@@ -393,11 +394,11 @@ class BokehEventMixin:
 
     def press_down_event(self, event):
         x, y = int(event.x), int(event.y)
-        self.logger.debug("press down event at %dx%d" % (x, y))
+        self.logger.debug("press down event at %dx%d", x, y)
 
     def press_up_event(self, event):
         x, y = int(event.x), int(event.y)
-        self.logger.debug("press up event at %dx%d" % (x, y))
+        self.logger.debug("press up event at %dx%d", x, y)
 
 
 class ImageViewEvent(Mixins.UIMixin, BokehEventMixin, ImageViewBokeh):

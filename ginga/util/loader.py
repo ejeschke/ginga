@@ -60,7 +60,7 @@ def load_data(filespec, idx=None, logger=None, **kwargs):
         raise ValueError(msg)
 
     mimetype = '%s/%s' % (typ, subtyp)
-    logger.debug("determined MIME type: {}'".format(mimetype))
+    logger.debug("determined MIME type: %s'", mimetype)
 
     openers = filter_openers(get_openers(mimetype), filepath)
     if len(openers) == 0:

@@ -124,7 +124,7 @@ class IIS_DataListener(object):
                 raise e
 
             except select.error as e:
-                self.logger.error("select.error: %s" % str(e))
+                self.logger.error("select.error: %s", e)
                 (code, msg) = e
                 # code==4 is interrupted system call.  This typically happens
                 # when the process receives a signal.
@@ -151,8 +151,7 @@ class IIS_DataListener(object):
 
         except socket.error as e:
             # Error handling goes here.
-            self.logger.error("error opening the connection: %s" % (
-                str(e)))
+            self.logger.error("error opening the connection: %s", e)
             for exctn in sys.exc_info():
                 print(exctn)
             return
@@ -161,8 +160,7 @@ class IIS_DataListener(object):
             self.RequestHandlerClass(request, client_address, self)
         except Exception as e:
             # Error handling goes here.
-            self.logger.error('error handling the request: %s' % (
-                str(e)))
+            self.logger.error('error handling the request: %s', e)
             for exctn in sys.exc_info():
                 print(exctn)
             return
@@ -188,8 +186,8 @@ class IIS_DataListener(object):
                 os.remove(self.addr.path)
 
             except Exception as e:
-                self.logger.error("Failed to cleanup the pipe " + self.addr.path +
-                                  (": %s" % (str(e))))
+                self.logger.error("Failed to cleanup the pipe %s: %s",
+                                  self.addr.path, e)
 
 
 class IIS_RequestHandler(SocketServer.StreamRequestHandler):
@@ -402,7 +400,7 @@ Where   nbytes | NB  = number of bytes expected or written
             try:
                 x = struct.unpack(data_type, line)
             except Exception as e:
-                self.logger.error("Error unpacking struct: %s" % (str(e)))
+                self.logger.error("Error unpacking struct: %s", e)
                 return
 
             if len(x) < 14:
@@ -473,7 +471,7 @@ Where   nbytes | NB  = number of bytes expected or written
                     fb = self.server.controller.get_frame(frame)
                 except KeyError:
                     fb = None
-                self.logger.debug("frame=%d fb=%s" % (frame, fb))
+                self.logger.debug("frame=%d fb=%s", frame, fb)
 
                 if (pkt.x & 0o17777) and (pkt.t & 0o17777):
                     self.frame = frame
@@ -503,7 +501,7 @@ Where   nbytes | NB  = number of bytes expected or written
                         text = right_pad(text, SZ_WCSBUF)
                     else:
                         text = right_pad(text, SZ_OLD_WCSBUF)
-            self.logger.debug("WCS: " + text)
+            self.logger.debug("WCS: %s", text)
             pkt.dataout.write(text)
 
         else:
@@ -525,10 +523,10 @@ Where   nbytes | NB  = number of bytes expected or written
                 (nframes, fb.width, fb.height) = fbconfigs[fb_config]
 
             except KeyError:
-                self.logger.warning('Non existing framebuffer config (%s)' % (
-                    str(fb_config)))
-                self.logger.info('Adding a new framebuffer config (%s)' % (
-                    str(fb_config)))
+                self.logger.warning('Non existing framebuffer config (%s)',
+                                    fb_config)
+                self.logger.info('Adding a new framebuffer config (%s)',
+                                 fb_config)
                 fbconfigs[fb_config] = [1, None, None]
                 fb.width = None
                 fb.height = None
@@ -564,8 +562,8 @@ Where   nbytes | NB  = number of bytes expected or written
 
         self.x = pkt.x & XYMASK
         self.y = pkt.y & XYMASK
-        self.logger.debug("memory frame=%d x,y=%d,%d fb width=%s height=%s" % (
-            self.frame, self.x, self.y, fb.width, fb.height))
+        self.logger.debug("memory frame=%d x,y=%d,%d fb width=%s height=%s",
+                          self.frame, self.x, self.y, fb.width, fb.height)
 
         if (pkt.tid & IIS_READ):
             self.logger.debug("start memory read")
@@ -575,8 +573,8 @@ Where   nbytes | NB  = number of bytes expected or written
             end = start + pkt.nbytes
             data = fb.buffer[start:end]
             if len(data) != pkt.nbytes:
-                self.logger.warning("buffer length/packet size mismatch: %d != %d" % (
-                    len(data), pkt.nbytes))
+                self.logger.warning("buffer length/packet size mismatch: %d != %d",
+                                    len(data), pkt.nbytes)
             #data.reverse()
             #self.logger.debug("DATA=%s" % str(data))
             buf = data.tostring()
@@ -587,8 +585,8 @@ Where   nbytes | NB  = number of bytes expected or written
         else:
             self.logger.debug("start memory write")
             # read the data from socket
-            self.logger.debug("data bytes=%d needs_update=%s" % (
-                pkt.nbytes, self.needs_update))
+            self.logger.debug("data bytes=%d needs_update=%s",
+                              pkt.nbytes, self.needs_update)
             if (fb.width is not None) and (fb.height is not None):
                 if not self.needs_update:
                     #del fb.buffer
@@ -600,8 +598,8 @@ Where   nbytes | NB  = number of bytes expected or written
                 end = start + pkt.nbytes
                 fb.buffer[start:end] = array.array('B', pkt.datain.read(pkt.nbytes))
             else:
-                self.logger.warning("uninitialized framebuffer frame=%d" % (
-                    self.frame))
+                self.logger.warning("uninitialized framebuffer frame=%d",
+                                    self.frame)
                 if not self.needs_update:
                     # init the framebuffer
                     fb.buffer.fromstring(pkt.datain.read(pkt.nbytes))
@@ -649,8 +647,8 @@ Where   nbytes | NB  = number of bytes expected or written
             else:
                 self.logger.debug("OTHER")
                 res = self.server.controller.get_keystroke()
-                self.logger.debug("FRAME=%d X,Y=%f,%f" % (
-                    res.frame, res.x, res.y))
+                self.logger.debug("FRAME=%d X,Y=%f,%f",
+                                  res.frame, res.x, res.y)
                 ## sx = self.x
                 self.x = res.x
                 self.y = res.y
@@ -743,7 +741,7 @@ Where   nbytes | NB  = number of bytes expected or written
 
             # decide what to do, depending on the
             # value of subunit
-            self.logger.debug("PACKET IS %o" % packet.subunit)
+            self.logger.debug("PACKET IS %o", packet.subunit)
 
             if packet.subunit077 == FEEDBACK:
                 self.handle_feedback(packet)
@@ -778,7 +776,7 @@ Where   nbytes | NB  = number of bytes expected or written
                 continue
 
             else:
-                self.logger.debug('?NO OP (0%o)' % (packet.subunit077))
+                self.logger.debug('?NO OP (0%o)', packet.subunit077)
 
             if not (packet.tid & IIS_READ):
                 # OK, discard the rest of the data

@@ -68,7 +68,7 @@ class RGBImage(BaseImage):
         # Currently, RGBImage only supports regular 3D images (H, W, D)
         # But we support a "fake" 4th axis for RGB video files (for this
         # you need to use the OpenCv loader)
-        self.logger.debug(f"naxispath is {naxispath}")
+        self.logger.debug("naxispath is %s", naxispath)
         num = naxispath[0]
         data = self.io.get_frame(num, metadata=self.metadata)
 

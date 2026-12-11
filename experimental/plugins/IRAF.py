@@ -230,7 +230,7 @@ class IRAF(GingaPlugin.GlobalPlugin):
             self.set_mode('IRAF', chname)
 
     def add_channel(self, viewer, chinfo):
-        self.logger.debug("channel %s added." % (chinfo.name))
+        self.logger.debug("channel %s added.", chinfo.name)
 
         n = self.channel_to_frame(chinfo.name)
         if n is None:
@@ -245,7 +245,7 @@ class IRAF(GingaPlugin.GlobalPlugin):
         self.fv.gui_do(self.update_chinfo, fmap)
 
     def delete_channel(self, viewer, chinfo):
-        self.logger.debug("delete channel %s" % (chinfo.name))
+        self.logger.debug("delete channel %s", chinfo.name)
 
         n = self.channel_to_frame(chinfo.name)
         if n is not None:
@@ -321,7 +321,7 @@ class IRAF(GingaPlugin.GlobalPlugin):
         n = self.channel_to_frame(channel.name)
         if n is None:
             return
-        self.logger.debug("new image, frame is %d" % (n))
+        self.logger.debug("new image, frame is %d", n)
         fb = self.get_frame(n)
         newpath = image.get('path', 'NO_PATH')
         host = socket.getfqdn()
@@ -390,7 +390,7 @@ class IRAF(GingaPlugin.GlobalPlugin):
         """
         NOTE: this is called from the IIS_RequestHandler
         """
-        self.logger.debug("initializing frame %d" % (n))
+        self.logger.debug("initializing frame %d", n)
         # create the frame, if needed
         try:
             fb = self.get_frame(n)
@@ -439,7 +439,7 @@ class IRAF(GingaPlugin.GlobalPlugin):
             chname = 'Frame%d' % (frame + 1)
             fb.chname = chname
 
-        self.logger.debug("display to %s" % (chname))
+        self.logger.debug("display to %s", chname)
 
         try:
             data = fb.buffer
@@ -588,7 +588,7 @@ class IRAF(GingaPlugin.GlobalPlugin):
     def window_key_press(self, canvas, keyname):
         if not self.imexam_active:
             return False
-        self.logger.info("key pressed: %s" % (keyname))
+        self.logger.info("key pressed: %s", keyname)
         if len(keyname) > 1:
             if keyname in ('shift_l', 'shift_r'):
                 # ignore these keystrokes
@@ -637,7 +637,7 @@ class IRAF(GingaPlugin.GlobalPlugin):
     def window_key_release(self, canvas, keyname):
         if not self.imexam_active:
             return False
-        self.logger.info("key released: %s" % (keyname))
+        self.logger.info("key released: %s", keyname)
         if len(keyname) > 1:
             if keyname in ('control_l', 'control_r'):
                 # control key combination
@@ -679,8 +679,7 @@ class IRAF_AstroImage(AstroImage.AstroImage):
             # Mapping from bytescaled values back to original values
             value = iis.wcs_pix_transform(ct, value)
         except Exception as e:
-            self.logger.error("Exception getting value at %d,%d: %s" % (
-                x, y, str(e)))
+            self.logger.error("Exception getting value at %d,%d: %s", x, y, e)
             value = None
 
         # Calculate WCS RA, if available
@@ -697,8 +696,7 @@ class IRAF_AstroImage(AstroImage.AstroImage):
             dec_txt = 'BAD WCS'
 
         except Exception as e:
-            self.logger.warning("Bad coordinate conversion: %s" % (
-                str(e)))
+            self.logger.warning("Bad coordinate conversion: %s", e)
             ra_txt = 'BAD WCS'
             dec_txt = 'BAD WCS'
 

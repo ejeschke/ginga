@@ -1088,7 +1088,7 @@ class TreeView(WidgetMixin, PGW.TreeView):
         try:
             super().set_columns(col_defs)
         except Exception as e:
-            self.logger.error(f"error setting columns: {e}")
+            self.logger.error("error setting columns: %s", e)
 
     def set_cell_padding(self, px):
         # convenience matching the desktop backends: set both the row

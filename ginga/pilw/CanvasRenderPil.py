@@ -151,8 +151,7 @@ class CanvasRenderer(render.StandardPipelineRenderer):
         given dimensions.
         """
         width, height = dims[:2]
-        self.logger.debug("renderer reconfigured to %dx%d" % (
-            width, height))
+        self.logger.debug("renderer reconfigured to %dx%d", width, height)
 
         # create PIL surface the size of the window
         # NOTE: pillow needs an RGB surface in order to draw with alpha
