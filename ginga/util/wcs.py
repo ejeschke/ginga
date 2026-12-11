@@ -6,17 +6,21 @@
 #
 """This module handles calculations based on world coordinate system."""
 import math
+import re
 from collections import OrderedDict
 
 import numpy as np
 
-from ginga.misc import Bunch
+from ginga.misc import Bunch, log
+from ginga.util.wcsmod import common
 
 __all__ = ['hmsToDeg', 'dmsToDeg', 'decTimeToDeg', 'degToHms', 'degToDms',
            'arcsecToDeg', 'hmsStrToDeg', 'dmsStrToDeg',
            'trans_coeff', 'eqToEq2000',
+           'get_orientation',
            'get_xy_rotation_and_scale', 'get_rotation_and_scale',
-           'get_relative_orientation', 'simple_wcs', 'deg2fmt', 'dispos',
+           'get_relative_matrix', 'get_relative_orientation',
+           'simple_wcs', 'deg2fmt', 'dispos',
            'deltaStarsRaDecDeg1', 'deltaStarsRaDecDeg2', 'get_starsep_RaDecDeg',
            'add_offset_radec', 'get_RaDecOffsets', 'lon_to_deg', 'lat_to_deg',
            'ra_deg_to_str', 'dec_deg_to_str',
@@ -209,113 +213,142 @@ def eqToEq2000(ra_deg, dec_deg, eq):
     return (new_ra_deg, new_dec_deg)
 
 
-def get_xy_rotation_and_scale(header):
+def _get_wcs_and_point(image, x=None, y=None):
+    """Get the WCS wrapper for `image` (an image or a FITS header) and a data
+    coordinate in it, for `get_xy_rotation_and_scale`.
     """
-    CREDIT: See IDL code at
-    https://idlastro.gsfc.nasa.gov/ftp/pro/astrom/getrot.pro
+    if hasattr(image, 'pixtoradec'):
+        # <-- an image
+        if getattr(image, 'wcs', None) is None:
+            raise common.WCSError("Image has no WCS")
+        if x is None or y is None:
+            wd, ht = image.get_size()
+            x, y = (wd - 1) / 2.0, (ht - 1) / 2.0
+        return image.wcs, [x, y] + list(getattr(image, 'revnaxis', []))
+
+    # <-- a header
+    from ginga.util import wcsmod
+    wcs = wcsmod.WCS(log.NullLogger())
+    wcs.load_header(image)
+    if not wcs.has_valid_wcs():
+        raise common.WCSError("Can't make a WCS from the header")
+
+    # the WCS can have more axes than the two we use
+    naxis = max([2] + [int(m.group(1)) for m in
+                       (re.match(r'^(?:CTYPE|CRPIX|CRVAL|CDELT|NAXIS)(\d+)$',
+                                 str(kwd)) for kwd in image.keys()) if m])
+    naxis = max(naxis, int(image.get('NAXIS', 2)),
+                int(image.get('WCSAXES', 2)))
+    idxs = [float(image.get('CRPIX%d' % (i + 1), 0.0)) - 1.0
+            for i in range(naxis)]
+    if x is not None and y is not None:
+        idxs[:2] = [x, y]
+    return wcs, idxs
+
+
+def get_orientation(image, x=None, y=None):
+    """Measure the orientation of an image, using its WCS.
+
+    The parameters are those of `get_xy_rotation_and_scale`; see
+    `ginga.util.wcsmod.common.BaseWCS.get_orientation` for the result.
     """
-
-    def calc_from_cd(cd1_1, cd1_2, cd2_1, cd2_2):
-
-        # TODO: Check if first coordinate in CTYPE is latitude
-        # if (ctype EQ 'DEC-') or (strmid(ctype, 1) EQ 'LAT')  then $
-        #    cd = reverse(cd,1)
-
-        det = cd1_1 * cd2_2 - cd1_2 * cd2_1
-        if det < 0:
-            sgn = -1
-        else:
-            sgn = 1
-        ## if det > 0:
-        ##     raise ValueError("Astrometry is for a right-handed coordinate system")
-
-        if (cd2_1 == 0.0) or (cd1_2 == 0.0):
-            # Unrotated coordinates?
-            xrot = 0.0
-            yrot = 0.0
-            cdelt1 = cd1_1
-            cdelt2 = cd2_2
-        else:
-            xrot = math.atan2(sgn * cd1_2, sgn * cd1_1)
-            yrot = math.atan2(-cd2_1, cd2_2)
-
-            cdelt1 = sgn * math.sqrt(cd1_1**2 + cd1_2**2)
-            cdelt2 = math.sqrt(cd1_1**2 + cd2_1**2)
-
-        return xrot, yrot, cdelt1, cdelt2
-
-    def calc_from_crota():
-        try:
-            crota1 = float(header['CROTA1'])
-            xrot = crota1
-        except KeyError:
-            xrot = None
-
-        try:
-            crota2 = float(header['CROTA2'])
-            yrot = crota2
-        except KeyError:
-            yrot = 0.0
-
-        if xrot is None:
-            xrot = yrot
-
-        cdelt1 = float(header.get('CDELT1', 1.0))
-        cdelt2 = float(header.get('CDELT2', 1.0))
-
-        return xrot, yrot, cdelt1, cdelt2
-
-    # 1st, check for presence of PC matrix
-    try:
-        pc1_1 = header['PC1_1']
-        pc1_2 = header['PC1_2']
-        pc2_1 = header['PC2_1']
-        pc2_2 = header['PC2_2']
-
-        cdelt1 = float(header['CDELT1'])
-        cdelt2 = float(header['CDELT2'])
-
-        cd1_1, cd1_2 = cdelt1 * pc1_1, cdelt1 * pc1_2
-        cd2_1, cd2_2 = cdelt2 * pc2_1, cdelt2 * pc2_2
-
-        xrot, yrot, cdelt1, cdelt2 = calc_from_cd(cd1_1, cd1_2,
-                                                  cd2_1, cd2_2)
-
-    except KeyError:
-        # 2nd, check for presence of CD matrix
-        try:
-            cd1_1 = header['CD1_1']
-            cd1_2 = header['CD1_2']
-            cd2_1 = header['CD2_1']
-            cd2_2 = header['CD2_2']
-            xrot, yrot, cdelt1, cdelt2 = calc_from_cd(cd1_1, cd1_2,
-                                                      cd2_1, cd2_2)
-
-        except KeyError:
-            # 3rd, check for presence of CROTA keyword
-            #  (or default is north=up)
-            xrot, yrot, cdelt1, cdelt2 = calc_from_crota()
-
-    xrot, yrot = math.degrees(xrot), math.degrees(yrot)
-
-    return ((xrot, yrot), (cdelt1, cdelt2))
+    wcs, idxs = _get_wcs_and_point(image, x=x, y=y)
+    return wcs.get_orientation(idxs)
 
 
-def get_rotation_and_scale(header, skew_threshold=0.001):
-    """Calculate rotation and CDELT."""
+def get_xy_rotation_and_scale(image, x=None, y=None):
+    """Measure the rotation and scale of each axis of an image, using its WCS.
+
+    Parameters
+    ----------
+    image
+        AstroImage based object, or a FITS header (a dict-like object).
+        An image is preferred, because not every WCS can be made from a
+        header.
+
+    x, y : float, optional
+        Data coordinates of the point at which to measure.
+        The default is the center of an image, or the reference pixel of
+        a header.
+
+    Returns
+    -------
+    result : tuple of ((xrot, yrot), (cdelt1, cdelt2))
+        The rotation of the X and Y axes in degrees, and the size of a pixel
+        along the X and Y axes in degrees.  ``cdelt1`` is negative if east is
+        to the left when north is up, and ``cdelt2`` is always positive.
+
+    Raises
+    ------
+    ginga.util.wcsmod.common.WCSError
+        There is no usable WCS.
+
+    """
+    ort = get_orientation(image, x=x, y=y)
+
+    return ((ort.rot_x_deg, ort.rot_y_deg),
+            (ort.parity * ort.scale_x, ort.scale_y))
+
+
+def get_rotation_and_scale(image, skew_threshold=0.001, x=None, y=None):
+    """Measure the rotation and scale of an image, using its WCS.
+
+    This is like `get_xy_rotation_and_scale`, but returns a tuple of
+    ``(rot, cdelt1, cdelt2)``, and raises a `ValueError` if the rotations of
+    the axes differ by more than `skew_threshold` degrees.
+    """
     ((xrot, yrot),
-     (cdelt1, cdelt2)) = get_xy_rotation_and_scale(header)
+     (cdelt1, cdelt2)) = get_xy_rotation_and_scale(image, x=x, y=y)
 
-    if math.fabs(xrot) - math.fabs(yrot) > skew_threshold:
+    if math.fabs(common.wrap_angle(xrot - yrot)) > skew_threshold:
         raise ValueError("Skew detected: xrot=%.4f yrot=%.4f" % (
             xrot, yrot))
-    rot = yrot
 
-    lonpole = float(header.get('LONPOLE', 180.0))
-    if lonpole != 180.0:
-        rot += 180.0 - lonpole
+    return (yrot, cdelt1, cdelt2)
 
-    return (rot, cdelt1, cdelt2)
+
+def get_relative_matrix(image, ref_image):
+    """Get the matrix that converts a small offset in pixels of an image to
+    one in pixels of a reference image, using their WCSs.
+
+    It is measured at the center of `image`, if that is in or near the
+    reference image; otherwise, at the center of each image.
+
+    Parameters
+    ----------
+    image
+        AstroImage based object
+
+    ref_image
+        AstroImage based object
+
+    Returns
+    -------
+    matrix : array
+        A (2, 2) array
+        (see `~ginga.util.wcsmod.common.decompose_matrix`).
+
+    """
+    wcs, idxs = _get_wcs_and_point(image)
+    ref_wcs, ref_idxs = _get_wcs_and_point(ref_image)
+
+    # Find the same point of the sky in the reference image.  Don't go far
+    # outside of that, because a WCS with distortion is not valid there
+    try:
+        world = wcs.pixtoradec(idxs)
+        axes, ref_axes = wcs.get_sky_axes(), ref_wcs.get_sky_axes()
+        if axes is not None and ref_axes is not None:
+            if (axes[0] < axes[1]) != (ref_axes[0] < ref_axes[1]):
+                # only one of them has latitude first
+                world = world[::-1]
+        pt = ref_wcs.radectopix(world[0], world[1], naxispath=ref_idxs[2:])
+        size = ref_image.get_size()
+        if all(-size[i] <= pt[i] <= 2 * size[i] for i in (0, 1)):
+            ref_idxs[:2] = pt
+    except common.WCSError:
+        pass
+
+    return wcs.get_relative_matrix(idxs, ref_wcs, ref_idxs)
 
 
 def get_relative_orientation(image, ref_image):
@@ -334,34 +367,18 @@ def get_relative_orientation(image, ref_image):
     -------
     result
         Bunch object containing the relative scale in x and y
-        and the relative rotation in degrees.
+        (``rscale_x``, ``rscale_y``), the relative rotation in degrees
+        (``rrot_deg``) and whether the image is a mirror image relative to
+        the reference (``flip_x``).  To match the reference, the image should
+        be scaled, then flipped in X if ``flip_x`` is true, and then rotated
+        *clockwise* by ``rrot_deg``.
 
     """
-    # Get reference image rotation and scale
-    header = ref_image.get_header()
-    ((xrot_ref, yrot_ref),
-     (cdelt1_ref, cdelt2_ref)) = get_xy_rotation_and_scale(header)
+    matrix = get_relative_matrix(image, ref_image)
+    scale_x, scale_y, flip_x, rot_deg = common.decompose_matrix(matrix)
 
-    scale_x, scale_y = math.fabs(cdelt1_ref), math.fabs(cdelt2_ref)
-
-    # Get rotation and scale of image
-    header = image.get_header()
-    ((xrot, yrot),
-     (cdelt1, cdelt2)) = get_xy_rotation_and_scale(header)
-
-    # Determine relative scale of this image to the reference
-    rscale_x = math.fabs(cdelt1) / scale_x
-    rscale_y = math.fabs(cdelt2) / scale_y
-
-    # Figure out rotation relative to our orientation
-    rrot_dx, rrot_dy = xrot - xrot_ref, yrot - yrot_ref
-
-    # Choose Y rotation as default
-    rrot_deg = rrot_dy
-
-    res = Bunch.Bunch(rscale_x=rscale_x, rscale_y=rscale_y,
-                      rrot_deg=rrot_deg)
-    return res
+    return Bunch.Bunch(rscale_x=scale_x, rscale_y=scale_y,
+                       rrot_deg=-rot_deg, flip_x=flip_x)
 
 
 def simple_wcs(px_x, px_y, ra_deg, dec_deg, px_scale_deg_px, rot_deg,
@@ -415,6 +432,12 @@ def simple_wcs(px_x, px_y, ra_deg, dec_deg, px_scale_deg_px, rot_deg,
     pc = np.array([[cpa, spa], [-spa, cpa]])
     # b) counter clockwise
     #pc = np.array([[cpa, -spa], [spa, cpa]])
+
+    # The scales are those of the pixel axes, but CDELT applies to the axes
+    # after the rotation, so allow for that if they are different
+    scale_x, scale_y = np.abs(cdelt)
+    pc[0, 1] *= scale_y / scale_x
+    pc[1, 0] *= scale_x / scale_y
 
     #cd = pc * cdelt
 

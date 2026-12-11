@@ -81,6 +81,38 @@ since 7.8.0 (unreleased)
   added support for the layout of files from the Roman Space Telescope.
   The packages needed can be installed with the new ``asdf`` optional
   dependency (``pip install ginga[asdf]``).
+- The rotation and scale of an image are now measured using its WCS,
+  instead of being calculated from some of the keywords in its header:
+
+  - the Pick plugin (star size), the WCSMatch, Mosaic and Collage plugins
+    now work with images whose WCS is not made from a header (e.g. GWCS)
+  - fixed wrong results for images with a ``CROTA2`` keyword, pixels that
+    are not square, a ``LONPOLE`` other than 180, units other than degrees,
+    or some of the ``CD`` or ``CDELT`` keywords left out
+  - ``get_xy_rotation_and_scale()`` and ``get_rotation_and_scale()`` in
+    ``ginga.util.wcs`` take an image (preferred) or a header, and optionally
+    the point at which to measure.  The scales are the sizes of a pixel along
+    the X and Y axes of the image, and an error is raised if there is no
+    usable WCS.  New functions ``get_orientation()`` and
+    ``get_relative_matrix()`` give more detail, and the WCS wrappers have
+    methods for these.
+  - ``simple_wcs()`` makes the correct WCS for a rotated image whose pixels
+    are not square
+
+- Mosaics: if the reference image is skewed by more than the ``skew_limit``
+  setting (in either direction; formerly only one), the 'simple' method now
+  logs a warning that estimates how far tiles may be misplaced, instead of
+  refusing to make the mosaic.  The 'warp' method allows for skew.
+- The Mosaic plugin loads the first image and makes the mosaic image in a
+  background thread, so the GUI no longer freezes for several seconds when
+  files are dropped to start a mosaic with a large field of view.  Starting
+  the plugin no longer replaces the image shown in the channel with an empty
+  mosaic: the mosaic is made when the first files are dropped, oriented like
+  the image shown then.  Files dropped while others are still being loaded
+  or mosaiced are added to the same mosaic.
+- Fixed the WCSMatch plugin rotating images in the wrong direction, so that
+  they were not aligned if the image in the reference channel and the others
+  had different orientations.  It also allows for flipped axes.
 
 
 ver 7.8.0 (2026.12.08)

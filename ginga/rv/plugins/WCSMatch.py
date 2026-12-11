@@ -31,9 +31,13 @@ Currently, there is no way to limit the channels that are affected
 by the plugin.
 
 """
+import numpy as np
+
 from ginga import GingaPlugin
 from ginga.gw import Widgets
 from ginga.util import wcs
+from ginga.util.wcsmod.common import (WCSError, get_matrix_rotation,
+                                      wrap_angle)
 from ginga.misc import Bunch
 from ginga.locale.localize import _tr
 
@@ -267,7 +271,14 @@ class WCSMatch(GingaPlugin.GlobalPlugin):
 
         # get native scale relative to reference image
         image = chviewer.get_image()
-        ort = wcs.get_relative_orientation(image, self.ref_image)
+        if image is None:
+            return
+        try:
+            ort = wcs.get_relative_orientation(image, self.ref_image)
+        except WCSError as e:
+            self.logger.warning("can't match scale of channel '%s': %s" % (
+                chinfo.name, str(e)))
+            return
         self.logger.info("scale for channel '%s' relative to ref image "
                          "%f,%f" % (chinfo.name, ort.rscale_x, ort.rscale_y))
 
@@ -286,7 +297,12 @@ class WCSMatch(GingaPlugin.GlobalPlugin):
             image = chinfo2.fitsimage.get_image()
             if image is None:
                 continue
-            ort = wcs.get_relative_orientation(image, self.ref_image)
+            try:
+                ort = wcs.get_relative_orientation(image, self.ref_image)
+            except WCSError as e:
+                self.logger.warning("can't match scale for channel '%s': %s" % (
+                    chinfo2.name, str(e)))
+                continue
 
             new_scale_x, new_scale_y = (ort.rscale_x * chg_x,
                                         ort.rscale_y * chg_y)
@@ -328,37 +344,60 @@ class WCSMatch(GingaPlugin.GlobalPlugin):
         finally:
             self._cur_opn_viewer = None
 
+    def _get_matching_rotation(self, viewer, ref_viewer):
+        """Get the rotation for `viewer` that makes its image have the same
+        orientation on the screen as that in `ref_viewer`.
+        """
+        image = viewer.get_image()
+        matrix = wcs.get_relative_matrix(image, ref_viewer.get_image())
+
+        def get_transform(v):
+            # the order in which a viewer does these: scale, flip, swap
+            # (and then rotate)
+            flip_x, flip_y, swap_xy = v.get_transforms()
+            mat = np.diag(v.get_scale_xy()[:2])
+            mat = np.dot(np.diag((-1.0 if flip_x else 1.0,
+                                  -1.0 if flip_y else 1.0)), mat)
+            return mat[::-1] if swap_xy else mat
+
+        # convert offsets in pixels of the image to those on the screen
+        # (except for rotation), as in the reference viewer and in this one
+        ref_mat = np.dot(get_transform(ref_viewer), matrix)
+        mat = get_transform(viewer)
+
+        if np.linalg.det(ref_mat) * np.linalg.det(mat) > 0:
+            rot_deg = get_matrix_rotation(np.dot(ref_mat, np.linalg.inv(mat)))
+        else:
+            # One is the mirror image of the other, so we can't match both
+            # axes: match the direction of north
+            north = np.linalg.solve(wcs.get_orientation(image).matrix,
+                                    (0.0, 1.0))
+            ref_x, ref_y = np.dot(ref_mat, north)
+            x, y = np.dot(mat, north)
+            rot_deg = np.degrees(np.arctan2(ref_y, ref_x) - np.arctan2(y, x))
+
+        return ref_viewer.get_rotation() + float(wrap_angle(rot_deg))
+
     def rotate_all_relative(self, chviewer, chinfo):
-        if self.ref_image is None:
+        if self.ref_image is None or chviewer.get_image() is None:
             return
-
-        # get native scale relative to reference image
-        image = chviewer.get_image()
-        if self.ref_image is None:
-            return
-        ort = wcs.get_relative_orientation(image, self.ref_image)
-        self.logger.info("rotation for channel '%s' relative to ref image "
-                         "%f" % (chinfo.name, ort.rrot_deg))
-
-        rot_deg = chviewer.get_rotation()
-
-        chg_rot_deg = rot_deg + ort.rrot_deg
-        self.logger.info("rotation changed for channel '%s' by %f" % (
-            chinfo.name, chg_rot_deg))
 
         # for all other channels except ours
         chnames = self.get_other_channels(chinfo.name)
         for chname in chnames:
             chinfo2 = self.fv.get_channel(chname)
-
-            # Get relative rotation of their image
-            image = chinfo2.fitsimage.get_image()
-            if image is None:
+            if chinfo2.fitsimage.get_image() is None:
                 continue
-            ort = wcs.get_relative_orientation(image, self.ref_image)
+
+            try:
+                new_rot_deg = self._get_matching_rotation(chinfo2.fitsimage,
+                                                          chviewer)
+            except WCSError as e:
+                self.logger.warning("can't match rotation for channel '%s': "
+                                    "%s" % (chinfo2.name, str(e)))
+                continue
 
             # Apply that rotation
-            new_rot_deg = ort.rrot_deg + chg_rot_deg
             self.logger.info("changing rot for channel '%s' to %f" % (
                 chinfo2.name, new_rot_deg))
             chinfo2.fitsimage.rotate(new_rot_deg)
@@ -426,6 +465,9 @@ class WCSMatch(GingaPlugin.GlobalPlugin):
         self._cur_opn_viewer = chviewer
         try:
             self.transform_all_relative(chviewer, chinfo)
+            if self._match['rotation']:
+                # flipping an axis changes the rotation needed
+                self.rotate_all_relative(chviewer, chinfo)
 
         finally:
             self._cur_opn_viewer = None

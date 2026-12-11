@@ -26,8 +26,10 @@ To avoid this, you must configure your session such that your Ginga data cache
 is sufficiently large (see "Customizing Ginga" in the manual).
 
 To create a new mosaic, set the FOV and drag files onto the display window.
-Images must have a working WCS.  The first image's WCS will be used to orient
-the other tiles.
+Images must have a working WCS.  The mosaic is made when the first files
+are dropped, oriented like the image shown in the channel then (or, if there
+is none, like the first image dropped).  Files dropped later are added to
+it, until "New Mosaic" is pressed.
 
 **Controls**
 
@@ -69,6 +71,7 @@ import threading
 import numpy as np
 
 from ginga.AstroImage import AstroImage
+from ginga.misc.Bunch import Bunch
 from ginga.util import wcs, dp
 from ginga.util.io import io_fits
 from ginga.util.mosaic import ImageMosaicer, MosaicInterrupted
@@ -110,13 +113,10 @@ class Mosaic(GingaPlugin.LocalPlugin):
 
         self.ev_intr = threading.Event()
         self.lock = threading.RLock()
-        self.read_elapsed = 0.0
-        self.process_elapsed = 0.0
-        self.ingest_count = 0
-        # holds processed images to be inserted into mosaic image
-        self.images = []
-        self.total_files = 0
-        self.num_groups = 0
+        # held while the mosaic is being made or added to, so that files
+        # dropped while that happens wait for it
+        self.mosaic_lock = threading.Lock()
+        self.load_time = 0.0
         # can set this to annotate images with a specific
         # value drawn from the FITS kwd
         self.ann_fits_kwd = self.settings.get('ann_fits_kwd', None)
@@ -314,6 +314,7 @@ class Mosaic(GingaPlugin.LocalPlugin):
         the parameter image
         """
         old_mosaic = self.mosaicer.baseimage
+        self.update_status("Making the mosaic image...")
         img_mosaic = self.mosaicer.prepare_mosaic(ref_image)
 
         if img_mosaic is not old_mosaic:
@@ -352,13 +353,9 @@ class Mosaic(GingaPlugin.LocalPlugin):
             # Add canvas layer
             p_canvas.add(self.canvas, tag=self.layertag)
 
-        # image loaded in channel is used as initial reference image,
-        # if there is one
-        ref_image = self.fitsimage.get_image()
-        if ref_image is not None:
-            self.prepare_mosaic(ref_image)
-        else:
-            self.mosaicer.reset()
+        # the mosaic is made when files are dropped (with the image shown
+        # in the channel then, if there is one, as its reference image)
+        self.mosaicer.reset()
 
         self.resume()
 
@@ -403,7 +400,9 @@ class Mosaic(GingaPlugin.LocalPlugin):
     def allow_expand_cb(self, widget, tf):
         self.settings.set(allow_expand=tf)
 
-    def load_tiles(self, paths, image_loader=None, preprocess=None):
+    def load_tiles(self, job, paths, image_loader=None, preprocess=None):
+        """Load ``paths`` (in a non-GUI thread), for the files dropped
+        described by ``job``; the last group loaded starts mosaicing."""
         self.fv.assert_nongui_thread()
 
         if image_loader is None:
@@ -455,7 +454,7 @@ class Mosaic(GingaPlugin.LocalPlugin):
                                 image = preprocess(image)
 
                             with self.lock:
-                                self.images.append(image)
+                                job.images.append(image)
 
                     finally:
                         opener.close()
@@ -468,21 +467,25 @@ class Mosaic(GingaPlugin.LocalPlugin):
                         image = preprocess(image)
 
                     with self.lock:
-                        self.images.append(image)
+                        job.images.append(image)
+
+                with self.lock:
+                    job.num_loaded += 1
+                    self.update_progress(job.num_loaded / job.num_files)
 
         finally:
             with self.lock:
-                self.num_groups -= 1
-                if self.num_groups <= 0:
-                    images, self.images = self.images, []
-                    self.fv.gui_do(self.finish_mosaic, images)
+                job.num_groups -= 1
+                done = job.num_groups <= 0
+            if done:
+                self.fv.gui_do(self.finish_mosaic, job)
 
-    def finish_mosaic(self, images):
+    def finish_mosaic(self, job):
         self.fv.assert_gui_thread()
 
         self.update_status("mosaicing images...")
-        self.load_time = time.time() - self.start_time
-        self.logger.info("num images={}".format(len(images)))
+        job.load_time = time.time() - job.start_time
+        self.logger.info("num images={}".format(len(job.images)))
 
         if self.ev_intr.is_set():
             self.update_status("mosaicing cancelled!")
@@ -491,14 +494,17 @@ class Mosaic(GingaPlugin.LocalPlugin):
 
         self.w.eval_pgs.set_value(0.0)
         # leave the Stop button enabled: mosaicing can take a while
-        self.fv.nongui_do(self._mosaic_images, images)
+        self.fv.nongui_do(self._mosaic_images, job)
 
-    def _mosaic_images(self, images):
-        """Mosaic ``images`` (in a non-GUI thread), handling a stop by the
-        user or an error."""
+    def _mosaic_images(self, job):
+        """Mosaic the images loaded for ``job`` (in a non-GUI thread),
+        handling a stop by the user or an error."""
         self.fv.assert_nongui_thread()
+        images = job.images
         try:
-            self.mosaicer.mosaic(images, ev_intr=self.ev_intr)
+            with self.mosaic_lock:
+                self.load_time = job.load_time
+                self.mosaicer.mosaic(images, ev_intr=self.ev_intr)
 
         except MosaicInterrupted:
             self.update_status("mosaicing stopped!")
@@ -554,32 +560,71 @@ class Mosaic(GingaPlugin.LocalPlugin):
         if image_loader is None:
             image_loader = self.fv.load_image
 
+        if len(paths) == 0:
+            return
+
         if new_mosaic:
             self.reset()
 
-        # Initialize progress bar
-        self.total_files = len(paths)
-        if self.total_files == 0:
+        self.ev_intr.clear()
+        self.init_progress()
+        self.update_status("Loading images...")
+        # what is needed to load and mosaic these files (several sets of
+        # files can be in progress, if they are dropped quickly)
+        job = Bunch(images=[], num_groups=0, start_time=time.time(),
+                    load_time=0.0, num_files=len(paths), num_loaded=0)
+        # the image shown in the channel orients a new mosaic
+        ref_image = None
+        if self.mosaicer.baseimage is None:
+            ref_image = self.fitsimage.get_image()
+
+        # loading the first image and allocating the mosaic (which can
+        # be very large) takes too long to do in the GUI thread
+        self.fv.nongui_do(self._start_mosaic, job, paths, ref_image, name,
+                          image_loader, preprocess)
+
+    def _start_mosaic(self, job, paths, ref_image, name, image_loader,
+                      preprocess):
+        """Prepare the mosaic for ``paths`` if needed and start loading
+        them (in a non-GUI thread)."""
+        self.fv.assert_nongui_thread()
+        with self.mosaic_lock:
+            ok = self.fv.error_wrap(self._prepare_for, paths[0], ref_image,
+                                    name, image_loader)
+        if not ok:
+            self.update_status("error mosaicing")
+            self.end_progress()
             return
 
-        self.ingest_count = 0
-        self.images = []
-        self.ev_intr.clear()
-        self.process_elapsed = 0.0
-        self.init_progress()
-        self.start_time = time.time()
+        num_threads = self.settings.get('num_threads', 4)
+        groups = dp.split_n(paths, num_threads)
+        job.num_groups = len(groups)
+        self.logger.info("num groups=%d" % (job.num_groups))
 
-        image = image_loader(paths[0])
-        time_intr1 = time.time()
+        self.update_status("Loading images...")
+        for group in groups:
+            self.fv.nongui_do(self.load_tiles, job, group,
+                              image_loader=image_loader, preprocess=preprocess)
 
-        max_center_deg_delta = self.settings.get('max_center_deg_delta', None)
-
+    def _prepare_for(self, path, ref_image, name, image_loader):
+        """Make the mosaic, if there is none, oriented like ``ref_image``
+        or else like the image at ``path`` (in a non-GUI thread, holding
+        ``mosaic_lock``)."""
         img_mosaic = self.mosaicer.baseimage
+        max_center_deg_delta = self.settings.get('max_center_deg_delta', None)
+        if img_mosaic is None and ref_image is not None:
+            self.prepare_mosaic(ref_image, name=name)
+            return True
+        if img_mosaic is not None and max_center_deg_delta is None:
+            return True
+
+        image = image_loader(path)
+
         # If there is no current mosaic then prepare a new one
-        if new_mosaic or img_mosaic is None:
+        if img_mosaic is None:
             img_mosaic = self.prepare_mosaic(image, name=name)
 
-        elif max_center_deg_delta is not None:
+        else:
             # get our center position
             ctr_x, ctr_y = img_mosaic.get_center()
             ra1_deg, dec1_deg = img_mosaic.pixtoradec(ctr_x, ctr_y)
@@ -593,23 +638,10 @@ class Mosaic(GingaPlugin.LocalPlugin):
                                           ra2_deg, dec2_deg)
             # if distance is greater than trip setting, start a new mosaic
             if dist > max_center_deg_delta:
-                self.reset()
+                self.fv.gui_call(self.reset)
                 self.prepare_mosaic(image, name=name)
 
-        self.update_status("Loading images...")
-
-        time_intr2 = time.time()
-        self.process_elapsed += time_intr2 - time_intr1
-
-        num_threads = self.settings.get('num_threads', 4)
-        groups = dp.split_n(paths, num_threads)
-        with self.lock:
-            self.num_groups = len(groups)
-        self.logger.info("num groups=%d" % (self.num_groups))
-
-        for group in groups:
-            self.fv.nongui_do(self.load_tiles, group,
-                              image_loader=image_loader, preprocess=preprocess)
+        return True
 
     def set_fov_cb(self, w):
         fov_str = w.get_text()

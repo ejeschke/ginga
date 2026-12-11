@@ -108,6 +108,9 @@ class StarlinkWCS(common.BaseWCS):
             except (KeyError, TypeError, ValueError):
                 self._lon_ref = 180.0
 
+    def get_sky_axes(self):
+        return self._lonlat
+
     def _check(self):
         if self.wcs is None:
             raise common.WCSError("No usable WCS")

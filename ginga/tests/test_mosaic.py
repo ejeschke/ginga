@@ -1,6 +1,7 @@
 """Tests of ginga.util.mosaic.ImageMosaicer."""
 
 import logging
+from unittest import mock
 
 import numpy as np
 import pytest
@@ -25,7 +26,7 @@ def _tile(dec_off, value, dtype):
     return img
 
 
-def _mosaic(tiles, **kwds):
+def _mosaic(tiles, logger=logger, **kwds):
     mosaicer = ImageMosaicer(logger)
     mosaicer.get_settings().set(fov_deg=0.05, **kwds)
     return mosaicer, mosaicer.mosaic(tiles)
@@ -152,3 +153,122 @@ def test_plugin_mosaic_from_nongui_thread():
     assert args == (plugin.mosaic, ['a.fits', 'b.fits'])
     assert kwargs == dict(new_mosaic=True, name=None, image_loader=None,
                           preprocess=None)
+
+
+# ---- Orientation of the tiles ----
+
+def _star_tile(radec, keywordless=False, **kwds):
+    """A tile with a star at `radec`."""
+    from ginga.tests.test_orientation import make_image, make_keywordless
+
+    image = (make_keywordless if keywordless else make_image)(**kwds)
+    x, y = image.radectopix(*radec)
+    ht, wd = image.get_data().shape
+    yi, xi = np.mgrid[:ht, :wd]
+    image.set_data(1000.0 * np.exp(-((xi - x)**2 + (yi - y)**2) / 18.0))
+    return image
+
+
+def _orientations():
+    from ginga.tests.test_orientation import S, make_cd
+    return {
+        'rotated': make_cd(30),
+        '180': dict(CD1_1=S, CD1_2=0.0, CD2_1=0.0, CD2_2=-S),
+        'mirrored': make_cd(0, parity=1),
+        'mirrored and rotated': make_cd(30, parity=1),
+        'crota': dict(CDELT1=-S, CDELT2=S, CROTA2=30.0),
+        'lonpole': dict(LONPOLE=150.0, **make_cd(0)),
+        'smaller pixels': make_cd(30, scale_x=S / 2, scale_y=S / 2),
+        'not square': make_cd(30, scale_y=2 * S),
+        'not from keywords': dict(keywordless=True, **make_cd(30)),
+    }
+
+
+def _centroid(data):
+    data = np.nan_to_num(data.astype(float))
+    yi, xi = np.indices(data.shape)
+    return ((data * xi).sum() / data.sum(), (data * yi).sum() / data.sum())
+
+
+RADEC = (150.005, 20.004)
+
+
+@pytest.mark.parametrize('method', ['simple', 'warp'])
+@pytest.mark.parametrize('name', list(_orientations()))
+@pytest.mark.parametrize('as_ref', [False, True])
+def test_orientation(method, name, as_ref):
+    """A star is in the right place in the mosaic."""
+    from ginga.tests.test_orientation import make_cd
+
+    tiles = [_star_tile(RADEC, **_orientations()[name])]
+    if not as_ref:
+        # the reference image is a small one without a star
+        blank = _star_tile(RADEC, **make_cd(0))
+        blank.set_data(np.zeros((2, 2)))
+        tiles.insert(0, blank)
+    _, img = _mosaic(tiles, mosaic_method=method, alpha_layer=True)
+    x, y = _centroid(img._get_data()[..., 0])
+    # ('simple' places tiles to the nearest pixel)
+    np.testing.assert_allclose((x, y), img.radectopix(*RADEC), rtol=0,
+                               atol=0.1 if method == 'warp' else 0.8)
+
+
+@pytest.mark.parametrize('method', ['simple', 'warp'])
+@pytest.mark.parametrize('name', list(_orientations()))
+@pytest.mark.parametrize('ref_keywordless', [False, True])
+def test_collage_orientation(method, name, ref_keywordless):
+    """A star is in the right place in the collage."""
+    from ginga.tests.test_orientation import make_cd
+    from ginga.util.mosaic import CanvasMosaicer
+
+    ref = _star_tile(RADEC, keywordless=ref_keywordless, **make_cd(0))
+    tiles = [_star_tile(RADEC, **_orientations()[name]) for i in range(4)]
+    collager = CanvasMosaicer(logger)
+    collager.get_settings().set(collage_method=method, num_threads=2)
+    collager.prepare_mosaic(ref)
+    for tile in tiles:
+        img = collager.transform_image(tile)
+        data = img._get_data()
+        x, y = _centroid(data if data.ndim == 2 else data[..., 0])
+        xpos, ypos = img.get_list('xpos', 'ypos')
+        np.testing.assert_allclose((x + xpos, y + ypos),
+                                   ref.radectopix(*RADEC), rtol=0, atol=0.6)
+
+
+def test_trim():
+    from ginga.tests.test_orientation import make_cd
+
+    tile = _star_tile(RADEC, **make_cd(0, parity=1))
+    _, img = _mosaic([tile], trim_px=5)
+    np.testing.assert_allclose(_centroid(img._get_data()[..., 0]),
+                               img.radectopix(*RADEC), rtol=0, atol=0.6)
+
+
+def test_mosaic_inline():
+    from ginga.tests.test_orientation import S, make_cd
+    from ginga.util.mosaic import mosaic_inline
+
+    base = dp.create_blank_image(150.0, 20.0, 0.02, (S, S), 0.0,
+                                 cdbase=[-1, 1], logger=logger)
+    base.minval = base.maxval = 0
+    mosaic_inline(base, [_star_tile(RADEC, **make_cd(30))])
+    np.testing.assert_allclose(_centroid(base._get_data()),
+                               base.radectopix(*RADEC), rtol=0, atol=0.8)
+
+
+@pytest.mark.parametrize('skew', [-0.02, 0.02])
+def test_skew_limit(skew):
+    """The 'simple' method warns about a skewed reference image."""
+    from ginga.tests.test_orientation import S
+
+    kwds = dict(CD1_1=-S, CD1_2=S * skew, CD2_1=0.0, CD2_2=S)
+    logger = mock.Mock()
+    _mosaic([_star_tile(RADEC, **kwds)], logger=logger)
+    logger.warning.assert_called_once()
+    assert 'skewed by 1.146 deg' in logger.warning.call_args[0][0]
+    logger = mock.Mock()
+    _mosaic([_star_tile(RADEC, **kwds)], skew_limit=1.2, logger=logger)
+    logger.warning.assert_not_called()
+    _, img = _mosaic([_star_tile(RADEC, **kwds)], mosaic_method='warp')
+    np.testing.assert_allclose(_centroid(img._get_data()[..., 0]),
+                               img.radectopix(*RADEC), rtol=0, atol=0.6)

@@ -2,6 +2,8 @@
 # This is open-source software licensed under a BSD license.
 # Please see the file LICENSE.txt for details.
 #
+import copy
+
 import numpy as np
 
 import astropy.wcs as pywcs
@@ -83,6 +85,31 @@ class AstropyWCS(common.BaseWCS):
         except Exception as e:
             self.logger.error("Error making WCS object: %s" % (str(e)))
             self.wcs = None
+
+    def copy(self):
+        # NOTE: self.wcs may not be made from the header
+        other = self.__class__(self.logger)
+        other.header = self.header
+        other.coordsys = self.coordsys
+        other.wcs = copy.deepcopy(self.wcs)
+        return other
+
+    def get_sky_axes(self):
+        if isinstance(self.wcs, pywcs.WCS):
+            self.wcs.wcs.set()
+            axes = (self.wcs.wcs.lng, self.wcs.wcs.lat)
+            return None if min(axes) < 0 else axes
+
+        if self.wcs is None:
+            return None
+        wcs = self._get_low_level_wcs()
+        for name, info in wcs.world_axis_object_classes.items():
+            if info[0] is coordinates.SkyCoord:
+                axes = {comp[1]: axis for axis, comp in
+                        enumerate(wcs.world_axis_object_components)
+                        if comp[0] == name}
+                return axes[0], axes[1]
+        return None
 
     def _get_low_level_wcs(self):
         # a "high level" WCS object doesn't necessarily have the methods that

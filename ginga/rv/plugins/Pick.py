@@ -1552,9 +1552,9 @@ class Pick(GingaPlugin.LocalPlugin):
 
             # Calculate star size from pixel pitch
             try:
-                header = image.get_header()
                 ((xrot, yrot),
-                 (cdelt1, cdelt2)) = wcs.get_xy_rotation_and_scale(header)
+                 (cdelt1, cdelt2)) = wcs.get_xy_rotation_and_scale(
+                     image, x=pt2[0], y=pt2[1])
 
                 starsize = self.iqcalc.starsize(qs.fwhm_x, cdelt1,
                                                 qs.fwhm_y, cdelt2)

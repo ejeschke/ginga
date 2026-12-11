@@ -7,6 +7,7 @@
 import collections
 import concurrent.futures
 import math
+import threading
 import time
 
 import numpy as np
@@ -14,6 +15,8 @@ import numpy as np
 from ginga import AstroImage, trcalc
 from ginga.util import wcs, loader, dp, iqcalc
 from ginga.util.io import io_fits
+from ginga.util.wcsmod.common import (WCSError, decompose_matrix,
+                                      wrap_angle)
 from ginga.misc import Callback, Settings
 
 
@@ -210,6 +213,130 @@ def rotate_tile(data_np, theta_deg):
     return newdata
 
 
+def orient_tile(data_np, matrix, alpha=None, logger=None):
+    """Scale, flip and rotate ``data_np`` to match a reference image.
+
+    Operations that would move the corners of the tile by less than half a
+    pixel are not done.
+
+    Parameters
+    ----------
+    data_np : numpy ndarray
+        The data of the tile
+
+    matrix : numpy ndarray
+        A (2, 2) array that converts an offset in pixels of the tile to one
+        in pixels of the reference image (see
+        `~ginga.util.wcsmod.common.BaseWCS.get_relative_matrix`)
+
+    alpha : scalar value or `None` (optional, defaults to `None`)
+        If not `None`, then an alpha layer with this value is added if the
+        tile has to be rotated (it is 0 for pixels outside of the input)
+
+    Returns
+    -------
+    Returns a 2-tuple (data_out, (x, y)).  ``(x, y)`` is the position in
+    ``data_np`` of the center pixel (as `ginga.trcalc.get_center` gives it)
+    of ``data_out``.  Pixels of ``data_out`` outside of the input are zero.
+    """
+    scale_x, scale_y, flip_x, rot_deg = decompose_matrix(matrix)
+    ht, wd = data_np.shape[:2]
+
+    # scale if necessary to scale of reference image
+    new_wd, new_ht = wd * scale_x, ht * scale_y
+    if abs(new_wd - wd) >= 0.5 or abs(new_ht - ht) >= 0.5:
+        if logger is not None:
+            logger.debug("scaling piece by x(%f), y(%f)" % (scale_x, scale_y))
+        data_np, _ = trcalc.get_scaled_cutout_wdht(
+            data_np, 0, 0, wd - 1, ht - 1, max(1, round(new_wd)),
+            max(1, round(new_ht)), logger=logger)
+    s_ht, s_wd = data_np.shape[:2]
+
+    # rotating by 180 degrees is the same as flipping both axes
+    half_diag = math.hypot(s_wd, s_ht) / 2.0
+
+    def is_small(deg):
+        return abs(math.radians(wrap_angle(deg))) * half_diag < 0.5
+
+    flip_y = False
+    if is_small(rot_deg - 180.0):
+        flip_x, flip_y, rot_deg = not flip_x, True, 0.0
+
+    if flip_x or flip_y:
+        data_np = trcalc.transform(data_np, flip_x=flip_x, flip_y=flip_y)
+
+    # the center pixel doesn't move when rotated, so find which it is
+    x, y = trcalc.get_center(data_np)
+    if flip_x:
+        x = s_wd - 1 - x
+    if flip_y:
+        y = s_ht - 1 - y
+
+    def unscale(i, scale):
+        # (allows for how trcalc samples the data)
+        return min((i + 0.5) * scale - 0.5, i * scale)
+
+    x, y = unscale(x, wd / s_wd), unscale(y, ht / s_ht)
+
+    if not is_small(rot_deg):
+        if logger is not None:
+            logger.debug("rotating piece by %f deg" % (rot_deg))
+        if alpha is not None:
+            data_np = trcalc.add_alpha(data_np, alpha=alpha)
+        # (this rotates clockwise)
+        data_np = rotate_tile(data_np, -rot_deg)
+
+    return data_np, (x, y)
+
+
+def _get_reference(image):
+    """Get the point of ``image`` to use as the reference for a mosaic.
+
+    This is the reference point of its header, if its WCS is made from that,
+    or otherwise the center of the image.
+
+    Returns (ra_deg, dec_deg, x, y).
+    """
+    axes = image.wcs.get_sky_axes()
+    if axes is None:
+        raise WCSError("No sky coordinates in the WCS of the reference image")
+
+    def get_radec(sky):
+        if axes[0] > axes[1]:
+            # (latitude is first)
+            return sky[1], sky[0]
+        return sky[0], sky[1]
+
+    try:
+        kwds = image.get_keywords_list('CRVAL1', 'CRVAL2', 'CRPIX1', 'CRPIX2')
+        sky, pix = kwds[:2], (float(kwds[2]) - 1.0, float(kwds[3]) - 1.0)
+        # NOTE: some files have a header that just approximates the WCS
+        if np.allclose(image.radectopix(*sky), pix, rtol=0, atol=0.01):
+            return get_radec(sky) + pix
+    except (KeyError, ValueError, TypeError, WCSError):
+        pass
+
+    wd, ht = image.get_size()
+    pix = ((wd - 1) / 2.0, (ht - 1) / 2.0)
+    return get_radec(image.pixtoradec(*pix)) + pix
+
+
+class _ThreadWCS:
+    """Gives each thread its own copy of a WCS, because astropy's is not safe
+    to share between threads."""
+
+    def __init__(self, wcs):
+        self._lock = threading.Lock()
+        self._local = threading.local()
+        self._wcs = wcs.copy()
+
+    def get(self):
+        if not hasattr(self._local, 'wcs'):
+            with self._lock:
+                self._local.wcs = self._wcs.copy()
+        return self._local.wcs
+
+
 def _map_ordered(fn, items, num_threads, ev_intr=None):
     """Call ``fn(item)`` for each of ``items`` in a pool of ``num_threads``
     threads, yielding the results in the order of ``items``.
@@ -262,13 +389,6 @@ def mosaic_inline(baseimage, imagelist, bg_ref=None, trim_px=None,
     """Drops new images into the image `baseimage` (if there is room),
     relocating them according the WCS between the two images.
     """
-    # Get our own (mosaic) rotation and scale
-    header = baseimage.get_header()
-    ((xrot_ref, yrot_ref),
-     (cdelt1_ref, cdelt2_ref)) = wcs.get_xy_rotation_and_scale(header)
-
-    scale_x, scale_y = math.fabs(cdelt1_ref), math.fabs(cdelt2_ref)
-
     # drop each image in the right place in the new data array
     mydata = baseimage._get_data()
 
@@ -310,66 +430,20 @@ def mosaic_inline(baseimage, imagelist, bg_ref=None, trim_px=None,
             baseimage.maxval = max(baseimage.maxval, maxval)
             baseimage.minval = min(baseimage.minval, minval)
 
-        # Get rotation and scale of piece
-        header = image.get_header()
-        ((xrot, yrot),
-         (cdelt1, cdelt2)) = wcs.get_xy_rotation_and_scale(header)
-        baseimage.logger.debug("image(%s) xrot=%f yrot=%f cdelt1=%f "
-                               "cdelt2=%f" % (name, xrot, yrot, cdelt1, cdelt2))
-
-        # scale if necessary
-        # TODO: combine with rotation?
-        if (not np.isclose(math.fabs(cdelt1), scale_x) or
-            not np.isclose(math.fabs(cdelt2), scale_y)):
-            nscale_x = math.fabs(cdelt1) / scale_x
-            nscale_y = math.fabs(cdelt2) / scale_y
-            baseimage.logger.debug("scaling piece by x(%f), y(%f)" % (
-                nscale_x, nscale_y))
-            data_np, (ascale_x, ascale_y) = trcalc.get_scaled_cutout_basic(
-                data_np, 0, 0, wd - 1, ht - 1, nscale_x, nscale_y,
-                logger=baseimage.logger)
-
-        # Rotate piece into our orientation, according to wcs
-        rot_dx, rot_dy = xrot - xrot_ref, yrot - yrot_ref
-
-        flip_x = False
-        flip_y = False
-
-        # Optomization for 180 rotations
-        if (np.isclose(math.fabs(rot_dx), 180.0) or
-            np.isclose(math.fabs(rot_dy), 180.0)):
-            rotdata = trcalc.transform(data_np,
-                                       flip_x=True, flip_y=True)
-            rot_dx = 0.0
-            rot_dy = 0.0
-        else:
-            rotdata = data_np
-
-        # Finish with any necessary rotation of piece
-        if not np.isclose(rot_dy, 0.0):
-            rot_deg = rot_dy
-            baseimage.logger.debug("rotating %s by %f deg" % (name, rot_deg))
-            rotdata = trcalc.rotate(rotdata, rot_deg,
-                                    #rotctr_x=ctr_x, rotctr_y=ctr_y
-                                    logger=baseimage.logger)
-
-        # Flip X due to negative CDELT1
-        if np.sign(cdelt1) != np.sign(cdelt1_ref):
-            flip_x = True
-
-        # Flip Y due to negative CDELT2
-        if np.sign(cdelt2) != np.sign(cdelt2_ref):
-            flip_y = True
-
-        if flip_x or flip_y:
-            rotdata = trcalc.transform(rotdata,
-                                       flip_x=flip_x, flip_y=flip_y)
+        # Transform piece into our orientation and scale, according to wcs
+        x0, y0 = baseimage.radectopix(ra, dec, coords='data')
+        matrix = image.wcs.get_relative_matrix(
+            [ctr_x, ctr_y] + image.revnaxis, baseimage.wcs, (x0, y0))
+        rotdata, (px, py) = orient_tile(data_np, matrix,
+                                        logger=baseimage.logger)
 
         # Get size and data of new image
         ht, wd = rotdata.shape[:2]
         ctr_x, ctr_y = trcalc.get_center(rotdata)
 
         # Find location of image piece (center) in our array
+        trim = trim_px if trim_px else 0
+        ra, dec = image.pixtoradec(px + trim, py + trim, coords='data')
         x0, y0 = baseimage.radectopix(ra, dec, coords='data')
 
         # Merge piece as closely as possible into our array
@@ -401,6 +475,8 @@ def mosaic_inline(baseimage, imagelist, bg_ref=None, trim_px=None,
             # <-- Resize our data array to allow the new image
 
             # determine amount to pad expansion by
+            _, (scale_x, scale_y) = wcs.get_xy_rotation_and_scale(baseimage)
+            scale_x = math.fabs(scale_x)
             expand_x = max(int(expand_pad_deg / scale_x), 0)
             expand_y = max(int(expand_pad_deg / scale_y), 0)
 
@@ -494,9 +570,8 @@ def mosaic(logger, itemlist, fov_deg=None):
         image0 = loader.load_data(filepath, logger=logger)
         name = filepath
 
-    ra_deg, dec_deg = image0.get_keywords_list('CRVAL1', 'CRVAL2')
-    header = image0.get_header()
-    (rot_deg, cdelt1, cdelt2) = wcs.get_rotation_and_scale(header)
+    ra_deg, dec_deg, x, y = _get_reference(image0)
+    (rot_deg, cdelt1, cdelt2) = wcs.get_rotation_and_scale(image0, x=x, y=y)
     logger.debug("image0 rot=%f cdelt1=%f cdelt2=%f" % (rot_deg,
                                                         cdelt1, cdelt2))
 
@@ -511,10 +586,6 @@ def mosaic(logger, itemlist, fov_deg=None):
                                        fov_deg, px_scale, rot_deg,
                                        cdbase=cdbase,
                                        logger=logger)
-    header = img_mosaic.get_header()
-    (rot, cdelt1, cdelt2) = wcs.get_rotation_and_scale(header)
-    logger.debug("mosaic rot=%f cdelt1=%f cdelt2=%f" % (rot, cdelt1, cdelt2))
-
     logger.debug("Processing '%s' ..." % (name))
     tup = mosaic_inline(img_mosaic, [image0], allow_expand=expand)
     logger.debug("placement %s" % (str(tup)))
@@ -584,8 +655,6 @@ class ImageMosaicer(Callback.Callbacks):
         # these are updated in prepare_mosaic() and represent measurements
         # on the reference image
         self.bg_ref = 0.0
-        self.xrot_ref, self.yrot_ref = 0.0, 0.0
-        self.cdelt1_ref, self.cdelt2_ref = 1.0, 1.0
         self.scale_x = 1.0
         self.scale_y = 1.0
         self.baseimage = None
@@ -622,11 +691,21 @@ class ImageMosaicer(Callback.Callbacks):
         if self.t_['match_bg']:
             self.bg_ref = iqcalc.get_median(data_np)
 
-        header = ref_image.get_header()
-        ra_deg, dec_deg = header['CRVAL1'], header['CRVAL2']
+        ra_deg, dec_deg, x, y = _get_reference(ref_image)
 
-        (rot_deg, cdelt1, cdelt2) = wcs.get_rotation_and_scale(header,
-                                                               skew_threshold=self.t_['skew_limit'])
+        ((rot_x, rot_deg),
+         (cdelt1, cdelt2)) = wcs.get_xy_rotation_and_scale(ref_image, x=x, y=y)
+        # the 'simple' method rotates each tile as a whole, so it can't
+        # follow skew (the 'warp' method takes care of it)
+        skew = math.fabs(wrap_angle(rot_x - rot_deg))
+        if (self.t_['mosaic_method'] != 'warp' and
+                skew > self.t_['skew_limit']):
+            self.logger.warning(
+                "the X and Y axes of the reference image are skewed by "
+                "%.3f deg; tiles may be misplaced by up to %.1f pixels at "
+                "their edges (the 'warp' method corrects for this)" % (
+                    skew, math.radians(skew / 2) *
+                    math.hypot(*ref_image.get_size()) / 2))
         self.logger.debug("ref_image rot=%f cdelt1=%f cdelt2=%f" % (rot_deg,
                                                                     cdelt1, cdelt2))
 
@@ -663,18 +742,8 @@ class ImageMosaicer(Callback.Callbacks):
         else:
             self._covered = None
 
-        header = self.baseimage.get_header()
-
-        # TODO: handle skew (differing rotation for each axis)?
-        (rot_xy, cdelt_xy) = wcs.get_xy_rotation_and_scale(header)
-        self.logger.debug("ref image rot_x=%f rot_y=%f cdelt1=%f cdelt2=%f" % (
-            rot_xy[0], rot_xy[1], cdelt_xy[0], cdelt_xy[1]))
-
-        # Store base image rotation and scale
-        self.xrot_ref, self.yrot_ref = rot_xy
-        self.cdelt1_ref, self.cdelt2_ref = cdelt_xy
-        self.scale_x = math.fabs(cdelt_xy[0])
-        self.scale_y = math.fabs(cdelt_xy[1])
+        # Store base image scale
+        self.scale_x, self.scale_y = px_scale
 
         return self.baseimage
 
@@ -735,76 +804,32 @@ class ImageMosaicer(Callback.Callbacks):
             maxval = np.nanmax(data_np)
             minval = np.nanmin(data_np)
 
-        # Get rotation and scale of piece
-        header = image.get_header()
-        ((xrot, yrot),
-         (cdelt1, cdelt2)) = wcs.get_xy_rotation_and_scale(header)
-        self.logger.debug("image(%s) xrot=%f yrot=%f cdelt1=%f "
-                          "cdelt2=%f" % (name, xrot, yrot, cdelt1, cdelt2))
-
         method = self.t_['mosaic_method']
 
         if method == 'simple':
-            # scale if necessary to scale of reference image
-            if (not np.isclose(math.fabs(cdelt1), self.scale_x) or
-                not np.isclose(math.fabs(cdelt2), self.scale_y)):
-                nscale_x = math.fabs(cdelt1) / self.scale_x
-                nscale_y = math.fabs(cdelt2) / self.scale_y
-                self.logger.debug("scaling piece by x(%f), y(%f)" % (
-                    nscale_x, nscale_y))
-                data_np, (ascale_x, ascale_y) = trcalc.get_scaled_cutout_basic(
-                    data_np, 0, 0, wd, ht, nscale_x, nscale_y,
-                    logger=self.logger)
-
             self.logger.debug("plotting by rotating/flipping image by WCS")
             # CASE 1: simple rotation and flips
-            # Rotate piece into our orientation, according to wcs
-            rot_dx, rot_dy = xrot - self.xrot_ref, yrot - self.yrot_ref
-
-            flip_x = False
-            flip_y = False
-
-            # Optomization for 180 rotations
-            if (np.isclose(math.fabs(rot_dx), 180.0) or
-                np.isclose(math.fabs(rot_dy), 180.0)):
-                rotdata = trcalc.transform(data_np,
-                                           flip_x=True, flip_y=True)
-                rot_dx = 0.0
-                rot_dy = 0.0
-            else:
-                rotdata = data_np
-
             # convert to same type as basedata
-            rotdata = rotdata.astype(dtype)
+            data_np = data_np.astype(dtype)
 
-            # add an alpha layer
-            minv, maxv = trcalc.get_minmax_dtype(rotdata.dtype)
+            # Transform piece into our orientation and scale, according to wcs
+            x0, y0 = ref_wcs.radectopix(ra, dec, coords='data')
+            matrix = image.wcs.get_relative_matrix(
+                [ctr_x, ctr_y] + image.revnaxis, ref_wcs, (x0, y0))
+            minv, maxv = trcalc.get_minmax_dtype(data_np.dtype)
+            rotdata, (px, py) = orient_tile(data_np, matrix, alpha=maxv,
+                                            logger=self.logger)
+            # add an alpha layer, if it doesn't have one already
             rotdata = trcalc.add_alpha(rotdata, alpha=maxv)
 
-            # Finish with any necessary rotation of piece
-            if not np.isclose(rot_dy, 0.0):
-                rot_deg = rot_dy
-                self.logger.debug("rotating %s by %f deg" % (name, rot_deg))
-                rotdata = rotate_tile(rotdata, rot_deg)
-
-            # Flip X due to negative CDELT1
-            if np.sign(cdelt1) != np.sign(self.cdelt1_ref):
-                flip_x = True
-
-            # Flip Y due to negative CDELT2
-            if np.sign(cdelt2) != np.sign(self.cdelt2_ref):
-                flip_y = True
-
-            if flip_x or flip_y:
-                rotdata = trcalc.transform(rotdata,
-                                           flip_x=flip_x, flip_y=flip_y)
-
             # Get size and data of new image
-            ht, wd = rotdata.shape[:2]
             ctr_x, ctr_y = trcalc.get_center(rotdata)
 
             # Find location of image piece (center) in our array
-            x0, y0 = ref_wcs.radectopix(ra, dec, coords='data')
+            trim = self.t_['trim_px'] or 0
+            x0, y0 = ref_wcs.radectopix(
+                *image.pixtoradec(px + trim, py + trim, coords='data'),
+                coords='data')
 
             # Unfortunately we lose a little precision rounding to the
             # nearest pixel--can't be helped with this approach
@@ -1130,13 +1155,8 @@ class CanvasMosaicer(Callback.Callbacks):
         # holds processed images to be inserted into mosaic image
         self.total_images = 0
 
-        # these are updated in prepare_mosaic() and represent measurements
-        # on the reference image
+        # this is updated in prepare_mosaic()
         self.bg_ref = 0.0
-        self.xrot_ref, self.yrot_ref = 0.0, 0.0
-        self.cdelt1_ref, self.cdelt2_ref = 1.0, 1.0
-        self.scale_x = 1.0
-        self.scale_y = 1.0
         self.limits = None
         self.ref_image = None
         # reference image of a new collage, not yet shown in the viewer
@@ -1164,18 +1184,6 @@ class CanvasMosaicer(Callback.Callbacks):
             data_np = ref_image.get_data()
             self.bg_ref = iqcalc.get_median(data_np)
 
-        header = ref_image.get_header()
-
-        # TODO: handle skew (differing rotation for each axis)?
-        (rot_xy, cdelt_xy) = wcs.get_xy_rotation_and_scale(header)
-        self.logger.debug("ref image rot_x=%f rot_y=%f cdelt1=%f cdelt2=%f" % (
-            rot_xy[0], rot_xy[1], cdelt_xy[0], cdelt_xy[1]))
-
-        # Store base image rotation and scale
-        self.xrot_ref, self.yrot_ref = rot_xy
-        self.cdelt1_ref, self.cdelt2_ref = cdelt_xy
-        self.scale_x = math.fabs(cdelt_xy[0])
-        self.scale_y = math.fabs(cdelt_xy[1])
         self.limits = ((0, 0), (0, 0))
 
     def _get_name_tag(self, image):
@@ -1192,15 +1200,9 @@ class CanvasMosaicer(Callback.Callbacks):
         tag = image.get('tag', tag)
         return (name, tag)
 
-    def _ref_wcs(self):
-        """Return the class and a copy of the header of the reference
-        image's WCS, from which each thread makes its own WCS."""
-        header = dict(self.ref_image.get_header().items())
-        return (self.ref_image.wcs.__class__, header)
-
     def _transform(self, image, name, tag, ref):
         """Transform ``image`` to be plotted according to the WCS of the
-        reference image (described by ``ref``, from ``_ref_wcs``).
+        reference image (``ref`` is a `_ThreadWCS` of that).
 
         Only reads the state of the mosaicer, so it can be called from
         several threads.  Returns (new_image, ra, dec, bounds), or `None`.
@@ -1211,11 +1213,7 @@ class CanvasMosaicer(Callback.Callbacks):
             return None
 
         # a WCS of our own: astropy's is not safe to share between threads
-        wcs_class, ref_header = ref
-        ref_wcs = wcs_class(logger=self.logger)
-        ref_wcs.load_header(ref_header)
-
-        ht, wd = data_np.shape[:2]
+        ref_wcs = ref.get()
 
         # If caller asked us to match background of pieces then
         # fix up this data
@@ -1228,68 +1226,25 @@ class CanvasMosaicer(Callback.Callbacks):
         ctr_x, ctr_y = trcalc.get_center(data_np)
         ra, dec = image.pixtoradec(ctr_x, ctr_y, coords='data')
 
-        # Get rotation and scale of piece
         header = image.get_header()
-        ((xrot, yrot),
-         (cdelt1, cdelt2)) = wcs.get_xy_rotation_and_scale(header)
-        self.logger.debug("image(%s) xrot=%f yrot=%f cdelt1=%f "
-                          "cdelt2=%f" % (name, xrot, yrot, cdelt1, cdelt2))
 
         method = self.t_['collage_method']
 
         if method == 'simple':
-            # scale if necessary to scale of reference image
-            if (not np.isclose(math.fabs(cdelt1), self.scale_x) or
-                not np.isclose(math.fabs(cdelt2), self.scale_y)):
-                nscale_x = math.fabs(cdelt1) / self.scale_x
-                nscale_y = math.fabs(cdelt2) / self.scale_y
-                self.logger.debug("scaling piece by x(%f), y(%f)" % (
-                    nscale_x, nscale_y))
-                data_np, (ascale_x, ascale_y) = trcalc.get_scaled_cutout_basic(
-                    data_np, 0, 0, wd, ht, nscale_x, nscale_y,
-                    logger=self.logger)
-
             self.logger.debug("plotting by rotating/flipping image by WCS")
             # CASE 1: simple rotation and flips
-            # Rotate piece into our orientation, according to wcs
-            rot_dx, rot_dy = xrot - self.xrot_ref, yrot - self.yrot_ref
+            # Transform piece into our orientation and scale, according to wcs
+            x0, y0 = ref_wcs.radectopix(ra, dec, coords='data')
+            matrix = image.wcs.get_relative_matrix(
+                [ctr_x, ctr_y] + image.revnaxis, ref_wcs,
+                [x0, y0] + self.ref_image.revnaxis)
 
-            flip_x = False
-            flip_y = False
-
-            # Optomization for 180 rotations
-            if (np.isclose(math.fabs(rot_dx), 180.0) or
-                np.isclose(math.fabs(rot_dy), 180.0)):
-                rotdata = trcalc.transform(data_np,
-                                           flip_x=True, flip_y=True)
-                rot_dx = 0.0
-                rot_dy = 0.0
-            else:
-                rotdata = data_np
-
-            # Finish with any necessary rotation of piece
-            ignore_alpha = False
-            if not np.isclose(rot_dy, 0.0):
-                rot_deg = rot_dy
-                minv, maxv = trcalc.get_minmax_dtype(rotdata.dtype)
-                rotdata = trcalc.add_alpha(rotdata, alpha=maxv)
-                self.logger.debug("rotating %s by %f deg" % (name, rot_deg))
-                rotdata = rotate_tile(rotdata, rot_deg)
-                ignore_alpha = True
-
-            # Flip X due to negative CDELT1
-            if np.sign(cdelt1) != np.sign(self.cdelt1_ref):
-                flip_x = True
-
-            # Flip Y due to negative CDELT2
-            if np.sign(cdelt2) != np.sign(self.cdelt2_ref):
-                flip_y = True
-
-            if flip_x or flip_y:
-                rotdata = trcalc.transform(rotdata,
-                                           flip_x=flip_x, flip_y=flip_y)
+            minv, maxv = trcalc.get_minmax_dtype(data_np.dtype)
+            rotdata, (px, py) = orient_tile(data_np, matrix, alpha=maxv,
+                                            logger=self.logger)
 
             # new wrapper for transformed image
+            ignore_alpha = (rotdata.ndim > data_np.ndim)
             metadata = dict(header=header, ignore_alpha=ignore_alpha)
             new_image = AstroImage.AstroImage(data_np=rotdata, metadata=metadata)
 
@@ -1298,7 +1253,8 @@ class CanvasMosaicer(Callback.Callbacks):
             ctr_x, ctr_y = trcalc.get_center(rotdata)
 
             # Find location of image piece (center) in our array
-            x0, y0 = ref_wcs.radectopix(ra, dec, coords='data')
+            x0, y0 = ref_wcs.radectopix(
+                *image.pixtoradec(px, py, coords='data'), coords='data')
 
             self.logger.debug("Fitting image '%s' into mosaic at %f,%f" % (
                 name, x0, y0))
@@ -1341,7 +1297,7 @@ class CanvasMosaicer(Callback.Callbacks):
         This method is typically called internally.
         """
         name, tag = self._get_name_tag(image)
-        res = self._transform(image, name, tag, self._ref_wcs())
+        res = self._transform(image, name, tag, _ThreadWCS(self.ref_image.wcs))
         if res is None:
             return None
         new_image, ra, dec, bounds = res
@@ -1449,7 +1405,7 @@ class CanvasMosaicer(Callback.Callbacks):
 
         # names and tags are assigned here, in order
         items = [(image,) + self._get_name_tag(image) for image in images]
-        ref = self._ref_wcs()
+        ref = _ThreadWCS(self.ref_image.wcs)
 
         def transform(item):
             return self._transform(item[0], item[1], item[2], ref)

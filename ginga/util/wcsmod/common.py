@@ -288,6 +288,172 @@ class BaseWCS:
 
         raise NotImplementedError
 
+    def copy(self):
+        """
+        Return a copy of this WCS, e.g. for use in another thread.
+        """
+        other = self.__class__(self.logger)
+        other.load_header(self.header if self.header is not None else {})
+        return other
+
+    def get_sky_axes(self):
+        """
+        Return the indexes of the axes of the world coordinates (e.g. those
+        given by `datapt_to_wcspt`) that are the longitude and the latitude
+        as a 2-tuple, or `None` if they are not sky coordinates.
+        """
+        axes = {}
+        for i in range(2):
+            ctype = ''
+            if self.header is not None:
+                ctype = str(self.header.get('CTYPE%d' % (i + 1), '')).upper()
+            name = ctype.split('-')[0]
+            if name == 'RA' or name.endswith(('LON', 'LN')):
+                axes['lon'] = i
+            elif name == 'DEC' or name.endswith(('LAT', 'LT')):
+                axes['lat'] = i
+        if len(axes) != 2:
+            return None
+        return axes['lon'], axes['lat']
+
+    def _get_derivative(self, idxs, coords='data'):
+        """
+        Measure how the world coordinate changes with the first two pixel
+        indexes, at a point.
+
+        Returns
+        -------
+        result : tuple of (lonlat, deriv)
+            For sky coordinates, `lonlat` is the longitude and latitude
+            of the point and `deriv` is a (3, 2) array: the change, in
+            degrees per pixel, of the position on the unit sphere.
+            Otherwise, `lonlat` is `None` and `deriv` is a (2, 2) array: the
+            change of the first two world coordinates.
+        """
+        # the point, and half a pixel either side of it along each axis
+        pts = np.tile(np.asarray(idxs, dtype=float), (5, 1))
+        pts[1:, :2] += ((-0.5, 0.0), (0.5, 0.0), (0.0, -0.5), (0.0, 0.5))
+        world = np.asarray(self.datapt_to_wcspt(pts, coords=coords),
+                           dtype=float)
+
+        def is_valid(deriv):
+            # can't make a 2D image of e.g. a sky and a spectral axis
+            # using just the sky coordinates
+            if not np.all(np.isfinite(deriv)):
+                return False
+            sizes = np.linalg.svd(deriv, compute_uv=False)
+            return sizes[1] > 1e-6 * sizes[0]
+
+        axes = self.get_sky_axes()
+        if axes is not None:
+            lonlat = world[:, list(axes)]
+            lon, lat = np.radians(lonlat.T)
+            vec = np.array((np.cos(lat) * np.cos(lon),
+                            np.cos(lat) * np.sin(lon), np.sin(lat)))
+            deriv = np.degrees(vec[:, (2, 4)] - vec[:, (1, 3)])
+            if is_valid(deriv):
+                return tuple(lonlat[0]), deriv
+
+        world = world[:, :2].T
+        deriv = world[:, (2, 4)] - world[:, (1, 3)]
+        if not is_valid(deriv):
+            raise WCSError("Can't get the orientation from the WCS at "
+                           "{}".format(tuple(idxs)))
+        return None, deriv
+
+    def get_orientation(self, idxs, coords='data'):
+        """
+        Measure the scale and the rotation of the image at a point, using
+        the WCS.
+
+        Parameters
+        ----------
+        idxs : tuple-like
+            A sequence of indexes making up a data coordinate
+
+        coords : 'data' or None, optional, default to 'data'
+            Expresses whether the data coordinate is indexed from zero
+
+        See `pixtoradec` for discussion of the `idxs` and `coords`
+        parameters.
+
+        Returns
+        -------
+        result : `~ginga.misc.Bunch.Bunch`
+            Contains the following items:
+
+            - ``matrix``: a (2, 2) array that converts a small offset in
+              pixels (x, y) to one in degrees to the (east, north)
+            - ``scale_x``, ``scale_y``: the size of a pixel along each axis
+              of the image, in degrees
+            - ``rot_x_deg``, ``rot_y_deg``: the rotation of each axis of
+              the image, in degrees (they are different if the axes are
+              skewed); that of the Y axis is the angle from the Y axis to
+              north, counterclockwise, if the axes are not skewed
+            - ``skew_deg``: the difference of the rotations, in degrees
+            - ``parity``: -1 if east is to the left when north is up (as
+              usual for an image of the sky), 1 if it is to the right
+
+            If the WCS doesn't have sky coordinates, then these are for the
+            first two world coordinates, in their units.
+
+        Raises
+        ------
+        ginga.util.wcsmod.common.WCSError
+            The WCS can't be used at that point.
+        """
+        lonlat, deriv = self._get_derivative(idxs, coords=coords)
+        if lonlat is None:
+            matrix = deriv
+        else:
+            lon, lat = np.radians(lonlat)
+            east = (-np.sin(lon), np.cos(lon), 0.0)
+            north = (-np.sin(lat) * np.cos(lon), -np.sin(lat) * np.sin(lon),
+                     np.cos(lat))
+            matrix = np.dot((east, north), deriv)
+
+        parity = -1 if np.linalg.det(matrix) < 0 else 1
+        scale_x, scale_y = np.hypot(matrix[0], matrix[1])
+        # i.e. matrix = diag(parity, 1) * rotation * diag(scale_x, scale_y)
+        rot_x = np.degrees(np.arctan2(-matrix[1, 0], parity * matrix[0, 0]))
+        rot_y = np.degrees(np.arctan2(parity * matrix[0, 1], matrix[1, 1]))
+
+        return Bunch.Bunch(matrix=matrix, parity=parity,
+                           scale_x=float(scale_x), scale_y=float(scale_y),
+                           rot_x_deg=float(rot_x), rot_y_deg=float(rot_y),
+                           skew_deg=float(wrap_angle(rot_x - rot_y)))
+
+    def get_relative_matrix(self, idxs, ref_wcs, ref_idxs):
+        """
+        Get the matrix that converts a small offset in pixels of this WCS
+        to one in pixels of another WCS.
+
+        Parameters
+        ----------
+        idxs : tuple-like
+            The data coordinate of a point in this WCS (indexed from zero)
+
+        ref_wcs : subclass of `BaseWCS`
+            The other WCS
+
+        ref_idxs : tuple-like
+            The data coordinate in the other WCS, usually of the same point
+            of the sky
+
+        Returns
+        -------
+        matrix : array
+            A (2, 2) array
+            (see `~ginga.util.wcsmod.common.decompose_matrix`).
+        """
+        lonlat, deriv = self._get_derivative(idxs)
+        ref_lonlat, ref_deriv = ref_wcs._get_derivative(ref_idxs)
+        if (lonlat is None) != (ref_lonlat is None):
+            raise WCSError("Only one WCS has sky coordinates")
+        # NOTE: this doesn't use the direction of north, so it is fine at
+        # the poles
+        return np.linalg.lstsq(ref_deriv, deriv, rcond=None)[0]
+
     def get_keyword(self, key):
         return self.header[key]
 
@@ -317,6 +483,40 @@ class BaseWCS:
 
 
 # ---------------- Help functions ---------------- #
+
+def wrap_angle(deg):
+    """Return the angle `deg` in the range -180 <= angle < 180."""
+    return (deg + 180.0) % 360.0 - 180.0
+
+
+def get_matrix_rotation(matrix):
+    """Return the rotation in degrees (counterclockwise) that is closest to
+    the (2, 2) array `matrix`.
+    """
+    return float(np.degrees(np.arctan2(matrix[1, 0] - matrix[0, 1],
+                                       matrix[0, 0] + matrix[1, 1])))
+
+
+def decompose_matrix(matrix):
+    """Find the simple operations that, done in order, are closest to
+    `matrix`.
+
+    Parameters
+    ----------
+    matrix : array
+        A (2, 2) array, e.g. from `BaseWCS.get_relative_matrix`
+
+    Returns
+    -------
+    result : tuple of (scale_x, scale_y, flip_x, rot_deg)
+        Scale by `scale_x` and `scale_y`, then flip in X if `flip_x` is
+        true and then rotate by `rot_deg` degrees (counterclockwise).
+    """
+    scale_x, scale_y = np.hypot(matrix[0], matrix[1])
+    flip_x = bool(np.linalg.det(matrix) < 0)
+    rot = matrix / (-scale_x if flip_x else scale_x, scale_y)
+    return float(scale_x), float(scale_y), flip_x, get_matrix_rotation(rot)
+
 
 def register_wcs(name, wrapper_class, coord_types):
     """
