@@ -3399,6 +3399,18 @@ msgstr "Igualar las transformaciones de la imagen de referencia"
 msgid "Match rotation of reference image"
 msgstr "Igualar la rotación de la imagen de referencia"
 
+#: ginga/rv/plugins/WCSMatch.py:99
+msgid "Match By:"
+msgstr "Igualar por:"
+
+#: ginga/rv/plugins/WCSMatch.py:109
+msgid "Pixel"
+msgstr "Píxel"
+
+#: ginga/rv/plugins/WCSMatch.py:112
+msgid "Match the views of the channels by their WCS (sky position) or by pixel position"
+msgstr "Igualar las vistas de los canales por su WCS (posición en el cielo) o por la posición de píxel"
+
 #: ginga/rv/plugins/Zoom.py:142
 msgid "Zoom Amount:"
 msgstr "Cantidad de zoom:"

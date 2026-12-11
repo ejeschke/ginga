@@ -6,6 +6,7 @@
 ``WCSMatch`` is a global plugin for the Ginga image viewer that allows
 you to roughly align images with different scales and orientations
 using the images' World Coordinate System (WCS) for viewing purposes.
+It can also lock the views of the channels together by pixel position.
 
 **Plugin Type: Global**
 
@@ -23,6 +24,16 @@ transforms (flips) and rotation.  The checkboxes "Match Pan",
 "Match Scale", "Match Transforms" and "Match Rotation" can be
 checked or not to control which attributes are synchronized between
 channels.
+
+The "Match By" drop-down menu chooses how the views are matched:
+
+- "WCS" matches the views on the sky: the same sky position is shown at
+  the center of each channel, at the same angular scale and with north
+  and east in the same directions, as far as possible.  Images without a
+  usable WCS are left alone.
+- "Pixel" locks the views by pixel position: the same pixel (data X and
+  Y) is shown at the center of each channel, with the same scale,
+  rotation and transforms.  The images don't need a WCS for this.
 
 To completely "unlock" the synchronization, simply select "None"
 from the "Reference Channel" drop-down menu.
@@ -46,13 +57,15 @@ __all__ = ['WCSMatch']
 
 class WCSMatch(GingaPlugin.GlobalPlugin):
 
+    # ways to match the views of the channels
+    match_by_options = ('wcs', 'pixel')
+
     def __init__(self, fv):
         # superclass defines some variables for us, like logger
         super(WCSMatch, self).__init__(fv)
 
         self.chnames = []
         self.ref_channel = None
-        self.ref_image = None
         self.gui_up = False
         self._cur_opn_viewer = None
         self._match = dict(pan=True, scale=True, transforms=True,
@@ -61,8 +74,11 @@ class WCSMatch(GingaPlugin.GlobalPlugin):
         # get WCSMatch preferences
         prefs = self.fv.get_preferences()
         self.settings = prefs.create_category('plugin_WCSMatch')
-        self.settings.add_defaults(orientation=None)
+        self.settings.add_defaults(orientation=None, match_by='wcs')
         self.settings.load(onError='silent')
+        self.match_by = self.settings.get('match_by', 'wcs')
+        if self.match_by not in self.match_by_options:
+            self.match_by = 'wcs'
 
         fv.add_callback('add-channel', self.add_channel)
         fv.add_callback('delete-channel', self.delete_channel)
@@ -80,6 +96,7 @@ class WCSMatch(GingaPlugin.GlobalPlugin):
 
         captions = (('Reference Channel:', 'label',
                      'ref channel', 'combobox'),
+                    ('Match By:', 'label', 'match by', 'combobox'),
                     ('Match Pan', 'checkbutton',
                      'Match Scale', 'checkbutton'),
                     ('Match Transforms', 'checkbutton',
@@ -89,6 +106,13 @@ class WCSMatch(GingaPlugin.GlobalPlugin):
         self.w = b
 
         b.ref_channel.add_callback('activated', self._set_reference_channel_cb)
+        for text in (_tr("WCS"), _tr("Pixel")):
+            b.match_by.append_text(text)
+        b.match_by.set_index(self.match_by_options.index(self.match_by))
+        b.match_by.set_tooltip(_tr("Match the views of the channels by "
+                                   "their WCS (sky position) or by pixel "
+                                   "position"))
+        b.match_by.add_callback('activated', self._set_match_by_cb)
         self.w.match_pan.set_state(self._match['pan'])
         self.w.match_pan.set_tooltip(_tr("Match pan position of reference image"))
         self.w.match_pan.add_callback('activated',
@@ -183,7 +207,6 @@ class WCSMatch(GingaPlugin.GlobalPlugin):
         if chname == 'None':
             chname = None
         if chname is None:
-            self.ref_image = None
             self.ref_channel = None
             self.logger.info("turning off channel synchronization")
             return
@@ -191,7 +214,6 @@ class WCSMatch(GingaPlugin.GlobalPlugin):
         chinfo = self.fv.get_channel(chname)
         self.ref_channel = chinfo
         chviewer = chinfo.fitsimage
-        self.ref_image = chviewer.get_image()
 
         # reset the scale base to be identical in both axes for the
         # reference image
@@ -216,6 +238,53 @@ class WCSMatch(GingaPlugin.GlobalPlugin):
         self.w.ref_channel.set_index(idx)
         return self._set_reference_channel(chname)
 
+    def _set_match_by_cb(self, w, idx):
+        """This is the GUI callback for the control that sets how the views
+        are matched.
+        """
+        self._set_match_by(self.match_by_options[idx])
+
+    def _set_match_by(self, match_by):
+        if match_by not in self.match_by_options:
+            raise ValueError("match_by must be one of %s" % (
+                str(self.match_by_options)))
+        self.match_by = match_by
+        self.settings.set(match_by=match_by)
+        self.logger.info("matching views by %s" % (match_by))
+        self._update_all()
+
+    def set_match_by(self, match_by):
+        """This is the API call to set how the views are matched: 'wcs'
+        (by sky position) or 'pixel' (by pixel position).
+        """
+        if match_by not in self.match_by_options:
+            raise ValueError("match_by must be one of %s" % (
+                str(self.match_by_options)))
+        if self.gui_up:
+            # change the GUI control to match
+            self.w.match_by.set_index(self.match_by_options.index(match_by))
+        return self._set_match_by(match_by)
+
+    @property
+    def ref_image(self):
+        """The image shown in the reference channel (or None)."""
+        if self.ref_channel is None:
+            return None
+        return self.ref_channel.fitsimage.get_image()
+
+    def _is_active(self):
+        if not self.gui_up or self.ref_channel is None:
+            return False
+        # matching by WCS needs a reference image
+        return self.match_by == 'pixel' or self.ref_image is not None
+
+    def _get_relative_scale(self, image):
+        """Get the scale of `image` relative to the reference image."""
+        if self.match_by == 'pixel':
+            return (1.0, 1.0)
+        ort = wcs.get_relative_orientation(image, self.ref_image)
+        return (ort.rscale_x, ort.rscale_y)
+
     def set_match_cb(self, w, tf, key):
         # remember, in case we are closed and reopened
         self._match.update(dict(pan=self.w.match_pan.get_state(),
@@ -237,7 +306,6 @@ class WCSMatch(GingaPlugin.GlobalPlugin):
 
     def stop(self):
         self.ref_channel = None
-        self.ref_image = None
         self.fv.show_status("")
 
     def get_other_channels(self, myname):
@@ -250,7 +318,7 @@ class WCSMatch(GingaPlugin.GlobalPlugin):
 
     def zoomset(self, chviewer, chinfo):
         # Don't do anything if we are not active
-        if not self.gui_up or self.ref_image is None:
+        if not self._is_active():
             return
 
         if self._cur_opn_viewer is not None:
@@ -266,7 +334,7 @@ class WCSMatch(GingaPlugin.GlobalPlugin):
             self._cur_opn_viewer = None
 
     def scale_all_relative(self, chviewer, chinfo):
-        if self.ref_image is None:
+        if not self._is_active():
             return
 
         # get native scale relative to reference image
@@ -274,18 +342,18 @@ class WCSMatch(GingaPlugin.GlobalPlugin):
         if image is None:
             return
         try:
-            ort = wcs.get_relative_orientation(image, self.ref_image)
+            rscale_x, rscale_y = self._get_relative_scale(image)
         except WCSError as e:
             self.logger.warning("can't match scale of channel '%s': %s" % (
                 chinfo.name, str(e)))
             return
-        self.logger.info("scale for channel '%s' relative to ref image "
-                         "%f,%f" % (chinfo.name, ort.rscale_x, ort.rscale_y))
+        self.logger.debug("scale for channel '%s' relative to ref image "
+                          "%f,%f" % (chinfo.name, rscale_x, rscale_y))
 
         scale_x, scale_y = chviewer.get_scale_xy()
 
-        chg_x, chg_y = scale_x / ort.rscale_x, scale_y / ort.rscale_y
-        self.logger.info("scale changed for channel '%s' by %f,%f" % (
+        chg_x, chg_y = scale_x / rscale_x, scale_y / rscale_y
+        self.logger.debug("scale changed for channel '%s' by %f,%f" % (
             chinfo.name, chg_x, chg_y))
 
         # for all other channels except ours
@@ -298,16 +366,15 @@ class WCSMatch(GingaPlugin.GlobalPlugin):
             if image is None:
                 continue
             try:
-                ort = wcs.get_relative_orientation(image, self.ref_image)
+                rscale_x, rscale_y = self._get_relative_scale(image)
             except WCSError as e:
                 self.logger.warning("can't match scale for channel '%s': %s" % (
                     chinfo2.name, str(e)))
                 continue
 
-            new_scale_x, new_scale_y = (ort.rscale_x * chg_x,
-                                        ort.rscale_y * chg_y)
+            new_scale_x, new_scale_y = rscale_x * chg_x, rscale_y * chg_y
             # apply that scale
-            self.logger.info("changing scale for channel '%s' to %f,%f" % (
+            self.logger.debug("changing scale for channel '%s' to %f,%f" % (
                 chinfo2.name, new_scale_x, new_scale_y))
             chinfo2.fitsimage.scale_to(new_scale_x, new_scale_y)
 
@@ -329,7 +396,7 @@ class WCSMatch(GingaPlugin.GlobalPlugin):
 
     def rotset(self, chviewer, chinfo):
         # Don't do anything if we are not active
-        if not self.gui_up or self.ref_image is None:
+        if not self._is_active():
             return
 
         if self._cur_opn_viewer is not None:
@@ -349,7 +416,10 @@ class WCSMatch(GingaPlugin.GlobalPlugin):
         orientation on the screen as that in `ref_viewer`.
         """
         image = viewer.get_image()
-        matrix = wcs.get_relative_matrix(image, ref_viewer.get_image())
+        if self.match_by == 'pixel':
+            matrix = np.eye(2)
+        else:
+            matrix = wcs.get_relative_matrix(image, ref_viewer.get_image())
 
         def get_transform(v):
             # the order in which a viewer does these: scale, flip, swap
@@ -369,17 +439,20 @@ class WCSMatch(GingaPlugin.GlobalPlugin):
             rot_deg = get_matrix_rotation(np.dot(ref_mat, np.linalg.inv(mat)))
         else:
             # One is the mirror image of the other, so we can't match both
-            # axes: match the direction of north
-            north = np.linalg.solve(wcs.get_orientation(image).matrix,
-                                    (0.0, 1.0))
-            ref_x, ref_y = np.dot(ref_mat, north)
-            x, y = np.dot(mat, north)
+            # axes: match the direction of north (or of the Y axis)
+            if self.match_by == 'pixel':
+                up = (0.0, 1.0)
+            else:
+                up = np.linalg.solve(wcs.get_orientation(image).matrix,
+                                     (0.0, 1.0))
+            ref_x, ref_y = np.dot(ref_mat, up)
+            x, y = np.dot(mat, up)
             rot_deg = np.degrees(np.arctan2(ref_y, ref_x) - np.arctan2(y, x))
 
         return ref_viewer.get_rotation() + float(wrap_angle(rot_deg))
 
     def rotate_all_relative(self, chviewer, chinfo):
-        if self.ref_image is None or chviewer.get_image() is None:
+        if not self._is_active() or chviewer.get_image() is None:
             return
 
         # for all other channels except ours
@@ -398,7 +471,7 @@ class WCSMatch(GingaPlugin.GlobalPlugin):
                 continue
 
             # Apply that rotation
-            self.logger.info("changing rot for channel '%s' to %f" % (
+            self.logger.debug("changing rot for channel '%s' to %f" % (
                 chinfo2.name, new_rot_deg))
             chinfo2.fitsimage.rotate(new_rot_deg)
 
@@ -409,7 +482,7 @@ class WCSMatch(GingaPlugin.GlobalPlugin):
 
     def panset(self, chviewer, chinfo):
         # Don't do anything if we are not active
-        if not self.gui_up or self.ref_image is None:
+        if not self._is_active():
             return
 
         if self._cur_opn_viewer is not None:
@@ -425,14 +498,23 @@ class WCSMatch(GingaPlugin.GlobalPlugin):
             self._cur_opn_viewer = None
 
     def pan_all_relative(self, chviewer, chinfo):
-        if self.ref_image is None:
+        if not self._is_active():
             return
 
         image = chviewer.get_image()
-        if self.ref_image is None:
+        if image is None:
             return
 
-        pan_ra, pan_dec = chviewer.get_pan(coord='wcs')
+        if self.match_by == 'pixel':
+            data_x, data_y = chviewer.get_pan(coord='data')
+        else:
+            try:
+                pan_ra, pan_dec = image.pixtoradec(
+                    *chviewer.get_pan(coord='data'))
+            except Exception as e:
+                self.logger.warning("can't match pan of channel '%s': %s" % (
+                    chinfo.name, str(e)))
+                return
 
         # for all other channels except ours
         chnames = self.get_other_channels(chinfo.name)
@@ -443,7 +525,13 @@ class WCSMatch(GingaPlugin.GlobalPlugin):
             image = chinfo2.fitsimage.get_image()
             if image is None:
                 continue
-            data_x, data_y = image.radectopix(pan_ra, pan_dec)
+            if self.match_by != 'pixel':
+                try:
+                    data_x, data_y = image.radectopix(pan_ra, pan_dec)
+                except Exception as e:
+                    self.logger.warning("can't match pan for channel '%s': "
+                                        "%s" % (chinfo2.name, str(e)))
+                    continue
             chinfo2.fitsimage.panset_xy(data_x, data_y)
 
     def xfmset_cb(self, setting, value, chviewer, info):
@@ -454,7 +542,7 @@ class WCSMatch(GingaPlugin.GlobalPlugin):
 
     def xfmset(self, chviewer, chinfo):
         # Don't do anything if we are not active
-        if not self.gui_up or self.ref_image is None:
+        if not self._is_active():
             return
 
         if self._cur_opn_viewer is not None:
@@ -473,11 +561,7 @@ class WCSMatch(GingaPlugin.GlobalPlugin):
             self._cur_opn_viewer = None
 
     def transform_all_relative(self, chviewer, chinfo):
-        if self.ref_image is None:
-            return
-
-        image = chviewer.get_image()
-        if self.ref_image is None:
+        if not self._is_active():
             return
 
         flip_x, flip_y, swap_xy = chviewer.get_transforms()

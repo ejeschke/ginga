@@ -4,6 +4,11 @@ What's New
 
 since 7.8.0 (unreleased)
 ========================
+- The WCSMatch plugin can lock the views of the channels together by pixel
+  position (a new "Match By" control chooses "WCS" or "Pixel"), so images
+  with no WCS, or whose WCS don't line up, can be compared pixel for pixel.
+  WCSMatch also starts matching when an image is loaded into a reference
+  channel that was empty when it was chosen.
 - Tables loaded from a FITS file inherit its primary header if the
   ``inherit_primary_header`` setting is True, like images (``AstroTable``
   didn't recognize the primary header that was saved for it).

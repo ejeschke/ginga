@@ -3386,6 +3386,18 @@ msgstr "匹配参考图像的变换"
 msgid "Match rotation of reference image"
 msgstr "匹配参考图像的旋转"
 
+#: ginga/rv/plugins/WCSMatch.py:99
+msgid "Match By:"
+msgstr "匹配依据:"
+
+#: ginga/rv/plugins/WCSMatch.py:109
+msgid "Pixel"
+msgstr "像素"
+
+#: ginga/rv/plugins/WCSMatch.py:112
+msgid "Match the views of the channels by their WCS (sky position) or by pixel position"
+msgstr "按 WCS（天空位置）或像素位置匹配各通道的视图"
+
 #: ginga/rv/plugins/Zoom.py:142
 msgid "Zoom Amount:"
 msgstr "缩放量:"

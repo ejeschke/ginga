@@ -3386,6 +3386,18 @@ msgstr "기준 이미지의 변환에 맞춤"
 msgid "Match rotation of reference image"
 msgstr "기준 이미지의 회전에 맞춤"
 
+#: ginga/rv/plugins/WCSMatch.py:99
+msgid "Match By:"
+msgstr "맞춤 기준:"
+
+#: ginga/rv/plugins/WCSMatch.py:109
+msgid "Pixel"
+msgstr "픽셀"
+
+#: ginga/rv/plugins/WCSMatch.py:112
+msgid "Match the views of the channels by their WCS (sky position) or by pixel position"
+msgstr "채널의 보기를 WCS(하늘 위치) 또는 픽셀 위치로 맞춤"
+
 #: ginga/rv/plugins/Zoom.py:142
 msgid "Zoom Amount:"
 msgstr "확대/축소 양:"

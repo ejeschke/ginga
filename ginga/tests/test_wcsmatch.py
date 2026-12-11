@@ -1,11 +1,12 @@
 """Tests of the WCSMatch plugin."""
 
 import logging
+from unittest import mock
 
 import numpy as np
 import pytest
 
-from ginga.misc import Bunch
+from ginga.misc import Bunch, Settings
 from ginga.pilw.ImageViewPil import CanvasView
 from ginga.rv.plugins.WCSMatch import WCSMatch
 from ginga.tests.test_orientation import S, make_cd, make_image
@@ -36,12 +37,15 @@ class Shell:
         return list(self.channels)
 
 
-def make_plugin(**viewers):
+def make_plugin(match_by='wcs', **viewers):
     plugin = WCSMatch.__new__(WCSMatch)
     plugin.logger = logger
     plugin.fv = Shell(**viewers)
     plugin.gui_up = True
-    plugin.ref_channel = plugin.ref_image = plugin._cur_opn_viewer = None
+    plugin.settings = Settings.SettingGroup()
+    plugin.match_by = match_by
+    plugin.ref_channel = plugin._cur_opn_viewer = None
+    plugin.w = Bunch.Bunch(match_by=mock.Mock())
     plugin._match = dict(pan=True, scale=True, transforms=True, rotation=True)
     return plugin
 
@@ -129,3 +133,98 @@ def test_unusable_wcs():
     plugin._set_reference_channel('a')
     assert vb.get_rotation() == 0
     check_same(va, vc)
+
+
+def test_reference_image_loaded_later():
+    """Matching starts when an image is loaded into the reference channel
+    (it was chosen when the channel was empty)."""
+    va = CanvasView(logger)
+    va.configure_surface(200, 200)
+    vb = make_viewer(**make_cd(30))
+    plugin = make_plugin(a=va, b=vb)
+    plugin._set_reference_channel('a')
+    va.set_image(make_image(**make_cd(70)))
+    va.scale_to(1, 1)
+    va.rotate(10)
+    plugin.rotset(va, plugin.fv.get_channel('a'))
+    check_same(va, vb)
+
+
+def get_axes(viewer):
+    """The angles on the screen of the X and Y axes of the data."""
+    pts = np.array([(50.0, 50.0), (60.0, 50.0), (50.0, 60.0)])
+    pts = viewer.trcat.RotationFlipTransform(viewer).to_(
+        viewer.tform['data_to_cartesian'].to_(pts))
+    x_axis, y_axis = pts[1] - pts[0], pts[2] - pts[0]
+    return np.degrees([np.arctan2(*x_axis[::-1]), np.arctan2(*y_axis[::-1])])
+
+
+def check_pixel_lock(viewer1, viewer2):
+    np.testing.assert_allclose(viewer2.get_pan(coord='data'),
+                               viewer1.get_pan(coord='data'), atol=1e-6)
+    np.testing.assert_allclose(viewer2.get_scale_xy(),
+                               viewer1.get_scale_xy(), rtol=1e-6)
+    np.testing.assert_allclose(viewer2.get_rotation(),
+                               viewer1.get_rotation(), atol=1e-6)
+    assert viewer2.get_transforms() == viewer1.get_transforms()
+
+
+def test_pixel():
+    """Lock the views by pixel, whatever (if any) WCS the images have."""
+    va = make_viewer(**make_cd(0))
+    vb = make_viewer(**make_cd(30, scale_x=2 * S, scale_y=3 * S))
+    vc = make_viewer(**make_cd(50))
+    vc.get_image().wcs.wcs = None
+    plugin = make_plugin(match_by='pixel', a=va, b=vb, c=vc)
+    va.set_pan(30.0, 40.0)
+    va.scale_to(2.5, 2.5)
+    va.rotate(33)
+    va.transform(True, False, True)
+    plugin._set_reference_channel('a')
+    check_pixel_lock(va, vb)
+    check_pixel_lock(va, vc)
+
+    # a change in any channel is copied to the others
+    channel = plugin.fv.get_channel('b')
+    vb.set_pan(70.0, 20.0)
+    plugin.panset(vb, channel)
+    vb.scale_to(0.5, 0.75)
+    plugin.zoomset(vb, channel)
+    vb.rotate(-120)
+    plugin.rotset(vb, channel)
+    vb.transform(False, True, False)
+    plugin.xfmset(vb, channel)
+    check_pixel_lock(vb, va)
+    check_pixel_lock(vb, vc)
+
+
+def test_pixel_mirrored():
+    """Can't match both axes, so the Y axis is the same."""
+    va, vb = make_viewer(**make_cd(0)), make_viewer(**make_cd(30))
+    plugin = make_plugin(match_by='pixel', a=va, b=vb)
+    plugin._match.update(transforms=False)
+    va.transform(True, False, False)
+    plugin._set_reference_channel('a')
+    va.rotate(20)
+    plugin.rotset(va, plugin.fv.get_channel('a'))
+    diff = get_axes(va)[1] - get_axes(vb)[1]
+    np.testing.assert_allclose((diff + 180) % 360 - 180, 0, atol=1e-6)
+
+
+def test_set_match_by():
+    """Changing how the views are matched matches them again."""
+    va, vb = make_viewer(**make_cd(0)), make_viewer(**make_cd(30))
+    plugin = make_plugin(a=va, b=vb)
+    plugin._set_reference_channel('a')
+    check_same(va, vb)
+    assert abs(vb.get_rotation() - va.get_rotation()) > 1
+
+    plugin.set_match_by('pixel')
+    check_pixel_lock(va, vb)
+    assert plugin.settings.get('match_by') == 'pixel'
+    plugin.w.match_by.set_index.assert_called_with(1)
+
+    plugin.set_match_by('wcs')
+    check_same(va, vb)
+    with pytest.raises(ValueError):
+        plugin.set_match_by('sky')

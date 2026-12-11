@@ -1693,6 +1693,18 @@ msgstr ""
 msgid "Match rotation of reference image"
 msgstr ""
 
+#: ginga/rv/plugins/WCSMatch.py:99
+msgid "Match By:"
+msgstr ""
+
+#: ginga/rv/plugins/WCSMatch.py:109
+msgid "Pixel"
+msgstr ""
+
+#: ginga/rv/plugins/WCSMatch.py:112
+msgid "Match the views of the channels by their WCS (sky position) or by pixel position"
+msgstr ""
+
 #: ginga/rv/plugins/WCSMatch.py:95
 msgid "Match scale of reference image"
 msgstr ""
