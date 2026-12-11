@@ -286,6 +286,10 @@ The "Settings" tab controls aspects of the search within the pick area:
 * The "EE total radius" defines the radius (for encircled energy) and box
   half-width (for ensquared energy) in pixels where EE fraction is expected to
   be 1 (i.e., all the flux for a point-spread function is contained within).
+  EE is measured on the image around the object, not only within the pick
+  area, so an object near the edge of the pick area can be measured; it is
+  not measured (it is reported as 0, with no "EE" plot) if this box goes off
+  the image or onto a gap between images (e.g. in a ``Collage``).
 * The "EE sampling radius" is the radius in pixel used to sample the measured
   EE curves for reporting.
 
@@ -1332,8 +1336,37 @@ class Pick(GingaPlugin.LocalPlugin):
     def clear_radial(self):
         self.radial_plot.clear()
 
+    def get_ee_fns(self, image, qs):
+        """Return the ensquared and encircled energy functions for the
+        object `qs`, calculated on `image` (the viewer's image proxy) rather
+        than on the pick cutout, so that an object near the edge of the pick
+        area can be measured.  Returns `None` for both if the EE box
+        (``ee_total_radius`` around the object) goes off the image, or onto
+        a gap or blank pixels (e.g. between images in a collage).
+        """
+        r = self.ee_total_radius
+        x1, y1 = int(qs.objx - r), int(qs.objy - r)
+        x2, y2 = int(qs.objx + r) + 1, int(qs.objy + r) + 1
+        try:
+            data = image.cutout_data(x1, y1, x2, y2, astype=float)
+        except Exception as e:
+            self.logger.debug("Error cutting out EE box: %s" % (str(e)))
+            return (None, None)
+        if not np.all(np.isfinite(data)):
+            self.logger.debug("EE box (radius=%.2f) at %.2f,%.2f is not "
+                              "all on the image" % (r, qs.objx, qs.objy))
+            return (None, None)
+        return self.iqcalc.get_ee_fns(data, qs.objx - x1, qs.objy - y1,
+                                      qs.background, r)
+
     def plot_ee(self, qs):
         # Make a EE plot
+        if qs.encircled_energy_fn is None and qs.ensquared_energy_fn is None:
+            self.clear_ee()
+            self.logger.info("No EE plot: the EE box (radius=%.2f) around "
+                             "the object is not all on the image" % (
+                                 self.ee_total_radius))
+            return
         try:
             self.ee_plot.plot_ee(
                 encircled_energy_function=qs.encircled_energy_fn,
@@ -1490,7 +1523,9 @@ class Pick(GingaPlugin.LocalPlugin):
                     cb_fn=cb_fn,
                     ev_intr=self.ev_intr,
                     fwhm_method=self.fwhm_alg,
-                    ee_total_radius=self.ee_total_radius)
+                    # EE is calculated later on the full image, only for
+                    # the objects selected (see update_pick())
+                    do_ee=False)
 
                 num_candidates = len(objlist)
                 if num_candidates == 0:
@@ -1566,14 +1601,16 @@ class Pick(GingaPlugin.LocalPlugin):
             rpt_x = x + self.pixel_coords_offset
             rpt_y = y + self.pixel_coords_offset
 
-            # EE at sampling radius
+            # EE at sampling radius (0 if EE couldn't be calculated, e.g.
+            # if the object is too close to the edge of the image)
+            ee_circ = ee_sq = 0
             try:
-                ee_circ = qs.encircled_energy_fn(self.ee_sampling_radius)
-                ee_sq = qs.ensquared_energy_fn(self.ee_sampling_radius)
+                if qs.encircled_energy_fn is not None:
+                    ee_circ = qs.encircled_energy_fn(self.ee_sampling_radius)
+                if qs.ensquared_energy_fn is not None:
+                    ee_sq = qs.ensquared_energy_fn(self.ee_sampling_radius)
             except Exception as e:
                 self.logger.warning("Couldn't calculate EE at %.2f: %s" % (self.ee_sampling_radius, str(e)))
-                ee_circ = 0
-                ee_sq = 0
 
             # make a report in the form of a dictionary
             d.setvals(x=rpt_x, y=rpt_y,
@@ -1624,6 +1661,10 @@ class Pick(GingaPlugin.LocalPlugin):
 
             if msg is not None:
                 raise Exception(msg)
+
+            for obj in objlist:
+                obj.ensquared_energy_fn, obj.encircled_energy_fn = \
+                    self.get_ee_fns(vip_img, obj)
 
             # Mark new peaks, if desired
             if self.show_candidates:

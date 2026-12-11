@@ -271,7 +271,11 @@ Der Reiter „Settings“ steuert Aspekte der Suche innerhalb des Pick-Bereichs:
 * Der „EE total radius“ definiert den Radius (für umkreiste Energie) und die
   halbe Kastenbreite (für umquadrierte Energie) in Pixeln, wo der EE-Anteil
   voraussichtlich 1 beträgt (d. h. der gesamte Fluss für eine
-  Punktspreizfunktion enthalten ist).
+  Punktspreizfunktion enthalten ist).  EE wird im Bild um das Objekt herum
+  gemessen, nicht nur innerhalb des Pick-Bereichs, sodass auch ein Objekt nahe
+  dem Rand des Pick-Bereichs gemessen werden kann; sie wird nicht gemessen (als
+  0 angegeben, ohne „EE“-Diagramm), wenn dieser Kasten über das Bild hinaus oder
+  auf eine Lücke zwischen Bildern (z. B. in einer ``Collage``) reicht.
 * Der „EE sampling radius“ ist der Radius in Pixeln, der verwendet wird, um die
   gemessenen EE-Kurven für die Berichterstattung abzutasten.
 

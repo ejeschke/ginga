@@ -4,6 +4,12 @@ What's New
 
 since 7.8.0 (unreleased)
 ========================
+- Pick measures encircled and ensquared energy (EE) on the image around
+  the object rather than on the pick cutout, so an object near the edge of
+  the pick area no longer gives "Error making EE plot".  This works with a
+  Collage too; EE is not measured if its box goes off the image or onto a
+  gap between images.  EE is also only calculated for the objects
+  selected, not for every candidate peak.
 - An image that can't be loaded again (one made in memory, e.g. a mosaic,
   a composite from Compose or an image received by the RC plugin) is
   removed from its channel, and so from Thumbs and Contents, when it is

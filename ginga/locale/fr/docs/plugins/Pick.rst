@@ -267,7 +267,11 @@ sélection :
 * Le « EE total radius » définit le rayon (pour l'énergie encerclée) et la
   demi-largeur de boîte (pour l'énergie encadrée) en pixels où la fraction EE est
   censée être 1 (c.-à-d. que tout le flux d'une fonction d'étalement de point est
-  contenu à l'intérieur).
+  contenu à l'intérieur).  L'EE est mesurée sur l'image autour de l'objet, et
+  pas seulement dans la zone de sélection, de sorte qu'un objet proche du bord
+  de la zone de sélection peut être mesuré ; elle n'est pas mesurée (elle est
+  indiquée comme 0, sans tracé « EE ») si cette boîte sort de l'image ou tombe
+  sur un espace entre des images (par ex. dans un ``Collage``).
 * Le « EE sampling radius » est le rayon en pixels utilisé pour échantillonner
   les courbes EE mesurées pour le rapport.
 

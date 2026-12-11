@@ -263,7 +263,11 @@ selección:
 * El «EE total radius» define el radio (para la energía encerrada en círculo) y
   la semianchura de la caja (para la energía encerrada en cuadrado) en píxeles
   donde se espera que la fracción EE sea 1 (es decir, todo el flujo de una
-  función de dispersión de punto está contenido dentro).
+  función de dispersión de punto está contenido dentro).  La EE se mide en la
+  imagen alrededor del objeto, no solo dentro del área de selección, de modo que
+  se puede medir un objeto cercano al borde del área de selección; no se mide
+  (se indica como 0, sin gráfico «EE») si esta caja se sale de la imagen o cae
+  en un hueco entre imágenes (p. ej., en un ``Collage``).
 * El «EE sampling radius» es el radio en píxeles usado para muestrear las curvas
   EE medidas para el informe.
 

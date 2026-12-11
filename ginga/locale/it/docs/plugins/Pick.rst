@@ -271,6 +271,11 @@ di selezione:
   cerchio) e la semilarghezza del riquadro (per l'energia racchiusa in un
   quadrato) in pixel dove ci si aspetta che la frazione EE sia 1 (cioè che tutto
   il flusso per una funzione di dispersione del punto sia contenuto all'interno).
+  L'EE viene misurata sull'immagine attorno all'oggetto, non solo all'interno
+  dell'area di selezione, quindi si può misurare anche un oggetto vicino al bordo
+  dell'area di selezione; non viene misurata (viene indicata come 0, senza
+  grafico « EE ») se questo riquadro esce dall'immagine o cade su uno spazio tra
+  immagini (ad es. in un ``Collage``).
 * L'« EE sampling radius » è il raggio in pixel usato per campionare le curve EE
   misurate per il resoconto.
 
