@@ -238,6 +238,16 @@ a file.  The logging options have no matching settings.
    Log messages of level ``LEVEL`` and above, as a number: 10 (debug),
    20 (info, the default), 30 (warning) or 40 (error).
 
+.. option:: --log-areas SPEC
+
+   Log the given *logging areas* of Ginga at levels of their own.
+   ``SPEC`` is a comma-separated list of ``AREA=LEVEL`` items, e.g.
+   ``--log-areas=render=debug,plugin.pick=debug`` to log the renderers and
+   the ``Pick`` plugin at the debug level while the rest is logged at the
+   level set with :option:`--loglevel`.  A level is a number or a name
+   (e.g. ``debug``, ``info``).  The areas are listed in the documentation
+   of the ``ginga.misc.log`` module.
+
 .. option:: --rmlog
 
    Delete the log file given with :option:`--log`, if it exists, instead of

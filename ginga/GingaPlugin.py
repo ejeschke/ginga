@@ -4,7 +4,7 @@
 # This is open-source software licensed under a BSD license.
 # Please see the file LICENSE.txt for details.
 #
-from ginga.misc import Bunch
+from ginga.misc import Bunch, log
 from ginga.gw import Widgets
 
 __all__ = ['PluginError', 'GlobalPlugin', 'LocalPlugin',
@@ -21,7 +21,10 @@ class BasePlugin:
     def __init__(self, fv, ident=None):
         super().__init__()
         self.fv = fv
-        self.logger = fv.logger
+        # log in the logging area of this plugin, e.g. 'plugin.Pick'
+        # (see ginga.misc.log)
+        self.logger = log.get_child(fv.logger,
+                                    'plugin.' + self.__class__.__name__)
         self.ident = ident
 
         # Holds GUI widgets
