@@ -69,9 +69,11 @@ def decTimeToDeg(sign_sym, deg, min, sec):
 def degToHms(ra):
     """Converts the ra (in degrees) to HMS three tuple.
     H and M are in integer and the S part is in float.
+    An RA outside of [0, 360) is wrapped into that range.
     """
-    assert (ra >= 0.0), WCSError("RA (%f) is negative" % (ra))
-    assert ra < 360.0, WCSError("RA (%f) > 360.0" % (ra))
+    if not math.isfinite(ra):
+        raise WCSError("RA (%f) is not a finite number" % (ra))
+    ra = ra % 360.0
     rah = ra / degPerHMSHour
     ramin = (ra % degPerHMSHour) * HMSMinPerDeg
     rasec = (ra % degPerHMSMin) * HMSSecPerDeg
@@ -82,9 +84,10 @@ def degToDms(dec, isLatitude=True):
     """Convert the dec, in degrees, to an (sign,D,M,S) tuple.
     D and M are integer, and sign and S are float.
     """
-    if isLatitude:
-        assert dec <= 90, WCSError("DEC (%f) > 90.0" % (dec))
-        assert dec >= -90, WCSError("DEC (%f) < -90.0" % (dec))
+    if not math.isfinite(dec):
+        raise WCSError("DEC (%f) is not a finite number" % (dec))
+    if isLatitude and not -90.0 <= dec <= 90.0:
+        raise WCSError("DEC (%f) is not between -90 and 90" % (dec))
 
     if dec < 0.0:
         sign = -1.0

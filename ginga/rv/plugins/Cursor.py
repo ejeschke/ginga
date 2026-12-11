@@ -18,6 +18,12 @@ and the value of the pixel under the cursor.
 
 There is no associated configuration GUI.
 
+If the WCS of an image can't convert the position under the cursor, the
+WCS coordinates are shown as "BAD WCS", and nothing is logged.  To find
+out why (e.g. to debug a WCS), set ``show_wcs_errors = True`` in the
+"plugin_Cursor.cfg" configuration file: the error and its traceback are
+then logged as a warning, once for each different error.
+
 .. note:: Pixel coordinates are affected by the general setting
           "pixel_coords_offset" which can be set in the "general.cfg"
           configuration file for ginga.  The default is value for this
@@ -40,13 +46,16 @@ class Cursor(GingaPlugin.GlobalPlugin):
 
         prefs = self.fv.get_preferences()
         self.settings = prefs.create_category('plugin_Cursor')
-        self.settings.add_defaults(font_name=None, font_size=None)
+        self.settings.add_defaults(font_name=None, font_size=None,
+                                   show_wcs_errors=False)
         self.settings.load(onError='silent')
 
         fv.add_callback('field-info', self.field_info_cb)
         fv.set_callback('channel-change', self.focus_cb)
 
         self.readout = None
+        # the last WCS error logged (see report_wcs_error())
+        self._last_wcs_error = None
         self.desired_height = 24
         self.gui_up = False
 
@@ -144,6 +153,9 @@ class Cursor(GingaPlugin.GlobalPlugin):
         if readout.ext_viewer != viewer:
             self.change_readout(channel, viewer)
 
+        if 'wcs_error' in info and self.settings.get('show_wcs_errors', False):
+            self.report_wcs_error(channel, info.wcs_error)
+
         value = info.value
 
         # Update the readout
@@ -172,6 +184,23 @@ class Cursor(GingaPlugin.GlobalPlugin):
                 '', '', '', '',
                 maxx, maxx, px_x, maxy, maxy, px_y, maxv, maxv, value)
         readout.set_text(text)
+
+    def report_wcs_error(self, channel, error):
+        """Log `error` (an exception raised converting the position under
+        the cursor with the WCS of the image in `channel`) and its
+        traceback, unless it is the same as the last one logged.
+        """
+        image = channel.viewer.get_dataobj()
+        imname = None if image is None else image.get('name', None)
+        key = (channel.name, imname, type(error), str(error))
+        if key == self._last_wcs_error:
+            return
+        self._last_wcs_error = key
+        self.logger.warning("Error converting the position under the cursor "
+                            "with the WCS of '%s' in channel '%s': %s" % (
+                                imname, channel.name, str(error)),
+                            exc_info=(type(error), error,
+                                      error.__traceback__))
 
     def __str__(self):
         return 'cursor'

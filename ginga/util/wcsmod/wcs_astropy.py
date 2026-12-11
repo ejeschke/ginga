@@ -235,7 +235,7 @@ class AstropyWCS(common.BaseWCS):
             return float(self._pix_to_world([idxs], coords)[0, 2])
 
         except Exception as e:
-            self.logger.error(
+            self.logger.debug(
                 "Error calculating spectral coordinate: %s" % (str(e)))
             raise common.WCSError(e)
 
@@ -244,7 +244,7 @@ class AstropyWCS(common.BaseWCS):
             sky = self._pix_to_world([idxs], coords)
 
         except Exception as e:
-            self.logger.error("Error calculating pixtoradec: %s" % (str(e)))
+            self.logger.debug("Error calculating pixtoradec: %s" % (str(e)))
             raise common.WCSError(e)
 
         return float(sky[0, 0]), float(sky[0, 1])
@@ -255,7 +255,7 @@ class AstropyWCS(common.BaseWCS):
                                      naxispath=naxispath)
 
         except Exception as e:
-            self.logger.error("Error calculating radectopix: %s" % (str(e)))
+            self.logger.debug("Error calculating radectopix: %s" % (str(e)))
             raise common.WCSError(e)
 
         return float(pix[0, 0]), float(pix[0, 1])
@@ -268,7 +268,7 @@ class AstropyWCS(common.BaseWCS):
             wcspt = self._pix_to_world([idxs], coords)
 
         except Exception as e:
-            self.logger.error("Error calculating pixtocoords: %s" % (str(e)))
+            self.logger.debug("Error calculating pixtocoords: %s" % (str(e)))
             raise common.WCSError(e)
 
         return self._world_to_system(wcspt[0], system)
@@ -286,7 +286,7 @@ class AstropyWCS(common.BaseWCS):
             return self._pix_to_world(datapt, coords, naxispath=naxispath)
 
         except Exception as e:
-            self.logger.error(
+            self.logger.debug(
                 "Error calculating datapt_to_wcspt: %s" % (str(e)))
             raise common.WCSError(e)
 
@@ -295,7 +295,7 @@ class AstropyWCS(common.BaseWCS):
             return self._world_to_pix(wcspt, coords, naxispath=naxispath)
 
         except Exception as e:
-            self.logger.error(
+            self.logger.debug(
                 "Error calculating wcspt_to_datapt: %s" % (str(e)))
             raise common.WCSError(e)
 

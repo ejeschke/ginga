@@ -4,8 +4,6 @@
 # This is open-source software licensed under a BSD license.
 # Please see the file LICENSE.txt for details.
 #
-import sys
-import traceback
 from collections import OrderedDict
 
 import numpy as np
@@ -419,6 +417,7 @@ class AstroImage(BaseImage):
         system = settings.get('wcs_coords', None)
         format = settings.get('wcs_display', 'sexagesimal')
         ra_lbl, dec_lbl = chr(945), chr(948)
+        wcs_error = None
 
         # Calculate WCS coords, if available
         try:
@@ -448,7 +447,12 @@ class AstroImage(BaseImage):
                 lon_deg, lat_deg = self.wcs.pixtosystem(
                     args, system=system, coords='data')
 
-                if format == 'sexagesimal':
+                if not (np.isfinite(lon_deg) and np.isfinite(lat_deg)):
+                    # this pixel has no position on the sky (e.g. it is
+                    # off the edge of the projection): not an error
+                    ra_txt = dec_txt = ''
+
+                elif format == 'sexagesimal':
                     if system in ('galactic', 'ecliptic'):
                         sign, deg, min, sec = wcs.degToDms(lon_deg,
                                                            isLatitude=False)
@@ -485,18 +489,17 @@ class AstroImage(BaseImage):
                     ra_lbl, dec_lbl = "x-Solar", "y-Solar"
 
         except Exception as e:
-            self.logger.warning("Bad coordinate conversion: %s" % (
-                str(e)))
+            # This is called for every movement of the cursor, so don't
+            # log it (except for debugging): the error is recorded in the
+            # result, and the caller decides whether to report it (see
+            # the Cursor plugin's "show_wcs_errors" setting)
+            self.logger.debug("Bad coordinate conversion: %s" % (str(e)),
+                              exc_info=True)
             ra_txt = dec_txt = 'BAD WCS'
-            try:
-                # log traceback, if possible
-                (type_, value_, tb) = sys.exc_info()
-                tb_str = "".join(traceback.format_tb(tb))
-                self.logger.error("Traceback:\n%s" % (tb_str))
-            except Exception:
-                tb_str = "Traceback information unavailable."
-                self.logger.error(tb_str)
+            wcs_error = e
 
         info.update(dict(itype='astro', ra_txt=ra_txt, dec_txt=dec_txt,
                          ra_lbl=ra_lbl, dec_lbl=dec_lbl))
+        if wcs_error is not None:
+            info.wcs_error = wcs_error
         return info

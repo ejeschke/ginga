@@ -4,6 +4,18 @@ What's New
 
 since 7.8.0 (unreleased)
 ========================
+- An error converting the position under the cursor with the WCS of an
+  image ("BAD WCS") is no longer logged, with a traceback, for every
+  movement of the cursor.  ``AstroImage.info_xy()`` records it in the result
+  (``wcs_error``) and logs it only at the debug level, and the WCS wrappers
+  log their conversion errors at the debug level too (they raise them
+  anyway).  To log them, with their traceback, set ``show_wcs_errors =
+  True`` in "plugin_Cursor.cfg"; each different error is logged once.
+  A pixel with no position on the sky (e.g. off the edge of the projection)
+  is shown with blank WCS coordinates, rather than as an error.
+- ``wcs.degToHms()`` and ``wcs.degToDms()`` raise a ``WCSError`` for an
+  angle that isn't finite or a latitude beyond 90 degrees, instead of using
+  ``assert``, and ``degToHms()`` wraps an RA outside of 0 to 360 degrees.
 - The WCSMatch plugin can lock the views of the channels together by pixel
   position (a new "Match By" control chooses "WCS" or "Pixel"), so images
   with no WCS, or whose WCS don't line up, can be compared pixel for pixel.
