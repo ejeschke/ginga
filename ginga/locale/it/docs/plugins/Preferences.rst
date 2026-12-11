@@ -278,7 +278,13 @@ L'impostazione « Num Images » specifica quante immagini possono essere conserv
 nei buffer di questo canale prima di essere espulse.  Un valore di zero (0)
 significa illimitato -- le immagini non verranno mai espulse.  Se un'immagine è
 stata caricata da un archivio accessibile e viene espulsa, verrà automaticamente
-ricaricata se l'immagine viene rivisitata navigando nel canale.
+ricaricata se l'immagine viene rivisitata navigando nel canale.  Un'immagine
+che non può essere ricaricata (ad es. una creata in memoria da un plugin, come
+un mosaico, o ricevuta dal plugin ``RC``) viene rimossa dal canale, e quindi da
+``Thumbs`` e ``Contents``, quando viene espulsa.  Se viene mostrata nel canale,
+resta mostrata finché non viene mostrata un'altra immagine.  Per conservare
+un'immagine di questo tipo, salvala con ``SaveImage``, oppure imposta un numero
+più grande.
 
 L'impostazione « Sort Order » determina se le immagini vengono ordinate nel canale
 alfabeticamente per nome o per l'ora in cui sono state caricate.  Questo

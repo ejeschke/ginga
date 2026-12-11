@@ -4,6 +4,20 @@ What's New
 
 since 7.8.0 (unreleased)
 ========================
+- An image that can't be loaded again (one made in memory, e.g. a mosaic,
+  a composite from Compose or an image received by the RC plugin) is
+  removed from its channel, and so from Thumbs and Contents, when it is
+  dropped from the channel's memory to make room for other images (see the
+  "Num Images" preference); a warning is shown.  Formerly it stayed listed,
+  and selecting it gave an error.  If it is being shown in the channel, it
+  is still shown until another image is shown.  ``Datasrc`` takes an
+  optional ``eject_cb`` to be told about the items it drops.
+- The Mosaic plugin stops and forgets its mosaic when it is removed from
+  its channel (only that one), so the next files dropped start a new
+  mosaic.
+- An image removed from a channel can be added to it again (it wasn't
+  listed again), and the Pipeline preview adds its output image again if
+  it has been removed.
 - An error converting the position under the cursor with the WCS of an
   image ("BAD WCS") is no longer logged, with a traceback, for every
   movement of the cursor.  ``AstroImage.info_xy()`` records it in the result

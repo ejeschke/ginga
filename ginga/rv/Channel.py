@@ -56,6 +56,9 @@ class Channel(Callback.Callbacks):
         if datasrc is None:
             num_images = self.settings.get('numImages', 1)
             datasrc = Datasrc.Datasrc(num_images)
+        if datasrc.eject_cb is None:
+            # find out when a data object is dropped from memory
+            datasrc.eject_cb = self._ejected_cb
         self.datasrc = datasrc
         self.cursor = -1
         self.history = []
@@ -169,6 +172,44 @@ class Channel(Callback.Callbacks):
 
         return info
 
+    def can_reload(self, imname):
+        """Return True if the data object named `imname` can be loaded
+        again (e.g. from its file) if it is dropped from memory.
+
+        Parameters
+        ----------
+        imname : str
+            Name of the data in this channel (names are unique per-channel)
+        """
+        info = self.image_index[imname]
+        return info.image_future is not None or info.path is not None
+
+    def _ejected_cb(self, imname, image):
+        """Called (in any thread) when a data object is dropped from this
+        channel's memory cache to make room for others.
+        """
+        self.fv.gui_do(self._drop_if_unloadable, imname)
+
+    def _drop_if_unloadable(self, imname):
+        """Remove the data object named `imname`, which has been dropped
+        from memory, from this channel if it can't be loaded again (e.g. a
+        mosaic made in memory), so it is no longer listed in Thumbs,
+        Contents, etc.  If it is being shown in the channel viewer, it stays
+        there until another one is shown.
+        """
+        if imname in self.datasrc or imname not in self.image_index:
+            # it has been added again, or removed, meanwhile
+            return
+        if self.can_reload(imname):
+            return
+
+        msg = ("'%s' was dropped from memory (channel '%s' holds %d items) "
+               "and can't be loaded again, so it has been removed from the "
+               "channel" % (imname, self.name, self.datasrc.get_bufsize()))
+        self.logger.warning(msg)
+        self.fv.show_status(msg)
+        self.remove_image(imname)
+
     def get_image_names(self):
         """Return the list of data items in this channel."""
         return [info.name for info in self.history]
@@ -225,9 +266,10 @@ class Channel(Callback.Callbacks):
 
         self.datasrc[imname] = image
 
-        # Has this image been loaded into a channel before?
+        # Has this image been loaded into this channel before (and not
+        # removed from it since)?
         info = image.get('image_info', None)
-        if info is None:
+        if info is None or imname not in self.image_index:
             # No
             idx = image.get('idx', None)
             path = image.get('path', None)
@@ -735,11 +777,13 @@ class Channel(Callback.Callbacks):
             self.logger.debug("Image '%s' is no longer in memory; attempting "
                               "to load from %s" % (imname, info.path))
 
-            #self.fv.load_file(path, chname=chname)
-            self.fv.nongui_do(self.load_file, info.path, chname=self.name)
+            self.fv.nongui_do(self.fv.load_file, info.path, chname=self.name)
 
         else:
-            raise ChannelError("No way to recreate image '%s'" % (imname))
+            # this shouldn't happen (see _drop_if_unloadable()), but in case
+            self._drop_if_unloadable(imname)
+            raise ChannelError("'%s' is no longer in memory and can't be "
+                               "loaded again" % (imname))
 
     def _configure_sort(self):
         self.hist_sort = lambda info: info.time_added

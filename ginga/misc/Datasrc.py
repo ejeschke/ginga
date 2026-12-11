@@ -18,9 +18,22 @@ class Empty(Exception):
 
 
 class Datasrc:
-    """Class to handle internal data cache."""
-    def __init__(self, length=0):
+    """Class to handle internal data cache.
+
+    Parameters
+    ----------
+    length : int or None
+        The most items to hold; when there are more, the oldest (first
+        added) items are ejected.  0 or None means no limit.
+
+    eject_cb : callable or None
+        If given, ``eject_cb(key, value)`` is called for each item ejected
+        to keep within `length` (not for items removed with `remove()` or
+        `pop()`), after the cache has been updated.
+    """
+    def __init__(self, length=0, eject_cb=None):
         self.length = length
+        self.eject_cb = eject_cb
         self.cursor = -1
         self.datums = {}
         self.history = []
@@ -59,10 +72,15 @@ class Datasrc:
             self.history.append(key)
 
             self.datums[key] = value
-            self._eject_old()
+            ejected = self._eject_old()
 
             self.newdata.set()
             self.cond.notify()
+
+        # (outside of the lock, so that the callback can use the cache)
+        if self.eject_cb is not None:
+            for key, value in ejected:
+                self.eject_cb(key, value)
 
     def pop_one(self):
         with self.cond:
@@ -89,15 +107,19 @@ class Datasrc:
             return val
 
     def _eject_old(self):
+        """Eject the oldest items, if there are too many, and return a list
+        of the (key, value) of each item ejected."""
+        ejected = []
         # Eject oldest cache unless there is no cache limit
         if (self.length is not None) and (self.length > 0):
             while len(self.history) > self.length:
                 oldest = self.history.pop(0)
-                del self.datums[oldest]
+                ejected.append((oldest, self.datums.pop(oldest)))
 
         # Update sorted keys regardless
         self.sortedkeys = list(self.datums.keys())
         self.sortedkeys.sort()
+        return ejected
 
     def index(self, key):
         with self.cond:
@@ -149,6 +171,10 @@ class Datasrc:
     def set_bufsize(self, length):
         with self.cond:
             self.length = length
-            self._eject_old()
+            ejected = self._eject_old()
+
+        if self.eject_cb is not None:
+            for key, value in ejected:
+                self.eject_cb(key, value)
 
 #END

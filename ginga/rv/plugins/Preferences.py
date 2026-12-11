@@ -285,7 +285,13 @@ The "Num Images" setting specifies how many images can be retained in
 buffers in this channel before being ejected.  A value of zero (0) means
 unlimited--images will never be ejected.  If an image was loaded from
 some accessible storage and it is ejected, it will automatically be
-reloaded if the image is revisited by navigating the channel.
+reloaded if the image is revisited by navigating the channel.  An image
+that can't be loaded again (e.g. one made in memory by a plugin, like a
+mosaic, or received by the ``RC`` plugin) is removed from the channel,
+and so from ``Thumbs`` and ``Contents``, when it is ejected.  If it is
+being shown in the channel, it is still shown until another image is
+shown.  To keep such an image, save it with ``SaveImage``, or set a
+larger number.
 
 The "Sort Order" setting determines whether images are sorted in the
 channel alphabetically by name or by the time when they were loaded.

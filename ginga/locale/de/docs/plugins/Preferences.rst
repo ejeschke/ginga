@@ -282,7 +282,14 @@ Die Einstellung „Num Images“ gibt an, wie viele Bilder in diesem Kanal in Pu
 gehalten werden können, bevor sie ausgeworfen werden.  Ein Wert von null (0)
 bedeutet unbegrenzt -- Bilder werden nie ausgeworfen.  Wurde ein Bild aus einem
 zugänglichen Speicher geladen und wird ausgeworfen, wird es automatisch neu
-geladen, wenn das Bild durch Navigieren im Kanal erneut aufgerufen wird.
+geladen, wenn das Bild durch Navigieren im Kanal erneut aufgerufen wird.  Ein
+Bild, das nicht erneut geladen werden kann (z. B. eines, das von einem Plugin im
+Speicher erzeugt wurde, wie ein Mosaik, oder eines, das das Plugin ``RC``
+empfangen hat), wird aus dem Kanal und damit aus ``Thumbs`` und ``Contents``
+entfernt, wenn es ausgeworfen wird.  Wird es gerade im Kanal angezeigt, bleibt
+es angezeigt, bis ein anderes Bild angezeigt wird.  Um ein solches Bild zu
+behalten, speichern Sie es mit ``SaveImage`` oder stellen Sie eine größere Zahl
+ein.
 
 Die Einstellung „Sort Order“ bestimmt, ob Bilder im Kanal alphabetisch nach Name
 oder nach der Zeit, zu der sie geladen wurden, sortiert werden.  Dies betrifft

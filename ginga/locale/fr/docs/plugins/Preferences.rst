@@ -282,7 +282,13 @@ Le paramètre « Num Images » spécifie combien d'images peuvent être conserv�
 les tampons de ce canal avant d'être éjectées.  Une valeur de zéro (0) signifie
 illimité -- les images ne seront jamais éjectées.  Si une image a été chargée
 depuis un stockage accessible et qu'elle est éjectée, elle sera automatiquement
-rechargée si l'image est revisitée en naviguant dans le canal.
+rechargée si l'image est revisitée en naviguant dans le canal.  Une image qui ne
+peut pas être rechargée (par ex. une image créée en mémoire par un plugin, comme
+une mosaïque, ou reçue par le plugin ``RC``) est retirée du canal, et donc de
+``Thumbs`` et de ``Contents``, lorsqu'elle est éjectée.  Si elle est affichée
+dans le canal, elle reste affichée jusqu'à ce qu'une autre image soit affichée.
+Pour conserver une telle image, enregistrez-la avec ``SaveImage``, ou indiquez
+un nombre plus grand.
 
 Le paramètre « Sort Order » détermine si les images sont triées dans le canal par
 ordre alphabétique par nom ou par l'heure à laquelle elles ont été chargées.

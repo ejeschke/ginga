@@ -122,9 +122,12 @@ class Preview(Stage):
 
                 channel.add_image(self.image)
 
-            else:
-                if self.image is not None:
-                    self.image.set_data(data)
+            elif self.image is not None:
+                self.image.set_data(data)
+                if self.image.get('name') not in channel:
+                    # it was removed from the channel (e.g. dropped from
+                    # memory: it can't be loaded again), so add it again
+                    channel.add_image(self.image)
 
             # data has changed so redraw image completely
             channel.fitsimage.redraw(whence=0)

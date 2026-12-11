@@ -276,7 +276,13 @@ El ajuste «Num Images» especifica cuántas imágenes se pueden retener en búf
 en este canal antes de ser expulsadas.  Un valor de cero (0) significa
 ilimitado: las imágenes nunca serán expulsadas.  Si una imagen se cargó desde
 algún almacenamiento accesible y es expulsada, se volverá a cargar
-automáticamente si se vuelve a visitar la imagen navegando por el canal.
+automáticamente si se vuelve a visitar la imagen navegando por el canal.  Una
+imagen que no se puede volver a cargar (p. ej., una creada en memoria por un
+complemento, como un mosaico, o una recibida por el complemento ``RC``) se
+elimina del canal, y por tanto de ``Thumbs`` y ``Contents``, cuando es
+expulsada.  Si se está mostrando en el canal, se sigue mostrando hasta que se
+muestre otra imagen.  Para conservar una imagen así, guárdela con
+``SaveImage`` o elija un número mayor.
 
 El ajuste «Sort Order» determina si las imágenes se ordenan en el canal
 alfabéticamente por nombre o por la hora en que se cargaron.  Esto afecta

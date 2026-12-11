@@ -31,6 +31,14 @@ are dropped, oriented like the image shown in the channel then (or, if there
 is none, like the first image dropped).  Files dropped later are added to
 it, until "New Mosaic" is pressed.
 
+The mosaic exists only in memory, so it can't be loaded again if it is
+removed from the channel: by the user, or because more images have been
+added to the channel than it holds in memory (see "Num Images"
+in the channel's ``Preferences``).  Then it is removed from ``Thumbs`` and
+``Contents`` (it is still shown in the channel until another image is
+shown), and the next files dropped start a new mosaic.  Use ``SaveImage``
+to save a mosaic you want to keep.
+
 **Controls**
 
 The "Method" control is used to choose a method for mosaicing the images in
@@ -611,6 +619,13 @@ class Mosaic(GingaPlugin.LocalPlugin):
         or else like the image at ``path`` (in a non-GUI thread, holding
         ``mosaic_lock``)."""
         img_mosaic = self.mosaicer.baseimage
+        if (img_mosaic is not None and
+                img_mosaic.get('name', None) not in
+                self.fv.get_channel(self.mosaic_chname)):
+            # it has been removed from the channel, but not yet forgotten
+            # (see _remove_image_cb())
+            self.mosaicer.reset()
+            self.img_mosaic = img_mosaic = None
         max_center_deg_delta = self.settings.get('max_center_deg_delta', None)
         if img_mosaic is None and ref_image is not None:
             self.prepare_mosaic(ref_image, name=name)
@@ -685,12 +700,24 @@ class Mosaic(GingaPlugin.LocalPlugin):
         self.settings.set(num_threads=num_threads)
 
     def _remove_image_cb(self, fv, chname, imname, impath):
-        # clear our handle to the mosaic image if it has been
-        # deleted from the channel
+        """Called when an image is removed from a channel (e.g. by the
+        user, or because it was dropped from memory)."""
         img_mosaic = self.mosaicer.baseimage
-        if img_mosaic is not None:
-            if imname == img_mosaic.get('name', None):
+        if (img_mosaic is None or chname != self.mosaic_chname or
+                imname != img_mosaic.get('name', None)):
+            return
+        # our mosaic has been removed: stop adding to it, and forget it
+        # (freeing its memory), so that the next files dropped start a
+        # new mosaic
+        self.ev_intr.set()
+        self.fv.nongui_do(self._forget_mosaic, img_mosaic)
+
+    def _forget_mosaic(self, img_mosaic):
+        self.fv.assert_nongui_thread()
+        with self.mosaic_lock:
+            if self.mosaicer.baseimage is img_mosaic:
                 self.mosaicer.reset()
+                self.img_mosaic = None
 
     def update_status(self, text):
         if self.gui_up:
