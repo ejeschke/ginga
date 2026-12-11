@@ -4,6 +4,10 @@ What's New
 
 since 7.8.0 (unreleased)
 ========================
+- The Qt widget set turns off Qt's harmless warnings about Wayland text
+  input focus ("QWaylandTextInputv3::disableSurface ... but 0x0 is
+  focused"), a Qt bug; set QT_LOGGING_RULES to
+  "qt.qpa.wayland.textinput=true" to see them again.
 - Pick measures encircled and ensquared energy (EE) on the image around
   the object rather than on the pick cutout, so an object near the edge of
   the pick area no longer gives "Error making EE plot".  This works with a

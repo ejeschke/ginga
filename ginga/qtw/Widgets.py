@@ -4242,6 +4242,15 @@ class Application(Callback.Callbacks):
                 QtCore.Qt.HighDpiScaleFactorRoundingPolicy.Floor)
         #QtGui.QApplication.setAttribute(QtCore.Qt.AA_DisableHighDpiScaling, True)
 
+        # NOTE: under Wayland, Qt warns harmlessly (a Qt bug) about its
+        # text input focus ("QWaylandTextInputv3::disableSurface ... Trying
+        # to disable ... but 0x0 is focused"), e.g. when the viewer takes
+        # the focus from an entry as the pointer enters it.  Rules in the
+        # QT_LOGGING_RULES environment variable take precedence over these,
+        # so the messages can be turned back on.
+        QtCore.QLoggingCategory.setFilterRules(
+            "qt.qpa.wayland.textinput=false")
+
         app = QtGui.QApplication([])
         # app.lastWindowClosed.connect(lambda *args: self._quit())
         self._qtapp = app
