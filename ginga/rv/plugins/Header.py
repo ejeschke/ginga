@@ -2,7 +2,7 @@
 # Please see the file LICENSE.txt for details.
 """
 The ``Header`` plugin provides a listing of the metadata associated with the
-image.
+image or table.
 
 **Plugin Type: Global**
 
@@ -179,8 +179,8 @@ class HeaderChild(GingaPlugin.ChildPlugin):
         """This is called when image changes."""
         self._image = None  # Skip cache checking in set_header()
 
-        # TODO: what about tables and the table viewer?
-        image = self.fitsimage.get_image()
+        # the data object (image or table) shown in the channel
+        image = self.channel.get_current_image()
         if image is None:
             self.w.table.clear()
         else:

@@ -442,7 +442,13 @@ class MultiDim(GingaPlugin.LocalPlugin):
                 self.logger.error(errmsg)
                 self.fv.show_error(errmsg, raisetab=True)
 
-        self.file_obj.load_idx_cont(idx, _load_idx)
+        # save the primary header as the viewer does when it loads a file
+        kwargs = dict(
+            save_primary_header=self.fv.settings.get('save_primary_header',
+                                                     False),
+            inherit_primary_header=self.fv.settings.get(
+                'inherit_primary_header', False))
+        self.file_obj.load_idx_cont(idx, _load_idx, **kwargs)
 
     def set_naxis(self, idx, n):
         """Change the slice shown in the channel viewer.

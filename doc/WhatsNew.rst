@@ -4,6 +4,14 @@ What's New
 
 since 7.8.0 (unreleased)
 ========================
+- Tables loaded from a FITS file inherit its primary header if the
+  ``inherit_primary_header`` setting is True, like images (``AstroTable``
+  didn't recognize the primary header that was saved for it).
+- The Header plugin shows the header of a table, too (it showed nothing,
+  or the header of the last image shown in the channel).
+- An image or table loaded with the MultiDim plugin gets the primary header
+  of its file, according to the ``save_primary_header`` and
+  ``inherit_primary_header`` settings, like one loaded by opening the file.
 - Editing a text canvas object: the box drawn around it and its scale and
   rotate control points now fit the text as drawn (they were a small box
   of fixed size at its anchor), and clicking next to its anchor, off the

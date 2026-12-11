@@ -111,7 +111,8 @@ class AstroTable(ViewerObjectBase):
 
     def has_primary_header(self):
         primary_hdr = self.get('primary_header', None)
-        return isinstance(primary_hdr, AstroTableHeader)
+        # (the loaders store it as an AstroHeader)
+        return isinstance(primary_hdr, Header)
 
     def set_data(self, data_ap, metadata=None):
         """Use this method to SHARE (not copy) the incoming table.

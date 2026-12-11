@@ -234,9 +234,10 @@ class ParentPlugin(GlobalPlugin):
         if channel is not None:
             viewer = channel.fitsimage
 
-            image = viewer.get_image()
-            if image is not None:
-                self.redo(channel, image)
+            # (an image or a table, etc.)
+            dataobj = channel.get_current_image()
+            if dataobj is not None:
+                self.redo(channel, dataobj)
 
             self.focus_cb(viewer, channel)
 
