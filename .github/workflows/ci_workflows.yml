@@ -27,7 +27,7 @@ jobs:
       matrix:
         include:
           # Make sure that packaging will work
-          - name: Lint with flake8
+          - name: Lint with flake8 and ruff
             os: ubuntu-latest
             python: 3.x
             toxenv: codestyle
