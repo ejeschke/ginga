@@ -512,7 +512,7 @@ class DrawingMixin:
             insert = None
             for i in range(1, len(points[1:]) + 1):
                 x1, y1 = points[i]
-                self.logger.debug("checking line %d" % (i))
+                self.logger.debug("checking line %d", i)
                 if obj.within_line(viewer, (data_x, data_y),
                                    (x0, y0), (x1, y1), 8):
                     insert = i
@@ -541,7 +541,7 @@ class DrawingMixin:
             delete = None
             for i in range(len(points)):
                 x1, y1 = points[i]
-                self.logger.debug("checking vertex %d" % (i))
+                self.logger.debug("checking vertex %d", i)
                 if obj.within_radius(viewer, (data_x, data_y), (x1, y1),
                                      8):
                     delete = i
@@ -672,8 +672,8 @@ class DrawingMixin:
         res = False
         for obj in self._pick_sel_objs:
             cb_name = 'pick-%s' % (ptype)
-            self.logger.debug("%s event in %s obj at x, y = %d, %d" % (
-                cb_name, obj.kind, data_x, data_y))
+            self.logger.debug("%s event in %s obj at x, y = %d, %d",
+                              cb_name, obj.kind, data_x, data_y)
 
             pt = obj.crdmap.data_to((data_x, data_y))
             if obj.make_callback(cb_name, canvas, event, pt):

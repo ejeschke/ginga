@@ -65,11 +65,11 @@ class ModuleManager(importlib.machinery.PathFinder):
 
             if name in sys.modules:
                 module = sys.modules[name]
-                self.logger.info("Reloading module '%s'..." % module_name)
+                self.logger.info("Reloading module '%s'...", module_name)
                 module = importlib.reload(module)
 
             else:
-                self.logger.info("Loading module '%s'..." % module_name)
+                self.logger.info("Loading module '%s'...", module_name)
                 module = my_import(name, path=path)
                 self.path_map[name] = path
 
@@ -77,8 +77,8 @@ class ModuleManager(importlib.machinery.PathFinder):
             return module
 
         except Exception as e:
-            self.logger.error("Failed to load module '%s': %s" % (
-                module_name, str(e)), exc_info=True)
+            self.logger.exception("Failed to load module '%s': %s",
+                                  module_name, e)
             raise ModuleManagerError(e)
 
     def get_module(self, module_name):

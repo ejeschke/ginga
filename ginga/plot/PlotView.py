@@ -193,7 +193,7 @@ class PlotViewBase(ViewerBase):
 
     def set_widget(self, canvas_w):
         # *** only called by pg widgets when the canvas is set ***
-        self.logger.info("set widget canvas_w=%s" % canvas_w)
+        self.logger.info("set widget canvas_w=%s", canvas_w)
         #self.pgcanvas = canvas_w
         canvas_w.add_callback('map', self.canvas_map_cb)
         canvas_w.add_callback('resize', self.canvas_resize_cb)
@@ -349,8 +349,8 @@ class PlotViewBase(ViewerBase):
                 # Keep the figure's previous size rather than adopting a
                 # degenerate one; the widget reports 0 until it has been
                 # laid out, and a resize with the real size follows.
-                self.logger.debug("ignoring degenerate resize to %sx%s" % (
-                    wd_px, ht_px))
+                self.logger.debug("ignoring degenerate resize to %sx%s",
+                                  wd_px, ht_px)
                 return
 
             # NOTE: wd_px/ht_px are logical pixels, and on a HiDPI
@@ -362,7 +362,7 @@ class PlotViewBase(ViewerBase):
             dpr = self.get_device_pixel_ratio()
             fig.set_size_inches(float(wd_px) * dpr / fig.dpi,
                                 float(ht_px) * dpr / fig.dpi)
-            self.logger.debug("figure resized to %dx%d" % (wd_px, ht_px))
+            self.logger.debug("figure resized to %dx%d", wd_px, ht_px)
 
             self.make_callback('configure', wd_px, ht_px)
 
@@ -372,7 +372,7 @@ class PlotViewBase(ViewerBase):
     def configure_cb(self, viewer, wd_px, ht_px):
         # called by ourselves in response to a 'configure' callback
         # adjust font sizes and redraw
-        self.logger.debug(f"viewer resized to {wd_px}x{ht_px}")
+        self.logger.debug("viewer resized to %sx%s", wd_px, ht_px)
         self._set_variable_font_sizes()
 
         self.redraw()
@@ -380,7 +380,7 @@ class PlotViewBase(ViewerBase):
     def canvas_map_cb(self, canvas_w, event):
         # *** only called by pg widgets when the canvas is mapped ***
         wd, ht = event['width'], event['height']
-        self.logger.debug(f"window mapped to {wd}x{ht}")
+        self.logger.debug("window mapped to %sx%s", wd, ht)
         self.set_window_size(wd, ht)
         self.redraw(whence=0)
 
@@ -461,7 +461,7 @@ class PlotViewBase(ViewerBase):
 
             self.redraw()
         except Exception as e:
-            self.logger.error(f"error changing font size: {e}", exc_info=True)
+            self.logger.exception("error changing font size: %s", e)
 
     def set_titles(self, title=None, x_axis=None, y_axis=None, redraw=True):
         # recalculate font sizes if left to variable setting
@@ -591,7 +591,7 @@ class PlotViewBase(ViewerBase):
             self._record_limits(x_data, y_data)
 
         except Exception as e:
-            self.logger.error(str(e), exc_info=True)
+            self.logger.exception(str(e))
 
     def _plot_text(self, x, y, text, artist_category='default', rot_deg=0,
                    linewidth=1, color='black', font='sans', fontsize=12,
@@ -812,13 +812,12 @@ class PlotViewBase(ViewerBase):
             time_done = time.time()
             time_elapsed = time_done - time_start
             self.logger.debug(
-                "widget '%s' redraw elapsed=%.4f sec" % (
-                    self.name, time_elapsed))
+                "widget '%s' redraw elapsed=%.4f sec", self.name, time_elapsed)
 
             self.make_callback('redraw', whence)
 
         except Exception as e:
-            self.logger.error(f"Error redrawing image: {e}", exc_info=True)
+            self.logger.exception("Error redrawing image: %s", e)
 
     draw = redraw_now
 
@@ -957,7 +956,7 @@ class PlotViewBase(ViewerBase):
         # 5. proceed with initialization that is not in the profile
         # initialize scale
         if self.t_['plot_autozoom'] != 'off' and 'plot_range' not in keylist2:
-            self.logger.debug("auto zoom (%s)" % (self.t_['plot_autozoom']))
+            self.logger.debug("auto zoom (%s)", self.t_['plot_autozoom'])
             self.zoom_fit()
 
         # TODO
@@ -1236,8 +1235,7 @@ class PlotViewBase(ViewerBase):
         crd_y = y_min + (pct_y * (y_max - y_min))
 
         pan_x, pan_y = crd_x, crd_y
-        self.logger.debug("crd=%f,%f pan=%f,%f" % (
-            crd_x, crd_y, pan_x, pan_y))
+        self.logger.debug("crd=%f,%f pan=%f,%f", crd_x, crd_y, pan_x, pan_y)
 
         self.panset_xy(pan_x, pan_y)
 
@@ -1351,8 +1349,7 @@ class PlotViewBase(ViewerBase):
             return self._render_figure(size=size)
 
         except Exception as e:
-            self.logger.warning("Error rendering plot thumbnail: %s" % (
-                str(e)))
+            self.logger.warning("Error rendering plot thumbnail: %s", e)
             return None
 
     def get_rgb_image_as_buffer(self, output=None, format='png',

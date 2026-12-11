@@ -265,7 +265,8 @@ def test_skew_limit(skew):
     logger = mock.Mock()
     _mosaic([_star_tile(RADEC, **kwds)], logger=logger)
     logger.warning.assert_called_once()
-    assert 'skewed by 1.146 deg' in logger.warning.call_args[0][0]
+    msg, *args = logger.warning.call_args[0]
+    assert 'skewed by 1.146 deg' in msg % tuple(args)
     logger = mock.Mock()
     _mosaic([_star_tile(RADEC, **kwds)], skew_limit=1.2, logger=logger)
     logger.warning.assert_not_called()

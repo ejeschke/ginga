@@ -84,7 +84,7 @@ class PlotEventMixin:
         return btn
 
     def transkey(self, keyname):
-        self.logger.debug("matplotlib keyname='%s'" % (keyname))
+        self.logger.debug("matplotlib keyname='%s'", keyname)
         if keyname is None:
             return keyname
         key = keyname
@@ -104,8 +104,7 @@ class PlotEventMixin:
 
     def _get_key(self, event):
         keyval = self.transkey(event.key)
-        self.logger.debug("key event, mpl={}, key={}".format(event.key,
-                                                             keyval))
+        self.logger.debug("key event, mpl=%s, key=%s", event.key, keyval)
         return keyval
 
     def scroll_event(self, event):

@@ -227,8 +227,7 @@ class MultiDim(GingaPlugin.LocalPlugin):
         try:
             self.set_hdu(idx)
         except Exception as e:
-            self.logger.error("Error loading HDU #{}: {}".format(
-                idx + 1, str(e)))
+            self.logger.error("Error loading HDU #%s: %s", idx + 1, e)
 
     def set_naxis_cb(self, widget, idx, n):
         play_idx = int(idx) - 1
@@ -246,7 +245,7 @@ class MultiDim(GingaPlugin.LocalPlugin):
             key = 'naxis%d' % (n + 1)
             title = key.upper()
             maxn = int(dims[n])
-            self.logger.debug("NAXIS%d=%d" % (n + 1, maxn))
+            self.logger.debug("NAXIS%d=%d", n + 1, maxn)
             if maxn <= 1:
                 captions.append((title + ':', 'label', title, 'llabel'))
             else:
@@ -322,7 +321,7 @@ class MultiDim(GingaPlugin.LocalPlugin):
                     self.play_indices[self.play_axis - 2] = self.play_idx % dims[self.play_axis]  # noqa
 
                     self.play_axis = n
-                    self.logger.debug("play_axis changed to %d" % n)
+                    self.logger.debug("play_axis changed to %d", n)
 
                     if self.play_axis < ndims:
                         self.play_max = dims[self.play_axis] - 1
@@ -400,7 +399,7 @@ class MultiDim(GingaPlugin.LocalPlugin):
         self.fv.show_status("")
 
     def set_hdu(self, idx):
-        self.logger.debug("Loading index #%d" % (idx))
+        self.logger.debug("Loading index #%d", idx)
 
         # determine canonical index of this HDU
         info_dct = self.file_obj.get_directory()
@@ -422,7 +421,7 @@ class MultiDim(GingaPlugin.LocalPlugin):
             return
 
         # Nope, we'll have to load it
-        self.logger.debug("Index %d not in memory; refreshing from file" % (idx))
+        self.logger.debug("Index %d not in memory; refreshing from file", idx)
 
         def _load_idx(image):
             try:
@@ -434,7 +433,7 @@ class MultiDim(GingaPlugin.LocalPlugin):
 
                 self.fv.add_image(imname, image, chname=chname)
                 self.curhdu = idx
-                self.logger.debug("HDU #%d loaded." % (idx))
+                self.logger.debug("HDU #%d loaded.", idx)
 
             except Exception as e:
                 errmsg = "Error loading FITS HDU #%d: %s" % (
@@ -455,7 +454,7 @@ class MultiDim(GingaPlugin.LocalPlugin):
         `idx` is the slice index (0-based); `n` is the axis (0-based)
         """
         self.play_idx = idx
-        self.logger.debug("naxis %d index is %d" % (n + 1, idx + 1))
+        self.logger.debug("naxis %d index is %d", n + 1, idx + 1)
 
         image = self.fitsimage.get_image()
         slidername = 'choose_naxis%d' % (n + 1)
@@ -466,10 +465,10 @@ class MultiDim(GingaPlugin.LocalPlugin):
             m = n - 2
 
             self.naxispath[m] = idx
-            self.logger.debug("m=%d naxispath=%s" % (m, str(self.naxispath)))
+            self.logger.debug("m=%d naxispath=%s", m, self.naxispath)
 
             image.set_naxispath(self.naxispath)
-            self.logger.debug("NAXIS%d slice %d loaded." % (n + 1, idx + 1))
+            self.logger.debug("NAXIS%d slice %d loaded.", n + 1, idx + 1)
 
             if self.play_indices:
                 # save play index
@@ -638,7 +637,7 @@ class MultiDim(GingaPlugin.LocalPlugin):
                     hdu_lst.append(item)
             self.prep_hdu_menu(self.w.hdu, hdu_lst)
             self.num_hdu = upper
-            self.logger.debug("there are %d hdus" % (upper + 1))
+            self.logger.debug("there are %d hdus", upper + 1)
             self.w.numhdu.set_text("%d" % (upper + 1))
 
             self.w.hdu.set_enabled(len(self.file_obj) > 0)
@@ -672,14 +671,13 @@ class MultiDim(GingaPlugin.LocalPlugin):
             data = image.get_data()
             if data is None:
                 # <- empty data part to this HDU
-                self.logger.warning("Empty data part in HDU %s" % (str(idx)))
+                self.logger.warning("Empty data part in HDU %s", idx)
 
             elif htype in ('bintablehdu', 'tablehdu',):
                 pass
 
             elif htype not in ('imagehdu', 'primaryhdu', 'compimagehdu'):
-                self.logger.warning("HDU %s is not an image (%s)" % (
-                    str(idx), htype))
+                self.logger.warning("HDU %s is not an image (%s)", idx, htype)
 
             else:
                 dims = list(image.axisdim)

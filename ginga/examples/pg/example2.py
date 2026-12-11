@@ -218,8 +218,7 @@ class FitsViewer:
             ra_txt, dec_txt = image.pixtoradec(fits_x, fits_y,
                                                format='str', coords='fits')
         except Exception as e:
-            self.logger.warning("Bad coordinate conversion: %s" % (
-                str(e)))
+            self.logger.warning("Bad coordinate conversion: %s", e)
             ra_txt = 'BAD WCS'
             dec_txt = 'BAD WCS'
 
@@ -228,7 +227,7 @@ class FitsViewer:
         self.readout.set_text(text)
 
     def set_mode_cb(self, mode, tf):
-        self.logger.info("canvas mode changed (%s) %s" % (mode, tf))
+        self.logger.info("canvas mode changed (%s) %s", mode, tf)
         if tf is not False:
             self.canvas.set_draw_mode(mode)
         return True
@@ -237,7 +236,7 @@ class FitsViewer:
         def f(x):
             return (1.0 / 2.0**(10.0 - x))
         val2 = f(val)
-        self.logger.debug("slider value is %f, setting will be %f" % (val, val2))
+        self.logger.debug("slider value is %f, setting will be %f", val, val2)
         settings = self.fitsimage.get_bindings().get_settings()
         settings.set(scroll_zoom_acceleration=val2)
         return True
@@ -268,7 +267,7 @@ def main(options, args):
                               http_server=True)
 
     base_url = app.get_url()
-    logger.info(f"view application at: {base_url}")
+    logger.info("view application at: %s", base_url)
     print(f"visit {base_url} to view the application")
 
     #  create top level window

@@ -91,7 +91,7 @@ class ImageViewTk(ImageView.ImageViewBase):
         for name in self.possible_renderers:
             try:
                 self.choose_renderer(name)
-                self.logger.info("best renderer available is '{}'".format(name))
+                self.logger.info("best renderer available is '%s'", name)
                 return
             except Exception:
                 continue
@@ -275,7 +275,7 @@ class TkEventMixin:
         return self.make_callback('map')
 
     def transkey(self, keyname):
-        self.logger.debug("key name in tk '%s'" % (keyname))
+        self.logger.debug("key name in tk '%s'", keyname)
         try:
             return self._keytbl[keyname.lower()]
 
@@ -306,7 +306,7 @@ class TkEventMixin:
 
         keyname = event.keysym
         keyname = self.transkey(keyname)
-        self.logger.debug("key press event, key=%s" % (keyname))
+        self.logger.debug("key press event, key=%s", keyname)
         return self.make_ui_callback_viewer(self, 'key-press', keyname)
 
     def key_release_event(self, event):
@@ -314,7 +314,7 @@ class TkEventMixin:
 
         keyname = event.keysym
         keyname = self.transkey(keyname)
-        self.logger.debug("key release event, key=%s" % (keyname))
+        self.logger.debug("key release event, key=%s", keyname)
         return self.make_ui_callback_viewer(self, 'key-release', keyname)
 
     def button_press_event(self, event):
@@ -333,8 +333,8 @@ class TkEventMixin:
                     direction = 180.0
                 # 15 deg is standard 1-click turn for a wheel mouse
                 num_degrees = 15.0
-                self.logger.debug("scroll deg=%f direction=%f" % (
-                    num_degrees, direction))
+                self.logger.debug("scroll deg=%f direction=%f",
+                                  num_degrees, direction)
 
                 data_x, data_y = self.check_cursor_location()
 
@@ -342,7 +342,7 @@ class TkEventMixin:
                                                     num_degrees, data_x, data_y)
         button |= 0x1 << (event.num - 1)
         self._button = button
-        self.logger.debug("button event at %dx%d, button=%x" % (x, y, button))
+        self.logger.debug("button event at %dx%d, button=%x", x, y, button)
 
         data_x, data_y = self.check_cursor_location()
 
@@ -362,7 +362,7 @@ class TkEventMixin:
 
             button |= 0x1 << (event.num - 1)
         self._button = 0
-        self.logger.debug("button release at %dx%d button=%x" % (x, y, button))
+        self.logger.debug("button release at %dx%d button=%x", x, y, button)
 
         data_x, data_y = self.check_cursor_location()
 
@@ -382,7 +382,7 @@ class TkEventMixin:
         #     button |= 0x2
         # elif num == 3:
         #     button |= 0x4
-        self.logger.debug("motion event at %dx%d, button=%x" % (x, y, button))
+        self.logger.debug("motion event at %dx%d, button=%x", x, y, button)
 
         data_x, data_y = self.check_cursor_location()
 
@@ -401,8 +401,7 @@ class TkEventMixin:
 
         # 15 deg is standard 1-click turn for a wheel mouse
         num_degrees = 15.0
-        self.logger.debug("scroll deg=%f direction=%f" % (
-            num_degrees, direction))
+        self.logger.debug("scroll deg=%f direction=%f", num_degrees, direction)
 
         data_x, data_y = self.check_cursor_location()
 

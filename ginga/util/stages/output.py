@@ -159,8 +159,7 @@ class Output(Stage):
             self._save_as(path, data, format=dct['format'])
 
         except Exception as e:
-            self.logger.error("Error saving file '{}': {}".format(path, e),
-                              exc_info=True)
+            self.logger.exception("Error saving file '%s': %s", path, e)
 
     def get_data_profile(self):
         """Get the name of the color profile of the data that reaches this
@@ -180,8 +179,8 @@ class Output(Stage):
         try:
             return name, rgb_cms.get_profile_bytes(name)
         except Exception as e:
-            self.logger.warning("Can't get color profile '{}' to save with "
-                                "the image: {}".format(name, e))
+            self.logger.warning("Can't get color profile '%s' to save with "
+                                "the image: %s", name, e)
             return None, None
 
     def _save_as(self, path, data, format='jpeg', quality=90):

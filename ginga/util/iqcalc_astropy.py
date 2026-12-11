@@ -129,7 +129,7 @@ class IQCalc(_IQCalc):
         sdev = m.stddev.value
         maxv = m.amplitude.value
 
-        self.logger.debug('mu={} sdev={} maxv={}'.format(mu, sdev, maxv))
+        self.logger.debug('mu=%s sdev=%s maxv=%s', mu, sdev, maxv)
 
         res = Bunch.Bunch(fwhm=fwhm, mu=mu, sdev=sdev, maxv=maxv,
                           fit_fn=self.gaussian, fit_args=[mu, sdev, maxv])
@@ -208,8 +208,8 @@ class IQCalc(_IQCalc):
         power = m.alpha.value
         maxv = m.amplitude.value
 
-        self.logger.debug('mu={} width={} power={} maxv={}'.format(
-            mu, width, power, maxv))
+        self.logger.debug('mu=%s width=%s power=%s maxv=%s',
+                          mu, width, power, maxv)
 
         res = Bunch.Bunch(fwhm=fwhm, mu=mu, width=width, power=power,
                           maxv=maxv, fit_fn=self.moffat,
@@ -285,7 +285,7 @@ class IQCalc(_IQCalc):
         mu = m.x_0.value
         maxv = m.amplitude.value
 
-        self.logger.debug('mu={} fwhm={} maxv={}'.format(mu, fwhm, maxv))
+        self.logger.debug('mu=%s fwhm=%s maxv=%s', mu, fwhm, maxv)
 
         res = Bunch.Bunch(fwhm=fwhm, mu=mu, maxv=maxv, fit_fn=self.lorentz,
                           fit_args=[mu, fwhm, maxv])
@@ -379,7 +379,8 @@ class IQCalc(_IQCalc):
         if threshold is None:
             # set threshold to default if none provided
             threshold = self.get_threshold(data, sigma=sigma)
-            self.logger.debug(f"threshold defaults to {threshold} (sigma={sigma})")
+            self.logger.debug("threshold defaults to %s (sigma=%s)",
+                              threshold, sigma)
 
         if np.ma.is_masked(data):
             mask = data.mask
@@ -390,7 +391,7 @@ class IQCalc(_IQCalc):
         out_tab = find_peaks(data, threshold, box_size=(radius * 2), mask=mask)
         peaks = list(zip(out_tab['x_peak'], out_tab['y_peak']))
 
-        self.logger.debug(f"peaks={peaks}")
+        self.logger.debug("peaks=%s", peaks)
         return peaks
 
     # TODO: Perhaps evaluate_peaks or pick_field can also use photutils.

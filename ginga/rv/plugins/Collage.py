@@ -304,7 +304,7 @@ class Collage(GingaPlugin.LocalPlugin):
     def drop_cb(self, canvas, drop_event, *args):
         # TODO: check type of drop
         paths = drop_event.contents['body']
-        self.logger.info("files dropped: %s" % str(paths))
+        self.logger.info("files dropped: %s", paths)
         self.fv.gui_do(self.fv.error_wrap, self.collage, paths)
         return True
 
@@ -334,18 +334,18 @@ class Collage(GingaPlugin.LocalPlugin):
                         for i in range(len(opener)):
                             if self.ev_intr.is_set():
                                 break
-                            self.logger.debug("ingesting hdu #%d" % (i))
+                            self.logger.debug("ingesting hdu #%d", i)
                             try:
                                 image = opener.load_idx(i)
 
                             except Exception as e:
                                 self.logger.error(
-                                    "Failed to open HDU #%d: %s" % (i, str(e)))
+                                    "Failed to open HDU #%d: %s", i, e)
                                 continue
 
                             if not isinstance(image, AstroImage):
                                 self.logger.debug(
-                                    "HDU #%d is not an image; skipping..." % (i))
+                                    "HDU #%d is not an image; skipping...", i)
                                 continue
 
                             data = image.get_data()
@@ -396,7 +396,7 @@ class Collage(GingaPlugin.LocalPlugin):
         self.fv.assert_gui_thread()
 
         self.load_time = time.time() - self.start_time
-        self.logger.info("num images={}".format(len(images)))
+        self.logger.info("num images=%s", len(images))
 
         if self.ev_intr.is_set():
             self.update_status("collage cancelled!")
@@ -423,8 +423,7 @@ class Collage(GingaPlugin.LocalPlugin):
             return
 
         except Exception as e:
-            self.logger.error("error making collage: {}".format(e),
-                              exc_info=True)
+            self.logger.exception("error making collage: %s", e)
             self.update_status("error making collage: {}".format(e))
             self.end_progress()
             return
@@ -470,7 +469,7 @@ class Collage(GingaPlugin.LocalPlugin):
         num_threads = self.settings.get('num_threads', 4)
         groups = dp.split_n(paths, num_threads)
         self.num_groups = len(groups)
-        self.logger.info("num groups=%d" % (self.num_groups))
+        self.logger.info("num groups=%d", self.num_groups)
 
         for group in groups:
             self.fv.nongui_do(self.load_tiles, group,

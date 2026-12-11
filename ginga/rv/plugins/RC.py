@@ -279,7 +279,7 @@ class RC(GingaPlugin.GlobalPlugin):
             self.server = None
             errmsg = f"RC plugin: remote server failed to start: {e}"
             self.fv.show_error(errmsg, raisetab=True)
-            self.logger.error(errmsg, exc_info=True)
+            self.logger.exception(errmsg)
 
     def start(self):
         if self.settings.get('start_server', False):
@@ -391,7 +391,7 @@ class GingaWrapper:
         * Compress the buffer: buf = bz2.compress(buf)
 
         """
-        self.logger.info("received image data len=%d" % (len(img_buf)))
+        self.logger.info("received image data len=%d", len(img_buf))
 
         # Unpack the data
         try:
@@ -442,8 +442,8 @@ class GingaWrapper:
             if decompress == 'bz2':
                 file_buf = bz2.decompress(file_buf)
 
-            self.logger.info("received data: len=%d num_hdu=%d" % (
-                len(file_buf), num_hdu))
+            self.logger.info("received data: len=%d num_hdu=%d",
+                             len(file_buf), num_hdu)
 
             in_f = BytesIO(file_buf)
 

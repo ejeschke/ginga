@@ -78,13 +78,13 @@ class Pipeline(Callback.Callbacks):
 
         except Exception as e:
             stop_time = time.time()
-            self.logger.error("Error running stage %d (%s): %s" % (
-                i, str(stage), e), exc_info=True)
+            self.logger.exception("Error running stage %d (%s): %s",
+                                  i, stage, e)
             self.stop()
             self.make_callback('stage-errored', stage)
 
-        self.logger.debug("stage '%s' took %.4f sec" % (stage._stagename,
-                                                        stop_time - start_time))
+        self.logger.debug("stage '%s' took %.4f sec",
+                          stage._stagename, stop_time - start_time)
 
     def run_from(self, stage):
         self.make_callback('pipeline-start', stage)
@@ -96,8 +96,8 @@ class Pipeline(Callback.Callbacks):
             self._i += 1
 
         stop_time = time.time()
-        self.logger.debug("pipeline '%s' total execution %.4f sec" % (
-            self.name, stop_time - start_time))
+        self.logger.debug("pipeline '%s' total execution %.4f sec",
+                          self.name, stop_time - start_time)
 
     def run_all(self):
         self.run_from(self.pipeline[0])

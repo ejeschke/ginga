@@ -158,8 +158,8 @@ class WhiteBalance(Stage):
             return
         ht, wd = data.shape[:2]
         if not (0 <= x < wd and 0 <= y < ht):
-            self.logger.warning("Picked point ({}, {}) is outside the "
-                                "image".format(x, y))
+            self.logger.warning("Picked point (%s, %s) is outside the image",
+                                x, y)
             return
         # a stage before this one that moves the pixels without changing
         # the size of the image (a flip, or a rotation that clips) makes
@@ -168,10 +168,10 @@ class WhiteBalance(Stage):
                   if stage._stagename in ('flip-swap', 'rotate') and
                   not stage._bypass]
         if len(movers) > 0:
-            self.logger.warning("A stage before this one ({}) may move the "
-                                "pixels: the white point may not be the "
-                                "pixel that was picked".format(
-                                    ', '.join(str(st) for st in movers)))
+            self.logger.warning("A stage before this one (%s) may move the "
+                                "pixels: the white point may not be the pixel "
+                                "that was picked",
+                                ', '.join(str(st) for st in movers))
         tup = data[..., 0:3][y, x]
         # (the values may be of floating point data)
         self.rval, self.gval, self.bval = [float(n) for n in tup]

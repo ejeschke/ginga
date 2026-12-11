@@ -222,8 +222,7 @@ class CanvasRenderer(render.StandardPipelineRenderer):
         given dimensions.
         """
         width, height = dims[:2]
-        self.logger.debug("renderer reconfigured to %dx%d" % (
-            width, height))
+        self.logger.debug("renderer reconfigured to %dx%d", width, height)
         new_wd, new_ht = width * 2, height * 2
 
         if self.surface_type == 'qpixmap':
@@ -293,7 +292,7 @@ class CanvasRenderer(render.StandardPipelineRenderer):
         # Prepare array for rendering
 
         daht, dawd, depth = data.shape
-        self.logger.debug("data shape is %dx%dx%d" % (dawd, daht, depth))
+        self.logger.debug("data shape is %dx%dx%d", dawd, daht, depth)
 
         # Get qimage for copying pixel data
         qimage = self._get_qimage(data)

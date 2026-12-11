@@ -4,8 +4,6 @@
 # This is open-source software licensed under a BSD license.
 # Please see the file LICENSE.txt for details.
 #
-import sys
-import traceback
 import threading
 import time
 import asyncio
@@ -103,19 +101,12 @@ class GwMain(Callback.Callbacks):
                 future.thaw(suppress_exception=False)
 
             except Exception as e:
-                self.logger.error("gui event loop error: %s" % str(e))
-                try:
-                    (type, value, tb) = sys.exc_info()
-                    tb_str = "".join(traceback.format_tb(tb))
-                    self.logger.error("Traceback:\n%s" % (tb_str))
-
-                except Exception:
-                    self.logger.error("Traceback information unavailable.")
+                self.logger.exception("gui event loop error: %s", e)
 
                 future.resolve(e)
 
         except Exception as e2:
-            self.logger.error("Exception resolving future: %s" % str(e2))
+            self.logger.error("Exception resolving future: %s", e2)
 
     def update_pending(self, timeout=0.0, elapsed_max=0.02):
 
@@ -273,7 +264,7 @@ class GwMain(Callback.Callbacks):
             task.init_and_start(self)
             return task
         except Exception as e:
-            self.logger.error("Error starting task: %s" % (str(e)))
+            self.logger.error("Error starting task: %s", e)
             raise e
 
     def nongui_foreach(self, items, worker, on_each=None, on_done=None,
@@ -446,7 +437,7 @@ class GwMain(Callback.Callbacks):
                 # non-blocking: drain whatever is queued and return
                 self.update_pending(timeout=0.0)
             except Exception as e:
-                self.logger.error("error in event pump: %s" % (str(e),))
+                self.logger.error("error in event pump: %s", e)
             loop.call_later(self._async_pump_interval, _pump)
 
         loop.call_soon(_pump)

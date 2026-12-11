@@ -100,7 +100,7 @@ class CMapMode(Mode):
         # translate X cursor position as a percentage of the window
         # width into a shifting factor
         shift_pct = np.clip(x, 0, win_wd) / float(win_wd)
-        self.logger.debug("rotating color map by %.2f pct" % (shift_pct))
+        self.logger.debug("rotating color map by %.2f pct", shift_pct)
 
         viewer.get_settings().set(color_map_rot_pct=shift_pct)
 

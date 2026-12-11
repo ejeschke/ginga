@@ -394,7 +394,7 @@ class CanvasRendererGPU(vec.VectorRenderMixin, render.StandardPipelineRenderer):
         self.max_texture_dim = 8192
 
         self.ctx = VulkanContext(app_name='ginga')
-        self.logger.info("Vulkan renderer (GPU) using device: %s" %
+        self.logger.info("Vulkan renderer (GPU) using device: %s",
                          self.ctx.device_name())
         self._engine = None
         # per-frame replay collections
@@ -544,11 +544,10 @@ class CanvasRendererGPU(vec.VectorRenderMixin, render.StandardPipelineRenderer):
             self._icc_mode = 'shader'
         else:
             self._icc_mode = 'frame'
-            self.logger.info("ICC profile conversion from '{}' to '{}' (with "
-                             "proofing '{}') done on the CPU".format(
-                                 settings.working_profile,
-                                 settings.output_profile,
-                                 settings.proof_name))
+            self.logger.info("ICC profile conversion from '%s' to '%s' (with "
+                             "proofing '%s') done on the CPU",
+                             settings.working_profile, settings.output_profile,
+                             settings.proof_name)
 
     def _convert_frame(self, arr):
         from ginga.util import rgb_cms
@@ -627,8 +626,7 @@ class CanvasRendererGPU(vec.VectorRenderMixin, render.StandardPipelineRenderer):
                     cr.draw_text(cx, cy, text, rot_deg=rot_deg,
                                  font=font, fill=fill, line=line)
             except Exception as e:
-                self.logger.error("Error drawing '{}': {}".format(dtyp, e),
-                                  exc_info=True)
+                self.logger.exception("Error drawing '%s': %s", dtyp, e)
 
     def render_whence(self, whence):
         # prepare (but do not draw) images; no standard pipeline stages
@@ -892,8 +890,8 @@ class CanvasRendererGPU(vec.VectorRenderMixin, render.StandardPipelineRenderer):
         try:
             pil_font = PilHelp.get_font(fontname, fontsize)
         except Exception as e:
-            self.logger.debug("Vulkan text: could not load font '%s': %s" %
-                              (fontname, e))
+            self.logger.debug("Vulkan text: could not load font '%s': %s",
+                              fontname, e)
             return None
         return PilHelp.rasterize_text(text, pil_font, color4)
 

@@ -67,7 +67,7 @@ def main():
             img.load_file(new_val.strip())
             viewer.set_image(img)
         except Exception as e:
-            logger.error("problem loading file: {}".format(e), exc_info=True)
+            logger.exception("problem loading file: %s", e)
 
     # def upload_file_cb(attr, old_val, new_val):
     #     try:
@@ -111,8 +111,7 @@ def main():
             ra_txt, dec_txt = image.pixtoradec(fits_x, fits_y,
                                                format='str', coords='fits')
         except Exception as e:
-            logger.warning("Bad coordinate conversion: %s" % (
-                str(e)))
+            logger.warning("Bad coordinate conversion: %s", e)
             ra_txt = 'BAD WCS'
             dec_txt = 'BAD WCS'
 

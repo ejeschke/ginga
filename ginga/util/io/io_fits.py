@@ -150,8 +150,7 @@ class BaseFitsFileHandler(io_base.BaseIOHandler):
                 loader_cont_fn(dst_obj)
 
             except Exception as e:
-                self.logger.error("Error loading index '%s': %s" % (idx, str(e)),
-                                  exc_info=True)
+                self.logger.exception("Error loading index '%s': %s", idx, e)
 
     def get_matching_indexes(self, idx_spec):
         """
@@ -294,7 +293,7 @@ class AstropyFitsFileHandler(BaseFitsFileHandler):
 
             except Exception as e:
                 # Let's hope for the best!
-                self.logger.warning("Problem verifying fits HDU: {}".format(e))
+                self.logger.warning("Problem verifying fits HDU: %s", e)
 
             # collect HDU header
             ahdr = dstobj.get_header()
@@ -316,8 +315,8 @@ class AstropyFitsFileHandler(BaseFitsFileHandler):
                 if dstobj is not None:
                     raise ValueError("It is not supported to load ASDF HDU with dstobj != None")
 
-                self.logger.debug('Attempting to load {} extension from '
-                                  'FITS'.format(hdu.name))
+                self.logger.debug('Attempting to load %s extension from FITS',
+                                  hdu.name)
                 from ginga.util.io import io_asdf
                 opener = io_asdf.ASDFFileHandler(self.logger)
                 return opener.load_asdf_hdu_in_fits(self.fits_f, hdu, **kwargs)
@@ -347,8 +346,7 @@ class AstropyFitsFileHandler(BaseFitsFileHandler):
                 dstobj.colnames = list(data.colnames)
 
             except Exception as e:
-                self.logger.error("Error reading table from hdu: {0}".format(e),
-                                  exc_info=True)
+                self.logger.exception("Error reading table from hdu: %s", e)
 
         else:
             raise FITSError("I don't know how to read this HDU")
@@ -381,7 +379,7 @@ class AstropyFitsFileHandler(BaseFitsFileHandler):
         self.fileinfo = info
         filepath = info.filepath
 
-        self.logger.debug("Loading file '%s' ..." % (filepath))
+        self.logger.debug("Loading file '%s' ...", filepath)
         return self._open_obj(filepath, memmap=memmap, **kwargs)
 
     def open_buffer(self, name, buf, idx=None, memmap=None, **kwargs):
@@ -390,7 +388,7 @@ class AstropyFitsFileHandler(BaseFitsFileHandler):
         self.fileinfo = Bunch.Bunch(filepath=None, url=None, numhdu=idx,
                                     name=name, idx=0, ondisk=False)
 
-        self.logger.debug("Loading buffer for file '%s' ..." % (name))
+        self.logger.debug("Loading buffer for file '%s' ...", name)
         file_f = BytesIO(buf)
         return self._open_obj(file_f, memmap=memmap, **kwargs)
 
@@ -405,8 +403,8 @@ class AstropyFitsFileHandler(BaseFitsFileHandler):
 
         except Exception as e:
             # Let's hope for the best!
-            self.logger.warning("Problem verifying fits file '%s': %s" % (
-                self.fileinfo.name, str(e)))
+            self.logger.warning("Problem verifying fits file '%s': %s",
+                                self.fileinfo.name, e)
 
         try:
             # this can fail for certain FITS files, with a "name undefined"
@@ -695,7 +693,7 @@ class FitsioFileHandler(BaseFitsFileHandler):
         self.fileinfo = info
         filepath = info.filepath
 
-        self.logger.debug("Loading file '%s' ..." % (filepath))
+        self.logger.debug("Loading file '%s' ...", filepath)
         fits_f = fitsio.FITS(filepath, memmap=memmap)
         self.fits_f = fits_f
 

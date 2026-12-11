@@ -147,7 +147,7 @@ def load_asdf(asdf_obj, idx=None, logger=None):
             wcs = _detach_wcs(wcs)
         except Exception as e:
             data_obj.logger.warning("Couldn't copy the WCS in the ASDF data; "
-                                    "it may not work: {}".format(e))
+                                    "it may not work: %s", e)
 
     data_obj.setup_data(data, naxispath=None)
 

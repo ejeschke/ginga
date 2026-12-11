@@ -4,7 +4,6 @@
 # This is open-source software licensed under a BSD license.
 # Please see the file LICENSE.txt for details.
 #
-import sys
 import threading
 import traceback
 import inspect
@@ -87,11 +86,10 @@ class PluginManager(Callback.Callbacks):
                 # add its name to the set
                 self.raise_set.add(opname)
 
-            self.logger.info("Plugin '%s' loaded." % name)
+            self.logger.info("Plugin '%s' loaded.", name)
 
         except Exception as e:
-            self.logger.error("Failed to load plugin '{}': {}".format(
-                name, e), exc_info=True)
+            self.logger.exception("Failed to load plugin '%s': %s", name, e)
             #raise PluginManagerError(e)
 
     def reload_plugin(self, plname, chinfo=None):
@@ -218,7 +216,7 @@ class PluginManager(Callback.Callbacks):
         self.make_callback('activate-plugin', bnch)
 
     def deactivate(self, name):
-        self.logger.debug("deactivating %s" % (name))
+        self.logger.debug("deactivating %s", name)
         lname = name.lower()
         if lname in self.focus:
             self.clear_focus(lname)
@@ -227,7 +225,7 @@ class PluginManager(Callback.Callbacks):
             # plugin already deactivated
             return
 
-        self.logger.debug("removing from task bar: %s" % (lname))
+        self.logger.debug("removing from task bar: %s", lname)
         bnch = self.active[lname]
 
         del self.active[lname]
@@ -236,8 +234,7 @@ class PluginManager(Callback.Callbacks):
             self.stop_plugin(bnch.p_info)
 
         except Exception as e:
-            self.logger.error("Error deactivating plugin: {}".format(e),
-                              exc_info=True)
+            self.logger.exception("Error deactivating plugin: %s", e)
 
         # Set focus to another plugin if one is running, but only if it
         # is a local plugin
@@ -245,7 +242,7 @@ class PluginManager(Callback.Callbacks):
             active = list(self.active.keys())
             if len(active) > 0:
                 name = active[0]
-                self.logger.debug("focusing: %s" % (name))
+                self.logger.debug("focusing: %s", name)
                 self.set_focus(name)
 
         self.make_callback('deactivate-plugin', bnch)
@@ -269,14 +266,14 @@ class PluginManager(Callback.Callbacks):
         self.start_plugin_future(chname, name, None)
 
     def set_focus(self, name):
-        self.logger.debug("Focusing plugin '%s'" % (name))
+        self.logger.debug("Focusing plugin '%s'", name)
         lname = name.lower()
         bnch = self.active[lname]
         if bnch.exclusive:
-            self.logger.debug("focus=%s exclusive=%s" % (
-                self.focus, self.exclusive))
+            self.logger.debug("focus=%s exclusive=%s",
+                              self.focus, self.exclusive)
             defocus = list(filter(lambda x: x in self.exclusive, self.focus))
-            self.logger.debug("defocus: %s" % (str(defocus)))
+            self.logger.debug("defocus: %s", defocus)
             for xname in defocus:
                 self.clear_focus(xname)
 
@@ -284,7 +281,7 @@ class PluginManager(Callback.Callbacks):
         # If this is a local plugin, raise the channel associated with the
         # plug in
         if hasattr(p_info.obj, 'resume'):
-            self.logger.debug("resuming plugin %s" % (name))
+            self.logger.debug("resuming plugin %s", name)
             p_info.obj.resume()
 
         self.focus.add(lname)
@@ -294,7 +291,7 @@ class PluginManager(Callback.Callbacks):
 
     def raise_plugin(self, p_info):
         if p_info.widget is not None:
-            self.logger.debug("raising plugin tab %s" % (p_info.tabname))
+            self.logger.debug("raising plugin tab %s", p_info.tabname)
             if p_info.is_toplevel:
                 p_info.widget.raise_()
             else:
@@ -302,7 +299,7 @@ class PluginManager(Callback.Callbacks):
 
         if p_info.chinfo is not None:
             chname = p_info.chinfo.name
-            self.logger.debug("changing channel to %s" % (chname))
+            self.logger.debug("changing channel to %s", chname)
             # Alternative could just be to raise the channel tab rather
             # than making all the global plugins switch over to the new
             # channel
@@ -310,7 +307,7 @@ class PluginManager(Callback.Callbacks):
             self.fv.change_channel(chname)
 
     def clear_focus(self, name):
-        self.logger.debug("Unfocusing plugin '%s'" % (name))
+        self.logger.debug("Unfocusing plugin '%s'", name)
         lname = name.lower()
         bnch = self.active[lname]
         p_info = bnch.p_info
@@ -323,8 +320,7 @@ class PluginManager(Callback.Callbacks):
             self.make_callback('unfocus-plugin', bnch)
 
         except Exception as e:
-            self.logger.error("Error unfocusing plugin '%s': %s" % (
-                name, str(e)))
+            self.logger.error("Error unfocusing plugin '%s': %s", name, e)
 
     def start_plugin(self, chname, opname, alreadyOpenOk=False):
         return self.start_plugin_future(chname, opname, None,
@@ -400,17 +396,8 @@ class PluginManager(Callback.Callbacks):
 
         except Exception as e:
             errstr = "Plugin UI failed to initialize: {}".format(e)
-            self.logger.error(errstr)
-            try:
-                (type, value, tb) = sys.exc_info()
-                tb_str = "".join(traceback.format_tb(tb))
-                self.logger.error("Traceback:\n%s" % (tb_str))
-
-            except Exception as e:
-                tb_str = "Traceback information unavailable."
-                self.logger.error(tb_str)
-
-            self.fv.show_error(errstr + '\n' + tb_str)
+            self.logger.exception(errstr)
+            self.fv.show_error(errstr + '\n' + traceback.format_exc())
             #raise PluginManagerError(e)
             return
 
@@ -423,17 +410,8 @@ class PluginManager(Callback.Callbacks):
 
         except Exception as e:
             errstr = "Plugin failed to start correctly: {}".format(e)
-            self.logger.error(errstr)
-            try:
-                (type, value, tb) = sys.exc_info()
-                tb_str = "".join(traceback.format_tb(tb))
-                self.logger.error("Traceback:\n%s" % (tb_str))
-
-            except Exception as e:
-                tb_str = "Traceback information unavailable."
-                self.logger.error(tb_str)
-
-            self.fv.show_error(errstr + '\n' + tb_str)
+            self.logger.exception(errstr)
+            self.fv.show_error(errstr + '\n' + traceback.format_exc())
             #raise PluginManagerError(e)
             return
 
@@ -453,7 +431,7 @@ class PluginManager(Callback.Callbacks):
             self.ds.raise_tab(itab)
 
     def stop_plugin(self, p_info):
-        self.logger.debug("stopping plugin %s" % (str(p_info)))
+        self.logger.debug("stopping plugin %s", p_info)
         wasError = False
         _err = None
         try:
@@ -461,8 +439,8 @@ class PluginManager(Callback.Callbacks):
 
         except Exception as e:
             wasError, _err = True, e
-            self.logger.error("Plugin '{}' failed to stop correctly: {}".format(p_info.name, e),
-                              exc_info=True)
+            self.logger.exception("Plugin '%s' failed to stop correctly: %s",
+                                  p_info.name, e)
 
         if p_info.widget is not None:
             # if there was a GUI built for this plugin, remove it
@@ -478,8 +456,8 @@ class PluginManager(Callback.Callbacks):
 
             except Exception as e:
                 wasError, _err = True, e
-                self.logger.error("Plugin UI for '{}' wasn't closed correctly: {}".format(p_info.name, e),
-                                  exc_info=True)
+                self.logger.exception("Plugin UI for '%s' wasn't closed "
+                                      "correctly: %s", p_info.name, e)
 
         if wasError:
             raise PluginManagerError(_err)
@@ -490,8 +468,8 @@ class PluginManager(Callback.Callbacks):
                 p_info = self.get_plugin_info(plugin_name)
                 self.stop_plugin(p_info)
             except Exception as e:
-                self.logger.error("Exception while calling stop for plugin '{}': {}".format(plugin_name, e),
-                                  exc_info=True)
+                self.logger.exception("Exception while calling stop for "
+                                      "plugin '%s': %s", plugin_name, e)
         return True
 
     def plugin_build_error(self, box, text):
@@ -555,7 +533,7 @@ class PluginManager(Callback.Callbacks):
         except Exception as e:
             errmsg = "Error finishing plugin UI for '%s': %s" % (
                 p_info.name, str(e))
-            self.logger.error(errmsg, exc_info=True)
+            self.logger.exception(errmsg)
             self.fv.show_error(errmsg)
 
     def tab_switched_cb(self, tab_w, widget):
@@ -604,7 +582,7 @@ class PluginManager(Callback.Callbacks):
             ws.record_position(widget)
         except Exception as e:
             self.logger.warning("could not record window geometry on "
-                                "close: %s" % (str(e)))
+                                "close: %s", e)
         # Invoke the plugin's own close() so the title-bar 'X' behaves
         # exactly like the plugin's Close button; fall back to deactivating
         # by name if the plugin doesn't define close().

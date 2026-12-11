@@ -68,7 +68,7 @@ class PlotWidget(Widgets.Image):
         self.logger.debug("getting RGB buffer")
         wd, ht, buf = self.get_rgb_buffer(plot)
 
-        self.logger.debug("drawing %dx%d image" % (wd, ht))
+        self.logger.debug("drawing %dx%d image", wd, ht)
         super().set_binary_image(buf, self.image_format)
 
 

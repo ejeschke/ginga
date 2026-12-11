@@ -231,7 +231,7 @@ class PlotAide(Callback.Callbacks):
         self.adjust_view()
 
         et = time.time()
-        self.logger.debug("%.5f sec to update plot" % (et - st))
+        self.logger.debug("%.5f sec to update plot", et - st)
 
     def update_elements(self):
         """Mostly internal routine used to update the plot accessories

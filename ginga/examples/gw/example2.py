@@ -34,7 +34,7 @@ class FitsViewer:
         self.app.add_callback('shutdown', self.quit)
         base_url = self.app.get_url()
         if base_url is not None:
-            self.logger.info(f"view application at: {base_url}")
+            self.logger.info("view application at: %s", base_url)
             print(f"visit {base_url} to view the application")
         self.top = Widgets.TopLevel(title=_tr("Ginga example2"))
         self.app.add_window(self.top)
@@ -296,8 +296,7 @@ class FitsViewer:
             ra_txt, dec_txt = image.pixtoradec(fits_x, fits_y,
                                                format='str', coords='fits')
         except Exception as e:
-            self.logger.warning(_tr("Bad coordinate conversion") + ": %s" % (
-                str(e)))
+            self.logger.warning("%s: %s", _tr("Bad coordinate conversion"), e)
             ra_txt = _tr('BAD WCS')
             dec_txt = _tr('BAD WCS')
 
@@ -306,7 +305,7 @@ class FitsViewer:
         self.readout.set_text(text)
 
     def set_mode_cb(self, mode, tf):
-        self.logger.info("canvas mode changed (%s) %s" % (mode, tf))
+        self.logger.info("canvas mode changed (%s) %s", mode, tf)
         if tf is not False:
             self.canvas.set_draw_mode(mode)
         return True
@@ -324,12 +323,12 @@ class FitsViewer:
         obj.add_callback('edited', self.edit_cb)
 
     def pick_cb(self, obj, canvas, event, pt, ptype):
-        self.logger.info("pick event '%s' with obj %s at (%.2f, %.2f)" % (
-            ptype, obj.kind, pt[0], pt[1]))
+        self.logger.info("pick event '%s' with obj %s at (%.2f, %.2f)",
+                         ptype, obj.kind, pt[0], pt[1])
         return True
 
     def edit_cb(self, obj):
-        self.logger.info("object %s has been edited" % (obj.kind))
+        self.logger.info("object %s has been edited", obj.kind)
         return True
 
     def closed(self, w):

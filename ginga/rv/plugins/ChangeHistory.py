@@ -230,8 +230,8 @@ class ChangeHistory(GingaPlugin.GlobalPlugin):
         # timestamp is guaranteed to be unique?
         entries[timestamp] = bnch
 
-        self.logger.debug("Added history for chname='{0}' imname='{1}' "
-                          "timestamp='{2}'".format(chname, imname, timestamp))
+        self.logger.debug("Added history for chname='%s' imname='%s' "
+                          "timestamp='%s'", chname, imname, timestamp)
 
         if self.gui_up:
             self.recreate_toc()
@@ -249,7 +249,7 @@ class ChangeHistory(GingaPlugin.GlobalPlugin):
             return
 
         del fileDict[name]
-        self.logger.debug('{0} removed from ChangeHistory'.format(name))
+        self.logger.debug('%s removed from ChangeHistory', name)
 
         if not self.gui_up:
             return False
@@ -276,7 +276,7 @@ class ChangeHistory(GingaPlugin.GlobalPlugin):
             return
 
         del self.name_dict[chname]
-        self.logger.debug('{0} removed from ChangeHistory'.format(chname))
+        self.logger.debug('%s removed from ChangeHistory', chname)
 
         if not self.gui_up:
             return False

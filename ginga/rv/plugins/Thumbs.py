@@ -429,14 +429,13 @@ class Thumbs(GingaPlugin.GlobalPlugin):
             thumbkey = self.get_thumb_key(chname, imname, impath)
             self.remove_thumb(thumbkey)
         except Exception as e:
-            self.logger.error("Error removing thumb for %s: %s" % (
-                imname, str(e)))
+            self.logger.error("Error removing thumb for %s: %s", imname, e)
 
     def remove_thumb(self, thumbkey):
         """Remove the thumb indicated by `thumbkey`.
         """
         with self.thumblock:
-            self.logger.debug("Removing thumb %s" % (str(thumbkey)))
+            self.logger.debug("Removing thumb %s", thumbkey)
             if thumbkey in self.thumb_dict:
                 del self.thumb_dict[thumbkey]
             if thumbkey in self.thumb_list:
@@ -458,12 +457,12 @@ class Thumbs(GingaPlugin.GlobalPlugin):
     def _resized(self, width, height):
         # invoked via thumbpane_resized_cb()
         self.fv.assert_gui_thread()
-        self.logger.debug("thumbs resized, width=%d" % (width))
+        self.logger.debug("thumbs resized, width=%d", width)
 
         with self.thumblock:
             self._cmxoff = -width // 2 + 10
             cols = max(1, width // (self.thumb_width + self.thumb_hsep))
-            self.logger.debug("column count is now %d" % (cols))
+            self.logger.debug("column count is now %d", cols)
             self.thumb_num_cols = cols
 
         self.timer_update.set(self.update_interval)
@@ -474,7 +473,7 @@ class Thumbs(GingaPlugin.GlobalPlugin):
         to load the thumbnail.
         """
         self.fv.assert_gui_thread()
-        self.logger.debug("loading image: %s" % (str(thumbkey)))
+        self.logger.debug("loading image: %s", thumbkey)
         # TODO: deal with channel object directly?
         self.fv.switch_name(chname, info.name, path=info.path,
                             image_future=info.image_future)
@@ -501,7 +500,8 @@ class Thumbs(GingaPlugin.GlobalPlugin):
         """
         if isinstance(viewer, ImageViewBase):
             # <-- image viewer
-            self.logger.debug("image viewer created in channel {}".format(channel.name))
+            self.logger.debug("image viewer created in channel %s",
+                              channel.name)
             fitssettings = viewer.get_settings()
             for name in ['cuts']:
                 fitssettings.get_setting(name).add_callback(
@@ -512,7 +512,8 @@ class Thumbs(GingaPlugin.GlobalPlugin):
             rgbmap.add_callback('changed', self.rgbmap_cb, viewer)
 
         elif isinstance(viewer, PlotViewBase):
-            self.logger.debug("plot viewer created in channel {}".format(channel.name))
+            self.logger.debug("plot viewer created in channel %s",
+                              channel.name)
             viewer.add_callback('redraw', self.plot_view_updated_cb)
 
     def add_channel_cb(self, fv, channel):
@@ -630,7 +631,7 @@ class Thumbs(GingaPlugin.GlobalPlugin):
         thumbnail is the generator's job, so the result is handed back to
         the GUI thread, which queues the render (see _submit_gen_request).
         """
-        self.logger.debug("autoload missing [%s]" % (path))
+        self.logger.debug("autoload missing [%s]", path)
         info = bnch.info
         chname = thumbkey[0]
         channel = self.fv.get_channel(chname)
@@ -656,7 +657,7 @@ class Thumbs(GingaPlugin.GlobalPlugin):
                     return
 
                 image = self.fv.load_image(path, show_error=False)
-                self.logger.debug("loaded [%s]" % (path))
+                self.logger.debug("loaded [%s]", path)
 
             ## self.fv.gui_do(channel.add_image_update, image, info,
             ##                update_viewer=False)
@@ -666,8 +667,7 @@ class Thumbs(GingaPlugin.GlobalPlugin):
                            save_thumb=self.save_thumbs)
 
         except Exception:
-            self.logger.error("autoload missing [%s] failed:" % (path),
-                              exc_info=True)
+            self.logger.exception("autoload missing [%s] failed:", path)
             # load errors will be reported in self.fv.load_image()
             # Just ignore autoload errors for now...
             extras.ignore = True
@@ -851,7 +851,7 @@ class Thumbs(GingaPlugin.GlobalPlugin):
         with self.thumblock:
             if thumbkey not in self.thumb_dict:
                 # This shouldn't happen, but if it does, ignore the thumbkey
-                self.logger.warning("No memory of %s..." % (str(thumbkey)))
+                self.logger.warning("No memory of %s...", thumbkey)
                 return
 
             bnch = self.thumb_dict[thumbkey]
@@ -872,7 +872,7 @@ class Thumbs(GingaPlugin.GlobalPlugin):
         """
         chname_del = channel.name
         # TODO: delete thumbs for this channel!
-        self.logger.debug("deleting thumbs for channel '%s'" % (chname_del))
+        self.logger.debug("deleting thumbs for channel '%s'", chname_del)
         with self.thumblock:
             new_thumb_list = []
             un_hilite_set = set([])
@@ -1041,8 +1041,7 @@ class Thumbs(GingaPlugin.GlobalPlugin):
                                                            (length, length))
             except Exception as e:
                 self.logger.warning(
-                    "Error getting a thumbnail from %s: %s" % (
-                        str(viewer), str(e)))
+                    "Error getting a thumbnail from %s: %s", viewer, e)
 
         return req
 
@@ -1139,8 +1138,8 @@ class Thumbs(GingaPlugin.GlobalPlugin):
             thumb_image = self._render_thumb(req)
 
         except Exception as e:
-            self.logger.error("Error generating thumbnail for %s: %s" % (
-                str(req.thumbkey), str(e)), exc_info=True)
+            self.logger.exception("Error generating thumbnail for %s: %s",
+                                  req.thumbkey, e)
             # let the autoload pass have another go at it
             self.fv.gui_do(self._gen_failed, req)
             return
@@ -1241,7 +1240,7 @@ class Thumbs(GingaPlugin.GlobalPlugin):
         except Exception as e:
             # if we can't persist the thumbnail, don't let that stop
             # everything
-            self.logger.error("Couldn't persist thumbnail: {}".format(e))
+            self.logger.error("Couldn't persist thumbnail: %s", e)
 
     def load_cached_thumb(self, info):
         """Load a thumbnail saved on disk by an earlier session, if there
@@ -1261,7 +1260,7 @@ class Thumbs(GingaPlugin.GlobalPlugin):
             thumb_image = self.rgb_opener.load_file(thumbpath)
 
         except Exception as e:
-            self.logger.warning("Error loading thumbnail: %s" % (str(e)))
+            self.logger.warning("Error loading thumbnail: %s", e)
             return None, False
 
         wd, ht = thumb_image.get_size()[:2]
@@ -1356,8 +1355,7 @@ class Thumbs(GingaPlugin.GlobalPlugin):
                                                makedir=makedir)
 
         except Exception as e:
-            self.logger.debug("Error getting thumb path for '%s': %s" % (
-                path, str(e)))
+            self.logger.debug("Error getting thumb path for '%s': %s", path, e)
             thumbpath = None
 
         return thumbpath
@@ -1367,7 +1365,7 @@ class Thumbs(GingaPlugin.GlobalPlugin):
         a thumb at row `row` and column `col`.  Returns a 4-tuple of x/y
         positions for the text item and the image item.
         """
-        self.logger.debug("row, col = %d, %d" % (row, col))
+        self.logger.debug("row, col = %d, %d", row, col)
         # TODO: should really be text ht
         text_ht = self.thumb_vsep
 
@@ -1381,7 +1379,7 @@ class Thumbs(GingaPlugin.GlobalPlugin):
         # position of image
         xi = xt
         yi = yt + 6
-        self.logger.debug("xt, yt = %d, %d" % (xt, yt))
+        self.logger.debug("xt, yt = %d, %d", xt, yt)
 
         return (xt, yt, xi, yi)
 
@@ -1401,7 +1399,7 @@ class Thumbs(GingaPlugin.GlobalPlugin):
         # remember, Y-axis is flipped
         row1 = max(0, int(math.floor(y1 / twd_vplus) - 2))
         row2 = max(row1 + 1, int(math.ceil(y2 / twd_vplus) + 2))
-        self.logger.debug("row1, row2 = %d, %d" % (row1, row2))
+        self.logger.debug("row1, row2 = %d, %d", row1, row2)
         return row1, row2
 
     def get_visible_thumbs(self):
@@ -1411,7 +1409,7 @@ class Thumbs(GingaPlugin.GlobalPlugin):
         row1, row2 = self.get_visible_rows()
         i = max(0, row1 * self.thumb_num_cols)
         j = min(len(self.thumb_list) - 1, row2 * self.thumb_num_cols)
-        self.logger.debug("i, j = %d, %d" % (i, j))
+        self.logger.debug("i, j = %d, %d", i, j)
         thumbs = [self.thumb_list[n] for n in range(i, j + 1)]
         return thumbs
 
@@ -1555,7 +1553,7 @@ class Thumbs(GingaPlugin.GlobalPlugin):
         thumb.
         """
         thumbname = info.name
-        self.logger.debug("inserting an empty thumb %s" % (thumbname))
+        self.logger.debug("inserting an empty thumb %s", thumbname)
 
         # Make an initial entry for the thumbs in the tracking dict.
         # Nothing is actually plotted, because the thumb may be in a region
@@ -1603,7 +1601,7 @@ class Thumbs(GingaPlugin.GlobalPlugin):
         metadata = self._get_tooltip_metadata(info, None)
 
         thumbname = info.name
-        self.logger.debug("inserting thumb %s" % (thumbname))
+        self.logger.debug("inserting thumb %s", thumbname)
         chname = bnch.chname
 
         # If there is no previously made tooltip, then generate one
@@ -1707,8 +1705,8 @@ class Thumbs(GingaPlugin.GlobalPlugin):
                 text = kwd + ': ' + str(metadata[kwd])
 
             except Exception as e:
-                self.logger.debug("Couldn't get keyword '%s' value: %s" % (
-                    kwd, str(e)))
+                self.logger.debug("Couldn't get keyword '%s' value: %s",
+                                  kwd, e)
                 text = "%s: N/A" % (kwd)
             result.append(text)
 
@@ -1723,7 +1721,7 @@ class Thumbs(GingaPlugin.GlobalPlugin):
                 bnch = self.thumb_dict[thumbkey]
             except KeyError:
                 self.logger.debug("No thumb found for %s; not updating "
-                                  "thumbs" % (str(thumbkey)))
+                                  "thumbs", thumbkey)
                 return
 
             info = bnch.info
@@ -1735,7 +1733,7 @@ class Thumbs(GingaPlugin.GlobalPlugin):
                 text = self._mk_tooltip_text(metadata)
                 extras.tooltip = text
 
-            self.logger.debug("updating thumbnail '%s'" % (info.name))
+            self.logger.debug("updating thumbnail '%s'", info.name)
             extras.rgbimg = thumb_image
             cvs_img = bnch.get('image', None)
             if cvs_img is not None:

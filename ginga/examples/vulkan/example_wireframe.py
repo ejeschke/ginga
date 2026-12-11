@@ -47,7 +47,7 @@ class Viewer:
         vw = CanvasView(self.logger, settings=settings, render='widget')
         vw.ui_set_active(True)
         self.vw = vw
-        self.logger.info("renderer is: %s" % vw.renderer.kind)
+        self.logger.info("renderer is: %s", vw.renderer.kind)
 
         # quick hack to get 'u' to invoke hidden camera mode
         bm = vw.get_bindmap()

@@ -389,7 +389,7 @@ def _check_interpolation(interpolation, dtype, logger):
         # warn only once, because this is called each time we draw
         _warned_interpolation = True
         logger.warning("OpenCV is needed for '%s' interpolation of data of "
-                       "type %s; using 'basic'" % (interpolation, dtype))
+                       "type %s; using 'basic'", interpolation, dtype)
     return 'basic'
 
 

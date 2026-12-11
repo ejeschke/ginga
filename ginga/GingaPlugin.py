@@ -205,14 +205,14 @@ class ParentPlugin(GlobalPlugin):
         if not self.gui_up:
             return
         chname = channel.name
-        self.logger.debug("deleting channel %s" % (chname))
+        self.logger.debug("deleting channel %s", chname)
         bnch = self.plugin_dct[chname]
         del self.plugin_dct[chname]
         widget = bnch.widget
         try:
             bnch.plugin.stop()
         except Exception as e:
-            self.logger.error(f"error closing plugin: {e}")
+            self.logger.error("error closing plugin: %s", e)
         if widget is not None:
             self.w.nb.remove(widget, delete=True)
 
