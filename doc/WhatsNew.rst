@@ -4,6 +4,10 @@ What's New
 
 since 7.8.0 (unreleased)
 ========================
+- Fixed the cursor readout ignoring the "WCS Coords" and "WCS Display"
+  preferences of the channel (since v6.0.0, which reads them from the
+  general settings instead): e.g. choosing "galactic" shows galactic
+  coordinates again.
 - The widgets' ``ComboBox`` has a new method, ``set_dropdown_limit()``,
   to show at most a number of items at a time in its drop-down list, which
   scrolls to show the rest.  It works in the Qt widget set (most Qt styles

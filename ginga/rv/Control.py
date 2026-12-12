@@ -2525,8 +2525,10 @@ class GingaShell(GenericShell):
             # a table viewer or some non-image, non-plot viewer
             return
         pt = (data_x, data_y)
+        # NOTE: the viewer's settings, which hold the channel's preferences
+        # for the readout (e.g. 'wcs_coords' and 'wcs_display')
         info = viewer.make_callback_children('pixel-info', pt, viewer,
-                                             self.settings)
+                                             viewer.get_settings())
         if not isinstance(info, Bunch.Bunch):
             return
 
