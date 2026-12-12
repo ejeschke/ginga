@@ -13,19 +13,34 @@ The ``Log`` plugin builds a UI that includes a large scrolling text widget
 showing the active output of the logger.  The latest output shows up at
 the bottom.  This can be useful for troubleshooting problems.
 
-There are four controls:
+Each line shows, after the time and level of the message, the *logging
+area* it comes from (``-`` if none): e.g. ``render`` (the rendering of the
+viewers), ``viewer.image`` (an image viewer), ``data.image`` (an image),
+``plugin.pick`` (the ``Pick`` plugin) or ``ginga`` (the reference viewer
+itself).  The level of each area can be set apart from the rest.
 
-* The combo box on the lower left allows you to choose the level of
-  logging desired.  The four levels, in order of verbosity are: "debug",
-  "info", "warn", and "error".
-* The box with the number on the lower right allows you to set how many
-  lines of input to keep in the display buffer (e.g., keep only the last
-  1000 lines).
-* The checkbox "Auto scroll", if checked, will cause the large text
-  widget to scroll to the end as new log messages are added.  Uncheck
-  this if you want to peruse the older messages and study them.
-* The "Clear" button is used to clear the text widget, so that only new
-  logging shows up.
+The controls are:
+
+* "Level" sets the level of the messages shown here: "Error", "Warn",
+  "Info" or "Debug", from the fewest messages to the most.  It does not
+  change what is written to the log file (``--log``) or to the terminal
+  (``--stderr``), whose level is set with ``--loglevel``.  It starts at
+  the ``loglevel`` setting in ``general.cfg`` (INFO by default).
+* "History" sets how many messages to keep (e.g. keep only the last 1000
+  messages).
+* "Area" chooses a logging area, and "Area level" sets its level: the
+  level of its messages wherever they are written (here, in the log file
+  and in the terminal).  "Default" makes it follow the level of the area
+  it is part of (e.g. ``viewer`` for ``viewer.image``), or else the level
+  of the rest.  An area that is part of another follows the level that
+  one is given, unless it has a level of its own.
+* "Only this area", if checked, shows only the messages of the area
+  chosen with "Area" (and of the areas that are part of it).
+* "Auto scroll", if checked, will cause the large text widget to scroll to
+  the end as new log messages are added.  Uncheck this if you want to
+  peruse the older messages and study them.
+* "Clear" clears the messages, so that only new ones show up.
+* "Save" saves the messages shown to a file.
 
 """
 import logging
@@ -33,6 +48,7 @@ from collections import deque
 
 from ginga import GingaPlugin
 from ginga.gw import Widgets
+from ginga.misc import log
 from ginga.locale.localize import _tr
 
 __all__ = ['Log']
@@ -50,9 +66,17 @@ class Log(GingaPlugin.GlobalPlugin):
                        ('Warn', logging.WARN),
                        ('Info', logging.INFO),
                        ('Debug', logging.DEBUG))
+        self.area_levels = (('Default', logging.NOTSET),) + self.levels
         self.autoscroll = True
+        self.only_area = False
+        self.area = None
         self.tw = None
-        self._lines = deque([], self.histlimit)
+        # the messages kept: (area, text) for each
+        self._entries = deque([], self.histlimit)
+        # the logging areas listed under "Area", and the names of the
+        # areas of the messages seen
+        self._areas = []
+        self._seen = set()
         self.gui_up = False
 
     def build_gui(self, container):
@@ -66,8 +90,13 @@ class Log(GingaPlugin.GlobalPlugin):
 
         vbox.add_widget(self.tw, stretch=1)
 
-        captions = (('Level', 'combobox', 'History', 'spinbutton'),
-                    ('Auto scroll', 'checkbutton', 'Clear', 'button')
+        captions = (('Level:', 'label', 'Level', 'combobox',
+                     'History:', 'label', 'History', 'spinbutton'),
+                    ('Area:', 'label', 'Area', 'combobox',
+                     'Area level:', 'label', 'Area level', 'combobox'),
+                    ('Only this area', 'checkbutton',
+                     'Auto scroll', 'checkbutton'),
+                    ('Clear', 'button', 'Save', 'button'),
                     )
         w, b = Widgets.build_info(captions)
         self.w.update(b)
@@ -75,15 +104,30 @@ class Log(GingaPlugin.GlobalPlugin):
         combobox = b.level
         for (name, level) in self.levels:
             combobox.append_text(name)
-        combobox.set_index(1)
+        combobox.set_index(self._level_index(self.fv.get_gui_loglevel()))
         combobox.add_callback('activated', self.set_loglevel_cb)
-        combobox.set_tooltip(_tr("Set the logging level"))
+        combobox.set_tooltip(_tr("Set the level of the messages shown"))
 
         spinbox = b.history
         spinbox.set_limits(100, self.histmax, incr_value=10)
         spinbox.set_value(self.histlimit)
         spinbox.add_callback('value-changed', self.set_history_cb)
         spinbox.set_tooltip(_tr("Set the logging history line limit"))
+
+        combobox = b.area
+        combobox.add_callback('activated', self.set_area_cb)
+        combobox.set_tooltip(_tr("Choose a logging area"))
+
+        combobox = b.area_level
+        for (name, level) in self.area_levels:
+            combobox.append_text(name)
+        combobox.add_callback('activated', self.set_area_level_cb)
+        combobox.set_tooltip(_tr("Set the level of the logging area"))
+
+        btn = b.only_this_area
+        btn.set_state(self.only_area)
+        btn.add_callback('activated', self.set_only_area_cb)
+        btn.set_tooltip(_tr("Show only the messages of the logging area"))
 
         btn = b.auto_scroll
         btn.set_state(self.autoscroll)
@@ -93,7 +137,18 @@ class Log(GingaPlugin.GlobalPlugin):
         btn = b.clear
         btn.add_callback('activated', lambda w: self.clear())
         btn.set_tooltip(_tr("Clear the log history"))
+
+        btn = b.save
+        btn.add_callback('activated', lambda w: self.w.save_fs.popup())
+        btn.set_tooltip(_tr("Save the messages shown to a file"))
         vbox.add_widget(w, stretch=0)
+
+        fs = Widgets.FileDialog(title=_tr("Save log"))
+        fs.set_mode('save')
+        fs.set_directory('.')
+        fs.set_filename('ginga_log.txt')
+        fs.add_callback('activated', self._save_cb)
+        self.w.save_fs = fs
 
         btns = Widgets.HBox()
         btns.set_border_width(4)
@@ -111,12 +166,22 @@ class Log(GingaPlugin.GlobalPlugin):
         container.add_widget(vbox, stretch=1)
         self.gui_up = True
 
+    def _level_index(self, level):
+        # the index of the first of our levels at or below `level` (e.g.
+        # "Info" for 20, or for 25), so that nothing is hidden
+        if level is None:
+            level = logging.INFO
+        for i, (name, lvl) in enumerate(self.levels):
+            if lvl <= level:
+                return i
+        return len(self.levels) - 1
+
     def set_history(self, histlimit):
         if histlimit > self.histmax:
             raise Exception(
                 "Limit exceeds maximum value of %d" % (self.histmax))
         self.histlimit = histlimit
-        self._lines = deque(self._lines, histlimit)
+        self._entries = deque(self._entries, histlimit)
         self.logger.debug("Logging history limit set to %d", histlimit)
         if self.tw is not None:
             self.tw.set_limit(histlimit)
@@ -126,28 +191,123 @@ class Log(GingaPlugin.GlobalPlugin):
 
     def set_loglevel_cb(self, w, index):
         name, level = self.levels[index]
-        self.fv.set_loglevel(level)
-        self.logger.info("GUI log level changed to '%s'", name)
+        self.fv.set_gui_loglevel(level)
+        self.logger.info("Log pane level changed to '%s'", name)
+
+    def set_area_cb(self, w, index):
+        self.area = self._areas[index]
+        self._show_area_level()
+        if self.only_area:
+            self._redisplay()
+
+    def _show_area_level(self):
+        if self.area is None:
+            return
+        level = log.get_child(self.fv.logger, self.area).level
+        levels = [lvl for name, lvl in self.area_levels]
+        self.w.area_level.set_index(levels.index(level)
+                                    if level in levels else 0)
+
+    def set_area_level_cb(self, w, index):
+        if self.area is None:
+            return
+        name, level = self.area_levels[index]
+        log.set_levels(self.fv.logger, {self.area: level})
+        self.logger.info("Logging area '%s' level changed to '%s'",
+                         self.area, name)
+
+    def set_only_area_cb(self, w, val):
+        self.only_area = val
+        self._redisplay()
 
     def set_autoscroll_cb(self, w, val):
         self.autoscroll = val
 
+    def _shows(self, area):
+        # whether a message of the logging area `area` is shown
+        if not self.only_area or self.area is None:
+            return True
+        return area is not None and (area == self.area or
+                                     area.startswith(self.area + '.'))
+
     def log(self, text):
+        self.log_entries([(None, text)])
+
+    def log_entries(self, entries):
+        """Add log messages: an ``(area, text)`` for each, the logging area
+        of the message (`None` if not known) and its text.
+        """
+        self._entries.extend(entries)
+        new = {area for area, text in entries} - self._seen
+        if new:
+            self._seen |= new
+            if self.gui_up:
+                self._update_areas()
         if self.gui_up:
-            self.tw.append_text(text + '\n',
-                                autoscroll=self.autoscroll)
-        else:
-            self._lines.append(text)
+            text = '\n'.join(text for area, text in entries
+                             if self._shows(area))
+            if len(text) > 0:
+                self.tw.append_text(text + '\n', autoscroll=self.autoscroll)
+
+    def _redisplay(self):
+        if not self.gui_up:
+            return
+        self.tw.clear()
+        text = '\n'.join(text for area, text in self._entries
+                         if self._shows(area))
+        if len(text) > 0:
+            self.tw.append_text(text + '\n', autoscroll=self.autoscroll)
+
+    def _update_areas(self):
+        # list the logging areas made so far, and those of the viewers and
+        # data objects even if there is none of them yet
+        from ginga.ImageView import ImageViewBase
+        from ginga.table.TableView import TableViewBase
+        from ginga.plot.PlotView import PlotViewBase
+        from ginga.BaseImage import BaseImage
+        from ginga.table.AstroTable import AstroTable
+        from ginga.plot.Plotable import Plotable
+
+        areas = set(log.get_areas(self.fv.logger))
+        for cls in (ImageViewBase, TableViewBase, PlotViewBase,
+                    BaseImage, AstroTable, Plotable):
+            parts = cls.log_area.split('.')
+            areas.update('.'.join(parts[:i + 1]) for i in range(len(parts)))
+        areas = sorted(areas)
+        if areas == self._areas:
+            return
+        self._areas = areas
+        combobox = self.w.area
+        combobox.clear()
+        for area in areas:
+            combobox.append_text(area)
+        if self.area not in areas:
+            self.area = areas[0] if len(areas) > 0 else None
+        if self.area is not None:
+            combobox.set_index(areas.index(self.area))
+        self._show_area_level()
+
+    def _save_cb(self, w, paths):
+        path = paths[0]
+        text = '\n'.join(text for area, text in self._entries
+                         if self._shows(area))
+        try:
+            with open(path, 'w', encoding='utf-8') as out_f:
+                out_f.write(text + '\n' if len(text) > 0 else '')
+        except Exception as e:
+            self.fv.show_error("Error saving log to '%s': %s" % (path, e))
+            return
+        self.logger.info("Saved log to '%s'", path)
 
     def clear(self):
         if self.gui_up:
             self.tw.clear()
-        self._lines.clear()
+        self._entries.clear()
         return True
 
     def start(self):
-        self.tw.set_text('\n'.join(self._lines))
-        self._lines.clear()
+        self._update_areas()
+        self._redisplay()
 
     def stop(self):
         self.tw = None

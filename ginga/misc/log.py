@@ -39,6 +39,11 @@ lower level than the logger's lowers the levels of the logger's handlers
 as far as needed to let its records through; the logger's own level still
 keeps the rest out.  Use :py:func:`set_level` rather than setting the
 levels of the handlers to change the level of the logger.
+
+One output of the logger (a handler, e.g. the ``Log`` plugin's pane) can be
+given a level of its own with :py:func:`set_output_level`, to show more or
+less than the others; the areas that have a level of their own have it in
+every output.
 """
 import itertools
 import os
@@ -49,6 +54,9 @@ import queue
 import time
 
 LOG_FORMAT = '%(asctime)s | %(levelname)1.1s | %(filename)s:%(lineno)d (%(funcName)s) | %(message)s'
+
+#: LOG_FORMAT with the logging area of the record (see :py:class:`AreaFormatter`)
+LOG_AREA_FORMAT = '%(asctime)s | %(levelname)1.1s | %(area)s | %(filename)s:%(lineno)d (%(funcName)s) | %(message)s'
 
 # max size of log file before rotating
 log_maxsize = 20 * 1024 * 1024
@@ -150,6 +158,10 @@ class GingaLogger(logging.Logger):
       registered either, and whose records go to this logger's handlers;
     * :py:meth:`setLevel` takes effect at once for this logger and all its
       children (the logging module only does that for registered loggers).
+
+    Its :py:attr:`level` can be lower than the level it was set to, if one
+    of its handlers has been given a lower level with
+    :py:func:`set_output_level` (see :py:func:`get_level`).
     """
 
     def getChild(self, suffix):
@@ -169,12 +181,166 @@ class GingaLogger(logging.Logger):
         return logger
 
     def setLevel(self, level):
+        self._ginga_level = logging._checkLevel(level)
+        self._apply_level()
+
+    def _apply_level(self):
+        # the logger must make the records that any of its outputs wants
+        level = min([get_level(self)] +
+                    list(self.__dict__.get('_ginga_outputs', {}).values()))
         super().setLevel(level)
         # (the logging module clears only the caches of registered loggers)
         root = self
         while isinstance(root.parent, GingaLogger):
             root = root.parent
         _clear_level_caches(root)
+
+
+def get_level(logger):
+    """Return the level `logger` was set to: for a :py:class:`GingaLogger`
+    this can be higher than its :py:attr:`level`, which is lowered as far
+    as its outputs need (see :py:func:`set_output_level`).
+    """
+    return logger.__dict__.get('_ginga_level', logger.level)
+
+
+def _area_level(top, name):
+    """Return the level of the logging area of `top` that the records of
+    the logger named `name` belong to: the level of the area, or of the
+    nearest area it is part of that has one; NOTSET if none has (or `name`
+    is not that of an area of `top`)."""
+    prefix = top.name + '.'
+    level = logging.NOTSET
+    if not name.startswith(prefix):
+        return level
+    node = top
+    for part in name[len(prefix):].split('.'):
+        node = node.__dict__.get('_ginga_children', {}).get(part)
+        if node is None:
+            break
+        if node.level != logging.NOTSET:
+            level = node.level
+    return level
+
+
+class OutputFilter(logging.Filter):
+    """Pass the records that an output (a handler of the logger `top`)
+    should write: those of the logging areas that have a level of their own
+    at or above that level, and the rest at or above `level` (or, if
+    `level` is `None`, the level `top` was set to; see
+    :py:func:`get_level`).
+    """
+
+    def __init__(self, top, level=None):
+        super().__init__()
+        self.top = top
+        self.level = level
+
+    def filter(self, record):
+        level = _area_level(self.top, record.name)
+        if level == logging.NOTSET:
+            level = get_level(self.top) if self.level is None else self.level
+        return record.levelno >= level
+
+
+def _output_filter(hdlr):
+    for filt in hdlr.filters:
+        if isinstance(filt, OutputFilter):
+            return filt
+    return None
+
+
+def _add_output_filters(top):
+    """Once an output of `top` has its own level, keep the others to the
+    level of `top` (whose :py:attr:`level` may now be lower)."""
+    if not top.__dict__.get('_ginga_outputs'):
+        return
+    for hdlr in top.handlers:
+        if _output_filter(hdlr) is None:
+            hdlr.addFilter(OutputFilter(top))
+
+
+def set_output_level(logger, hdlr, level):
+    """Set the level of what the handler `hdlr` of `logger` writes, apart
+    from the level of the logger (e.g. that of a log pane in a GUI, which
+    can then show more, or less, than a log file).  The logging areas that
+    have a level of their own still have it in this output too.
+
+    The logger makes the records its outputs need: if `level` is lower than
+    the logger's, the logger's :py:attr:`level` is lowered to it, and its
+    other handlers are each given a filter (an :py:class:`OutputFilter`)
+    that keeps them to the level of the logger.  This works only for a
+    :py:class:`GingaLogger`; for any other logger it just sets the level of
+    `hdlr`.
+    """
+    top = get_top(logger)
+    level = logging._checkLevel(level)
+    if not isinstance(top, GingaLogger):
+        hdlr.setLevel(level)
+        return
+    top.__dict__.setdefault('_ginga_outputs', {})[hdlr] = level
+    filt = _output_filter(hdlr)
+    if filt is None:
+        hdlr.addFilter(OutputFilter(top, level))
+    else:
+        filt.level = level
+    _add_output_filters(top)
+    top._apply_level()
+    # the filter decides; the level of the handler must only let through
+    # everything the filter might pass
+    hdlr.setLevel(_lowest_level(top))
+
+
+def get_output_level(logger, hdlr):
+    """Return the level of what the handler `hdlr` of `logger` writes (see
+    :py:func:`set_output_level`)."""
+    top = get_top(logger)
+    return top.__dict__.get('_ginga_outputs', {}).get(hdlr, hdlr.level)
+
+
+def get_areas(logger):
+    """Return the names of the logging areas of `logger` that have been
+    made so far (including those that others are part of, e.g. ``viewer``
+    for ``viewer.image``), sorted."""
+    top = get_top(logger)
+    areas = []
+
+    def walk(node, prefix):
+        for name, child in node.__dict__.get('_ginga_children', {}).items():
+            areas.append(prefix + name)
+            walk(child, prefix + name + '.')
+
+    walk(top, '')
+    return sorted(areas)
+
+
+def get_area(logger, name):
+    """Return the logging area of `logger` that the records of the logger
+    named `name` belong to (e.g. ``viewer.image`` for
+    ``ginga.viewer.image``), an empty string if those are the records of
+    `logger` itself, or `name` if it is not that of one of its areas (e.g.
+    ``astropy``)."""
+    top_name = get_top(logger).name
+    if name == top_name:
+        return ''
+    if name.startswith(top_name + '.'):
+        return name[len(top_name) + 1:]
+    return name
+
+
+class AreaFormatter(logging.Formatter):
+    """A formatter that can show the logging area of a record, as
+    ``%(area)s`` (see :py:func:`get_area`; ``-`` for the records of
+    `logger` itself).  The default format is :py:data:`LOG_AREA_FORMAT`.
+    """
+
+    def __init__(self, logger, fmt=LOG_AREA_FORMAT, **kwargs):
+        super().__init__(fmt, **kwargs)
+        self.logger = logger
+
+    def format(self, record):
+        record.area = get_area(self.logger, record.name) or '-'
+        return super().format(record)
 
 
 def _lowest_level(logger):
@@ -196,6 +362,7 @@ def set_level(logger, level):
     follow the level of `logger`.
     """
     logger.setLevel(level)
+    _add_output_filters(logger)
     lowest = _lowest_level(logger)
     for hdlr in logger.handlers:
         hdlr.setLevel(lowest)
@@ -290,6 +457,7 @@ def set_levels(logger, levels):
         child.setLevel(logging.NOTSET if level is None else level)
     # let the areas' records through the handlers (the logger's own level
     # keeps out the rest)
+    _add_output_filters(logger)
     lowest = _lowest_level(logger)
     for hdlr in logger.handlers:
         if hdlr.level > lowest:
