@@ -26,6 +26,9 @@ when they are changed in the corresponding channel image.
 The ``Pan`` image also displays the World Coordinate System (WCS) compass, if
 valid WCS metadata is present in the FITS HDU being viewed in the
 channel.
+The arms of the compass point in the directions of the coordinate system
+chosen in "WCS Coords" in the channel's preferences (as the cursor readout
+does), labeled N and E, b and l (galactic), or β and λ (ecliptic).
 
 The ``Pan`` plugin usually appears as a sub-pane under the "Info" tab, next
 to the ``Info`` plugin.
@@ -114,6 +117,13 @@ class PanChild(GingaPlugin.ChildPlugin):
         self.compass_wcs = None
         self.panrect = None
 
+        # follow the coordinate system chosen for the channel (in
+        # Preferences), as the cursor readout does, with its default
+        ch_settings = self.fitsimage.get_settings()
+        ch_settings.setdefault('wcs_coords', 'icrs')
+        ch_settings.get_setting('wcs_coords').add_callback(
+            'set', self.set_wcs_coords_cb)
+
         self.gui_up = False
 
     def build_gui(self, container):
@@ -165,11 +175,15 @@ class PanChild(GingaPlugin.ChildPlugin):
                                           coord='percentage')
         p_canvas.add_object(self.compass_xy)
 
+        # the WCS compass shows the directions of the coordinate system
+        # chosen for the channel (as in the cursor readout)
+        system = self.fitsimage.get_settings().get('wcs_coords')
         self.compass_wcs = self.dc.Compass(x, y, radius * 2.0,
                                            color=self.settings.get('compass_color',
                                                                    'skyblue'),
                                            fontsize=14, ctype='wcs',
-                                           coord='percentage')
+                                           coord='percentage',
+                                           system=system)
 
         pw = Viewers.GingaViewerWidget(pi)
 
@@ -185,6 +199,9 @@ class PanChild(GingaPlugin.ChildPlugin):
 
     def stop(self):
         self.gui_up = False
+        ch_settings = self.fitsimage.get_settings()
+        ch_settings.get_setting('wcs_coords').remove_callback(
+            'set', self.set_wcs_coords_cb)
 
     # CALLBACKS
 
@@ -227,6 +244,13 @@ class PanChild(GingaPlugin.ChildPlugin):
             # redraw to keep pace
             self.panimage.redraw(whence=whence)
         return True
+
+    def set_wcs_coords_cb(self, setting, system):
+        """The coordinate system chosen for the channel has changed."""
+        if self.compass_wcs is not None:
+            self.compass_wcs.system = system
+        if self.gui_up:
+            self.panimage.redraw(whence=3)
 
     # LOGIC
 

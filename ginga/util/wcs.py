@@ -809,6 +809,87 @@ def calc_compass_radius(image, x, y, radius_px):
     return calc_compass(image, x, y, len_deg_e, len_deg_n)
 
 
+def calc_compass_system(image, x, y, radius_px, system):
+    """Calculate the points of a compass whose arms point along the lines
+    of latitude and longitude of the coordinate system `system` (e.g.
+    'icrs', 'galactic'), rather than of the image's own (see
+    :py:func:`calc_compass_radius`).
+
+    Parameters
+    ----------
+    image : `~ginga.AstroImage.AstroImage`
+        The image, with a WCS.
+
+    x, y : float
+        The center of the compass (0-based data coordinates).
+
+    radius_px : float
+        The length of the arms, in pixels.
+
+    system : str
+        The name of a coordinate system that the image's WCS can convert
+        to (see `ginga.util.wcsmod.coord_types`).
+
+    Returns
+    -------
+    x, y, xn, yn, xe, ye : float
+        The center, and the ends of the arms that point to increasing
+        latitude ("north") and to increasing longitude ("east").
+
+    Raises
+    ------
+    WCSError
+        If the directions can't be calculated, e.g. at a pole.
+    """
+    # how longitude and latitude change for a small step along x and along
+    # y on the image, around the center
+    step = 0.5
+    naxispath = list(getattr(image, 'revnaxis', []))
+    lon0, lat0 = image.wcs.pixtosystem([x, y] + naxispath, system=system,
+                                       coords='data')
+    lon_x, lat_x = image.wcs.pixtosystem([x + step, y] + naxispath,
+                                         system=system, coords='data')
+    lon_y, lat_y = image.wcs.pixtosystem([x, y + step] + naxispath,
+                                         system=system, coords='data')
+
+    def dlon(lon):
+        # difference in longitude from the center, across 0/360
+        return (lon - lon0 + 180.0) % 360.0 - 180.0
+
+    # rows: offset to the east and to the north on the sky (degrees on a
+    # plane tangent at the center), columns: per pixel along x and along y
+    cos_lat = math.cos(math.radians(lat0))
+    jac = np.array([[dlon(lon_x) * cos_lat, dlon(lon_y) * cos_lat],
+                    [lat_x - lat0, lat_y - lat0]]) / step
+    if not np.all(np.isfinite(jac)) or abs(np.linalg.det(jac)) < 1e-20:
+        raise WCSError("Can't calculate the directions of the '%s' "
+                       "coordinate system here" % (system))
+
+    # the directions on the image of north and east
+    inv = np.linalg.inv(jac)
+    north = inv @ np.array([0.0, 1.0])
+    east = inv @ np.array([1.0, 0.0])
+    xn, yn = np.array([x, y]) + north / np.hypot(*north) * radius_px
+    xe, ye = np.array([x, y]) + east / np.hypot(*east) * radius_px
+    return (x, y, float(xn), float(yn), float(xe), float(ye))
+
+
+def compass_labels(system):
+    """Return the labels of the arms of a compass in the coordinate system
+    `system` (e.g. 'icrs', 'galactic'): those of latitude ("north") and of
+    longitude ("east"), as a tuple.  They are ``('b', 'l')`` for galactic
+    coordinates, ``('\u03b2', '\u03bb')`` (beta, lambda) for ecliptic
+    coordinates, and ``('N', 'E')`` for any other (e.g. equatorial).
+    """
+    name = '' if system is None else str(system).lower()
+    if 'galactic' in name:
+        # galactic, supergalactic, galacticlsr
+        return ('b', 'l')
+    if 'ecliptic' in name:
+        return ('\u03b2', '\u03bb')
+    return ('N', 'E')
+
+
 def calc_compass_center(image):
     # calculate center of data
     x = float(image.width) / 2.0

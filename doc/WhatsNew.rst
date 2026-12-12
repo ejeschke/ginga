@@ -4,6 +4,14 @@ What's New
 
 since 7.8.0 (unreleased)
 ========================
+- A WCS compass (the ``Compass`` canvas object) has a new parameter,
+  ``system``, for the coordinate system whose directions its arms show
+  (e.g. "icrs", "galactic"); the default, None, is the image's own, as
+  before.  The arms are labeled N and E, b and l (galactic), or beta and
+  lambda (ecliptic), by the coordinate system, so a galactic image's
+  compass is no longer labeled N and E.  The compass in ``Pan`` follows
+  the channel's "WCS Coords" preference, and a compass drawn in
+  ``Drawing`` starts with it (issue #38).
 - Fixed the cursor readout ignoring the "WCS Coords" and "WCS Display"
   preferences of the channel (since v6.0.0, which reads them from the
   general settings instead): e.g. choosing "galactic" shows galactic

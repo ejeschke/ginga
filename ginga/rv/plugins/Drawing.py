@@ -310,7 +310,15 @@ class Drawing(GingaPlugin.LocalPlugin):
         # of the canvas object to be drawn
         paramlst = drawClass.get_params_metadata()
 
-        params = self.drawparams_cache.setdefault(kind, Bunch.Bunch())
+        params = self.drawparams_cache.get(kind, None)
+        if params is None:
+            params = Bunch.Bunch()
+            if kind == 'compass':
+                # a WCS compass shows the directions of the coordinate
+                # system chosen for the channel, as the cursor readout does
+                params.system = self.fitsimage.get_settings().get(
+                    'wcs_coords', 'icrs')
+            self.drawparams_cache[kind] = params
         self.draw_params = ParamSet.ParamSet(self.logger, params)
 
         w = self.draw_params.build_params(paramlst,

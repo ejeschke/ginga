@@ -21,6 +21,10 @@ actualizan cuando se cambian en la imagen de canal correspondiente.
 La imagen ``Pan`` también muestra la brújula del sistema de coordenadas mundial
 (WCS), si hay metadatos WCS válidos en el HDU FITS que se está viendo en el
 canal.
+Los brazos de la brújula señalan las direcciones del sistema de coordenadas
+elegido en «Coordenadas WCS» de las preferencias del canal (como la lectura
+del cursor), con las etiquetas N y E, b y l (galácticas) o β y λ
+(eclípticas).
 
 El complemento ``Pan`` suele aparecer como un subpanel bajo la pestaña «Info»,
 junto al complemento ``Info``.

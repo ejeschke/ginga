@@ -16,7 +16,7 @@ from ginga.canvas.CanvasObject import (CanvasObjectBase, _bool, _color,
                                        color_or_black)
 from ginga.misc.ParamSet import Param
 from ginga.misc import Bunch
-from ginga.util import wcs
+from ginga.util import wcs, wcsmod
 from ginga.util.wcs import ra_deg_to_str, dec_deg_to_str
 
 from .mixins import (OnePointMixin, TwoPointMixin, OnePointOneRadiusMixin,
@@ -275,6 +275,10 @@ class CompassP(OnePointOneRadiusMixin, CanvasObjectBase):
     Parameters are:
     x, y: 0-based coordinates of the center in the coordinate space
     radius: radius of the compass arms, in coordinate units
+    system: for a WCS compass, the coordinate system whose directions the
+      arms show (e.g. 'icrs', 'galactic'), or None (the default) for that
+      of the image's WCS; the arms are labeled N and E, b and l (galactic),
+      or beta and lambda (ecliptic)
     Optional parameters for linesize, color, etc.
     """
 
@@ -294,6 +298,10 @@ class CompassP(OnePointOneRadiusMixin, CanvasObjectBase):
             Param(name='ctype', type=str, default='wcs',
                   valid=['pixel', 'wcs'],
                   description="Type of compass (wcs (N/E), or pixel (X/Y))"),
+            Param(name='system', type=str, default=None,
+                  valid=[None] + list(wcsmod.coord_types),
+                  description="Coordinate system of a wcs compass "
+                  "(None: that of the image)"),
             Param(name='linewidth', type=int, default=1,
                   min=1, max=20, widget='spinbutton', incr=1,
                   description="Width of outline"),
@@ -324,10 +332,12 @@ class CompassP(OnePointOneRadiusMixin, CanvasObjectBase):
 
     def __init__(self, pt, radius, ctype='wcs', color='skyblue',
                  linewidth=1, fontsize=None, font='Sans Serif',
-                 alpha=1.0, linestyle='solid', showcap=True, **kwdargs):
+                 alpha=1.0, linestyle='solid', showcap=True, system=None,
+                 **kwdargs):
         self.kind = 'compass'
         points = np.asarray([pt], dtype=float)
         CanvasObjectBase.__init__(self, ctype=ctype, color=color, alpha=alpha,
+                                  system=system,
                                   linewidth=linewidth, showcap=showcap,
                                   linestyle=linestyle,
                                   points=points, radius=radius,
@@ -381,10 +391,17 @@ class CompassP(OnePointOneRadiusMixin, CanvasObjectBase):
             if image is None:
                 return
 
+            # (an object made before there was a system has no attribute)
+            system = getattr(self, 'system', None)
             try:
-                x, y, xn, yn, xe, ye = wcs.calc_compass_radius(image,
-                                                               x, y,
-                                                               radius)
+                if system is None:
+                    # the directions of the image's own coordinate system
+                    x, y, xn, yn, xe, ye = wcs.calc_compass_radius(image,
+                                                                   x, y,
+                                                                   radius)
+                else:
+                    x, y, xn, yn, xe, ye = wcs.calc_compass_system(
+                        image, x, y, radius, system)
             except Exception:
                 bad_arms = True
 
@@ -414,11 +431,14 @@ class CompassP(OnePointOneRadiusMixin, CanvasObjectBase):
         cr.draw_line(cx1, cy1, cx3, cy3, line=line)
         self.draw_arrowhead(cr, cx1, cy1, cx3, cy3)
 
-        # draw "N" & "E" or "X" and "Y"
+        # draw "N" & "E" (or the labels of the coordinate system), or "X"
+        # and "Y"
         if self.ctype == 'pixel':
             te, tn = 'X', 'Y'
         else:
-            te, tn = 'E', 'N'
+            if system is None:
+                system = getattr(image.wcs, 'coordsys', None)
+            tn, te = wcs.compass_labels(system)
         cx, cy = self.get_textpos(cr, tn, font, cx1, cy1, cx2, cy2)
         cr.draw_text(cx, cy, tn, font=font, fill=fill)
         cx, cy = self.get_textpos(cr, te, font, cx1, cy1, cx3, cy3)
@@ -475,11 +495,12 @@ class Compass(CompassP):
 
     def __init__(self, x, y, radius, ctype='wcs', color='skyblue',
                  linewidth=1, fontsize=None, font='Sans Serif',
-                 alpha=1.0, linestyle='solid', showcap=True, **kwdargs):
+                 alpha=1.0, linestyle='solid', showcap=True, system=None,
+                 **kwdargs):
         CompassP.__init__(self, (x, y), radius, ctype=ctype, color=color,
                           alpha=alpha, linewidth=linewidth, showcap=showcap,
                           linestyle=linestyle, font=font, fontsize=fontsize,
-                          **kwdargs)
+                          system=system, **kwdargs)
 
 
 class CrosshairP(OnePointMixin, CanvasObjectBase):

@@ -21,6 +21,10 @@ aktualisiert, wenn sie im entsprechenden Kanalbild geändert werden.
 Das ``Pan``-Bild zeigt außerdem den Kompass des Weltkoordinatensystems (WCS)
 an, sofern im im Kanal betrachteten FITS-HDU gültige WCS-Metadaten vorhanden
 sind.
+Die Arme des Kompasses zeigen in die Richtungen des Koordinatensystems,
+das in den Einstellungen des Kanals unter "WCS-Koordinaten" gewählt ist
+(wie die Cursor-Anzeige), beschriftet mit N und E, mit b und l (galaktisch)
+oder mit β und λ (ekliptikal).
 
 Das Plugin ``Pan`` erscheint gewöhnlich als Unterbereich unter dem Reiter
 „Info“, neben dem Plugin ``Info``.

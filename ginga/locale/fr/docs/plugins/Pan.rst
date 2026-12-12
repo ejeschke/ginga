@@ -21,6 +21,10 @@ mis à jour lorsqu'ils sont modifiés dans l'image de canal correspondante.
 L'image ``Pan`` affiche aussi la boussole du système de coordonnées mondial
 (WCS), si des métadonnées WCS valides sont présentes dans le HDU FITS visualisé
 dans le canal.
+Les bras de la boussole indiquent les directions du système de coordonnées
+choisi dans « Coordonnées WCS » des préférences du canal (comme l'affichage
+du curseur), avec les étiquettes N et E, b et l (galactiques) ou β et λ
+(écliptiques).
 
 Le plugin ``Pan`` apparaît généralement comme un sous-volet sous l'onglet
 « Info », à côté du plugin ``Info``.
