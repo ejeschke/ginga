@@ -11,7 +11,8 @@ since 7.8.0 (unreleased)
   "Warn" whatever the level was).  Its lines show the logging area of each
   message (the log file's format is unchanged); "Area" and "Area level"
   set the level of a logging area, and "Only this area" shows only its
-  messages.  A new "Save" button saves the messages shown to a file.
+  messages; the "Area" list scrolls, showing 20 areas at a time.  A new
+  "Save" button saves the messages shown to a file.
   ``ginga.misc.log.set_output_level()`` sets the level of what one handler
   of a logger writes, apart from the logger's.
 - Logging areas: parts of Ginga log in areas of the logger they are
