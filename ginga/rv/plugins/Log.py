@@ -115,6 +115,8 @@ class Log(GingaPlugin.GlobalPlugin):
         spinbox.set_tooltip(_tr("Set the logging history line limit"))
 
         combobox = b.area
+        # (there are many areas: scroll through them)
+        combobox.set_dropdown_limit(20)
         combobox.add_callback('activated', self.set_area_cb)
         combobox.set_tooltip(_tr("Choose a logging area"))
 
