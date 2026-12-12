@@ -7,7 +7,7 @@
 import numpy as np
 import logging
 
-from ginga.misc import Bunch, Callback, Settings
+from ginga.misc import Bunch, Callback, Settings, log
 from ginga import trcalc, AutoCuts
 
 
@@ -17,6 +17,9 @@ class ImageError(Exception):
 
 class ViewerObjectBase(Callback.Callbacks):
 
+    #: the logging area of the object (see `ginga.misc.log`)
+    log_area = 'data'
+
     def __init__(self, metadata=None, logger=None, name=None):
 
         Callback.Callbacks.__init__(self)
@@ -25,7 +28,7 @@ class ViewerObjectBase(Callback.Callbacks):
             logger = logging.getLogger('BaseImage')
             logger.addHandler(logging.NullHandler())
 
-        self.logger = logger
+        self.logger = log.get_child(logger, self.log_area)
         self.metadata = {}
 
         if metadata:
@@ -106,6 +109,8 @@ class ViewerObjectBase(Callback.Callbacks):
 
 
 class BaseImage(ViewerObjectBase):
+
+    log_area = 'data.image'
 
     def __init__(self, data_np=None, metadata=None, logger=None, order=None,
                  name=None):

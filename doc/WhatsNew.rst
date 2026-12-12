@@ -4,17 +4,25 @@ What's New
 
 since 7.8.0 (unreleased)
 ========================
-- Logging areas: the renderers log in the area ``render`` and each plugin
-  in ``plugin.<Name>`` (e.g. ``plugin.Pick``), children of the logger they
-  are given, whose levels can be set apart from the rest with the new
-  ``--log-areas`` option (e.g. ``--log-areas=render=debug,plugin.Pick=debug``)
-  or ``ginga.misc.log.set_levels()``.  The level of the logger made by
+- Logging areas: parts of Ginga log in areas of the logger they are
+  given, whose levels can be set apart from the rest with the new
+  ``--log-areas`` option (e.g. ``--log-areas=render=debug,plugin.pick=debug``)
+  or ``ginga.misc.log.set_levels()``: ``render`` (the renderers),
+  ``viewer.image``, ``viewer.table`` and ``viewer.plot`` (the viewers),
+  ``data.image``, ``data.table`` and ``data.plot`` (images, tables and
+  plots), ``plugin.<name>`` for each plugin, named by its ``str()`` (e.g.
+  ``plugin.pick``), and the reference viewer's shell, in the area named by
+  its ``appname`` (``ginga``).  Setting ``viewer``, ``data`` or ``plugin``
+  sets all the areas under it.  The level of the logger made by
   ``ginga.misc.log.get_logger()`` is now set on the logger as well as on
   its handlers, so a call below the level no longer makes a log record (a
   disabled ``logger.debug()`` call was ~30x slower); but a handler added
   to it with a lower level than the logger's no longer receives the
   records in between.  Use ``ginga.misc.log.set_level()`` to change the
-  levels of the logger and its handlers together.
+  levels of the logger and its handlers together.  The ``logger``
+  attribute of a viewer, data object, plugin or of the shell is now the
+  logger of its area: use ``ginga.misc.log.get_top()`` to get the logger
+  it was given (e.g. to add a handler).
 - Log messages are formatted only if they are logged: the arguments are
   passed to the logger (``logger.debug("x=%s", x)``) instead of being
   formatted into the message beforehand with ``%``, ``str.format()`` or an

@@ -396,13 +396,51 @@ def test_a_registered_logger_has_standard_areas():
         logging.getLogger('test_log_app.render')
 
 
+def test_an_area_of_an_area_is_an_area_of_the_top_logger():
+    from ginga.misc import log
+    logger, hdlr = _logger()
+    viewer = log.get_child(logger, 'viewer.image')
+    assert log.get_top(viewer) is logger
+    assert log.get_top(logger) is logger
+    # e.g. a renderer given a viewer's logger logs in 'render'
+    render = log.get_child(viewer, 'render')
+    assert render is log.get_child(logger, 'render')
+    assert render.name == 'ginga.render'
+    # and setting the areas of an area's logger sets those of the top one
+    log.set_levels(viewer, 'render=debug')
+    assert render.level == logging.DEBUG
+
+
+def test_an_area_of_a_registered_area_is_an_area_of_the_top_logger():
+    from ginga.misc import log
+    app = logging.getLogger('test_log_app2')
+    viewer = log.get_child(app, 'viewer.image')
+    assert viewer is logging.getLogger('test_log_app2.viewer.image')
+    assert log.get_top(viewer) is app
+    assert log.get_child(viewer, 'render') is \
+        logging.getLogger('test_log_app2.render')
+
+
+def test_a_part_of_an_area_follows_its_level():
+    from ginga.misc import log
+    logger, hdlr = _logger()
+    image = log.get_child(logger, 'viewer.image')
+    log.set_levels(logger, 'viewer=debug')
+    image.debug("logged")
+    log.set_levels(logger, 'viewer.image=warning')
+    image.info("not logged")
+    assert [r[2] for r in hdlr.records] == ["logged"]
+
+
 def test_renderers_and_plugins_log_in_their_areas():
     from unittest import mock
     from ginga.misc import log
     from ginga.pilw.ImageViewPil import CanvasView
-    from ginga.GingaPlugin import LocalPlugin
+    from ginga.GingaPlugin import LocalPlugin, GlobalPlugin
     logger, hdlr = _logger()
     viewer = CanvasView(logger=logger)
+    assert viewer.logger is log.get_child(logger, 'viewer.image')
+    # not 'viewer.image.render'
     assert viewer.renderer.logger is log.get_child(logger, 'render')
     # the stages of its pipeline log in the same area
     assert all(stage.logger is viewer.renderer.logger
@@ -411,7 +449,74 @@ def test_renderers_and_plugins_log_in_their_areas():
     class Pick(LocalPlugin):
         pass
 
+    class Thing(GlobalPlugin):
+        def __str__(self):
+            return 'thing'
+
     fv = mock.Mock()
     fv.logger = logger
+    # named by str(plugin) -- the ident it is given by the plugin manager
+    plugin = Pick(fv, viewer, ident='pick2')
+    assert plugin.logger is log.get_child(logger, 'plugin.pick2')
+    # ...or by its class if it has no name
     plugin = Pick(fv, viewer)
-    assert plugin.logger is log.get_child(logger, 'plugin.Pick')
+    assert plugin.logger is log.get_child(logger, 'plugin.pick')
+    plugin = Thing(fv, ident='other')
+    assert plugin.logger is log.get_child(logger, 'plugin.thing')
+    # a plugin given the logger of an area still logs in its own
+    fv.logger = log.get_child(logger, 'ginga')
+    plugin = Thing(fv)
+    assert plugin.logger is log.get_child(logger, 'plugin.thing')
+
+
+@pytest.mark.parametrize('area, make', [
+    ('viewer.table', lambda lg: _table_viewer(lg)),
+    ('data.image', lambda lg: _image(lg)),
+    ('data.image', lambda lg: _astro_image(lg)),
+    ('data.table', lambda lg: _table(lg)),
+    ('data.plot', lambda lg: _plotable(lg)),
+])
+def test_viewers_and_data_log_in_their_areas(area, make):
+    from ginga.misc import log
+    logger, hdlr = _logger()
+    assert make(logger).logger is log.get_child(logger, area)
+
+
+def _table_viewer(logger):
+    from ginga.table.TableView import TableViewBase
+    return TableViewBase(logger=logger)
+
+
+def _image(logger):
+    from ginga.BaseImage import BaseImage
+    return BaseImage(logger=logger)
+
+
+def _astro_image(logger):
+    from ginga.AstroImage import AstroImage
+    return AstroImage(logger=logger)
+
+
+def _table(logger):
+    from ginga.table.AstroTable import AstroTable
+    return AstroTable(logger=logger)
+
+
+def _plotable(logger):
+    from ginga.plot.Plotable import Plotable
+    return Plotable(logger=logger)
+
+
+def test_the_plot_viewer_has_its_area():
+    # (making one needs matplotlib and a GUI toolkit)
+    from ginga.plot.PlotView import PlotViewBase
+    assert PlotViewBase.log_area == 'viewer.plot'
+
+
+def test_viewers_and_data_without_a_logger():
+    from ginga.misc import log
+    from ginga.BaseImage import BaseImage
+    from ginga.pilw.ImageViewPil import CanvasView
+    assert isinstance(CanvasView().logger, log.NullLogger)
+    assert BaseImage().logger is \
+        logging.getLogger('BaseImage').getChild('data.image')

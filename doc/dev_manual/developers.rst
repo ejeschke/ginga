@@ -356,20 +356,25 @@ search for the name of your plugin--you should find some error message
 associated with it.
 
 A plugin's ``self.logger`` logs in the plugin's own *logging area*,
-``plugin.<Name>`` (e.g. ``plugin.MyPlugin``), whose level can be set apart
-from the rest of Ginga's.  To see your plugin's debug messages without
-those of everything else::
+``plugin.<name>``, where ``<name>`` is what ``str()`` gives for the plugin
+(its ``__str__`` method, e.g. ``plugin.myplugin``).  Its level can be set
+apart from the rest of Ginga's.  To see your plugin's debug messages
+without those of everything else::
 
-    ginga --plugins=MyPlugin --loglevel=20 --log-areas=plugin.MyPlugin=debug --stderr
+    ginga --plugins=MyPlugin --loglevel=20 --log-areas=plugin.myplugin=debug --stderr
 
-The rendering of the viewers logs in the area ``render``; several can be
+Other areas are ``render`` (the rendering of the viewers),
+``viewer.image``, ``viewer.table`` and ``viewer.plot`` (the viewers),
+``data.image``, ``data.table`` and ``data.plot`` (the images, tables and
+plots) and ``ginga`` (the reference viewer's shell).  Several can be
 given, separated by commas (e.g.
-``--log-areas=render=debug,plugin.MyPlugin=debug``).  The records of an
+``--log-areas=render=debug,plugin.myplugin=debug``), and ``viewer``,
+``data`` or ``plugin`` sets all the areas under it.  The records of an
 area go to the ``--log`` file and stderr with the rest, in the same
 format.  (The ``Log`` plugin shows only those at or above the ``loglevel``
-setting in ``general.cfg``, INFO by default.)  Objects that a plugin makes
-and gives its logger to (e.g. a viewer or a plot of its own) log in its
-area too.
+setting in ``general.cfg``, INFO by default.)  A viewer or plot that a
+plugin makes and gives its logger to logs in the viewer's area, not the
+plugin's.
 
 If you select your plugin from the menu, but it doesn't launch a GUI,
 there may be a problem or error in the plugin file.  Again, examine the

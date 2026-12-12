@@ -14,16 +14,25 @@ it, but some parts of it log to a child of that logger for their *area*,
 so that the logging of each area can be turned up or down on its own:
 
 * ``render``: the renderers, which draw the viewers' images and graphics
+* ``viewer``: the viewers, and what they log with their logger, under
+  ``viewer.image``, ``viewer.table`` and ``viewer.plot``
+* ``data``: the data objects (images, tables and plots), under
+  ``data.image``, ``data.table`` and ``data.plot``
 * ``plugin``: the reference viewer's plugins, each in its own area under
-  ``plugin`` (e.g. ``plugin.Pick``)
+  ``plugin``, named for what the plugin's ``str()`` gives (e.g.
+  ``plugin.pick``)
+* the reference viewer's shell (``ginga.rv.Control``), in the area named
+  for its ``appname`` setting (``ginga`` by default)
 
+An area that is part of another (e.g. ``viewer.image``, part of
+``viewer``) follows that one's level unless it has a level of its own.
 The level of the logger applies to every area that has not been given a
 level of its own.  For example, to log the rendering, and the Pick plugin,
 at the debug level while the rest is logged at the info level::
 
-    ginga --loglevel=20 --log-areas=render=debug,plugin.Pick=debug
+    ginga --loglevel=20 --log-areas=render=debug,plugin.pick=debug
 
-or, in code, ``log.set_levels(logger, 'render=debug,plugin.Pick=debug')``.
+or, in code, ``log.set_levels(logger, 'render=debug,plugin.pick=debug')``.
 An area's records are written by the handlers of the logger (an area has
 no handlers of its own), so they go to the same places.  Giving an area a
 lower level than the logger's lowers the levels of the logger's handlers
@@ -146,7 +155,7 @@ class GingaLogger(logging.Logger):
     def getChild(self, suffix):
         """Return the child of this logger named ``<name>.<suffix>``, making
         it if need be.  `suffix` can name a child of a child: e.g.
-        ``plugin.Pick`` is the child ``Pick`` of the child ``plugin``.
+        ``plugin.pick`` is the child ``pick`` of the child ``plugin``.
         """
         logger = self
         for part in suffix.split('.'):
@@ -192,9 +201,22 @@ def set_level(logger, level):
         hdlr.setLevel(lowest)
 
 
+def get_top(logger):
+    """Return the logger that `logger` is the logger of a logging area of
+    (see :py:func:`get_child`), or `logger` itself if it is not one.
+    """
+    return logger.__dict__.get('_ginga_top', logger) \
+        if hasattr(logger, '__dict__') else logger
+
+
 def get_child(logger, area):
     """Return the logger for the logging area `area` (e.g. ``'render'`` or
-    ``'plugin.Pick'``) of `logger`, the logger it is given to log to.
+    ``'plugin.pick'``) of `logger`, the logger it is given to log to.
+
+    If `logger` is itself the logger of an area, `area` is an area of the
+    logger that one belongs to (see :py:func:`get_top`), not of it: e.g. a
+    renderer given the logger of the ``viewer.image`` area logs in the
+    ``render`` area, not ``viewer.image.render``.
 
     This is `logger` itself if it can't have areas: if it is not a
     :py:class:`logging.Logger` (e.g. a stand-in in a test), a
@@ -203,18 +225,24 @@ def get_child(logger, area):
     standard children would be registered loggers, not writing to its
     handlers).
     """
-    if isinstance(logger, (GingaLogger, NullLogger)):
-        return logger.getChild(area)
-    if (isinstance(logger, logging.Logger) and
-            logging.Logger.manager.loggerDict.get(logger.name) is logger):
-        # registered (e.g. by an application that embeds Ginga)
-        return logger.getChild(area)
-    return logger
+    top = get_top(logger)
+    if isinstance(top, NullLogger):
+        return top
+    if not (isinstance(top, GingaLogger) or
+            (isinstance(top, logging.Logger) and
+             logging.Logger.manager.loggerDict.get(top.name) is top)):
+        # a plain logger that is not registered -- can't have areas
+        # (a registered one, e.g. from an application that embeds Ginga,
+        # can: its areas are its standard children)
+        return logger
+    child = top.getChild(area)
+    child._ginga_top = top
+    return child
 
 
 def parse_levels(spec):
     """Parse a specification of the levels of logging areas, such as
-    ``'render=debug,plugin.Pick=10'``, into a dict of area: level (int).
+    ``'render=debug,plugin.pick=10'``, into a dict of area: level (int).
     A level is a number or a name (e.g. ``debug``, ``INFO``).
     """
     levels = {}
@@ -251,6 +279,7 @@ def set_levels(logger, levels):
         A level of `None` (or ``logging.NOTSET``) makes an area follow the
         level of the logger again.
     """
+    logger = get_top(logger)
     if isinstance(levels, str):
         levels = parse_levels(levels)
     for area, level in levels.items():
@@ -417,7 +446,7 @@ def addlogopts(parser):
     add_argument("--log-areas", dest="logareas", metavar="AREA=LEVEL,...",
                  default=None,
                  help="Set the logging level of logging areas, e.g. "
-                 "render=debug,plugin.Pick=debug (see ginga.misc.log)")
+                 "render=debug,plugin.pick=debug (see ginga.misc.log)")
     add_argument("--lognull", dest="nulllogger", default=False,
                  action="store_true",
                  help="Use a null logger")

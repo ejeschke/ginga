@@ -63,6 +63,10 @@ class GenericShell(GwMain.GwMain, Widgets.Application):
         self.lock = threading.RLock()
         self.wscount = 0
         self.appname = settings.get('appname', 'ginga')
+        # log in the logging area named for the application, e.g. 'ginga'
+        # (see ginga.misc.log)
+        self.logger = log.get_child(logger,
+                                    self.appname.lower().replace(' ', '_'))
 
         self.plugins = []
         self._plugin_sort_method = self.get_plugin_menuname
@@ -424,7 +428,7 @@ class GenericShell(GwMain.GwMain, Widgets.Application):
         """Set the level of the logger and its handlers (and so of the
         logging areas that don't have a level of their own; see
         ginga.misc.log)."""
-        log.set_level(self.logger, level)
+        log.set_level(log.get_top(self.logger), level)
 
     def set_layout(self, layout, layout_file=None, save_layout=False,
                    main_wsname=None):

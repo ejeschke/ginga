@@ -20,6 +20,9 @@ class ViewerBase(Callback.Callbacks):
     vname = 'Abstract Ginga Viewer'
     vtypes = []
 
+    #: the logging area of the viewer (see `ginga.misc.log`)
+    log_area = 'viewer'
+
     @classmethod
     def viewable(cls, dataobj):
         """Test whether `dataobj` is viewable by this viewer.
@@ -45,7 +48,7 @@ class ViewerBase(Callback.Callbacks):
         Callback.Callbacks.__init__(self)
 
         if logger is not None:
-            self.logger = logger
+            self.logger = log.get_child(logger, self.log_area)
         else:
             self.logger = log.NullLogger()
 
