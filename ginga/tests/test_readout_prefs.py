@@ -71,9 +71,13 @@ print(readout())
 
 
 def test_readout_follows_the_channel_wcs_preferences():
-    env = dict(os.environ, QT_QPA_PLATFORM='offscreen')
+    # NOTE: the readout has Greek letters, so the output is in UTF-8, not
+    # in the console's encoding (e.g. cp1252 on Windows)
+    env = dict(os.environ, QT_QPA_PLATFORM='offscreen',
+               PYTHONIOENCODING='utf-8')
     res = subprocess.run([sys.executable, '-c', script], env=env,
-                         capture_output=True, text=True, timeout=120)
+                         capture_output=True, encoding='utf-8',
+                         timeout=120)
     assert res.returncode == 0, res.stderr
     lines = res.stdout.strip().splitlines()
     assert len(lines) == 3, res.stdout
