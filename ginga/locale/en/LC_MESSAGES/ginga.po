@@ -3602,6 +3602,50 @@ msgstr ""
 msgid "θ:"
 msgstr ""
 
+#: ginga/rv/plugins/Log.py
+msgid "Level:"
+msgstr ""
+
+#: ginga/rv/plugins/Log.py
+msgid "History:"
+msgstr ""
+
+#: ginga/rv/plugins/Log.py
+msgid "Area:"
+msgstr ""
+
+#: ginga/rv/plugins/Log.py
+msgid "Area level:"
+msgstr ""
+
+#: ginga/rv/plugins/Log.py
+msgid "Only this area"
+msgstr ""
+
+#: ginga/rv/plugins/Log.py
+msgid "Save log"
+msgstr ""
+
+#: ginga/rv/plugins/Log.py
+msgid "Set the level of the messages shown"
+msgstr ""
+
+#: ginga/rv/plugins/Log.py
+msgid "Choose a logging area"
+msgstr ""
+
+#: ginga/rv/plugins/Log.py
+msgid "Set the level of the logging area"
+msgstr ""
+
+#: ginga/rv/plugins/Log.py
+msgid "Show only the messages of the logging area"
+msgstr ""
+
+#: ginga/rv/plugins/Log.py
+msgid "Save the messages shown to a file"
+msgstr ""
+
 #~ msgid "xlbl_drawtype"
 #~ msgstr ""
 

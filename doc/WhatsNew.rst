@@ -4,6 +4,16 @@ What's New
 
 since 7.8.0 (unreleased)
 ========================
+- The ``Log`` plugin's "Level" now sets the level of what the plugin
+  shows, and nothing else: before, it set the level of the whole logger,
+  log file and terminal included, but never that of the plugin, which
+  stayed at the ``loglevel`` setting (and the menu started out showing
+  "Warn" whatever the level was).  Its lines show the logging area of each
+  message (the log file's format is unchanged); "Area" and "Area level"
+  set the level of a logging area, and "Only this area" shows only its
+  messages.  A new "Save" button saves the messages shown to a file.
+  ``ginga.misc.log.set_output_level()`` sets the level of what one handler
+  of a logger writes, apart from the logger's.
 - Logging areas: parts of Ginga log in areas of the logger they are
   given, whose levels can be set apart from the rest with the new
   ``--log-areas`` option (e.g. ``--log-areas=render=debug,plugin.pick=debug``)

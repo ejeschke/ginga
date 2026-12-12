@@ -3542,6 +3542,50 @@ msgstr "B:"
 msgid "Luminosity:"
 msgstr "輝度:"
 
+#: ginga/rv/plugins/Log.py
+msgid "Level:"
+msgstr "レベル:"
+
+#: ginga/rv/plugins/Log.py
+msgid "History:"
+msgstr "履歴:"
+
+#: ginga/rv/plugins/Log.py
+msgid "Area:"
+msgstr "領域:"
+
+#: ginga/rv/plugins/Log.py
+msgid "Area level:"
+msgstr "領域のレベル:"
+
+#: ginga/rv/plugins/Log.py
+msgid "Only this area"
+msgstr "この領域のみ"
+
+#: ginga/rv/plugins/Log.py
+msgid "Save log"
+msgstr "ログを保存"
+
+#: ginga/rv/plugins/Log.py
+msgid "Set the level of the messages shown"
+msgstr "表示するメッセージのレベルを設定"
+
+#: ginga/rv/plugins/Log.py
+msgid "Choose a logging area"
+msgstr "ログ領域を選択"
+
+#: ginga/rv/plugins/Log.py
+msgid "Set the level of the logging area"
+msgstr "ログ領域のレベルを設定"
+
+#: ginga/rv/plugins/Log.py
+msgid "Show only the messages of the logging area"
+msgstr "ログ領域のメッセージのみを表示"
+
+#: ginga/rv/plugins/Log.py
+msgid "Save the messages shown to a file"
+msgstr "表示中のメッセージをファイルに保存"
+
 #~ msgid "xlbl_drawtype"
 #~ msgstr ""
 

@@ -15,7 +15,7 @@ from collections import OrderedDict
 
 # Local application imports
 from ginga import cmap, imap
-from ginga.misc import Bunch, Timer, Future
+from ginga.misc import Bunch, Timer, Future, log
 from ginga.util import catalog, iohelper, loader
 from ginga.util import viewer as gviewer
 from ginga.canvas.CanvasObject import drawCatalog
@@ -2601,21 +2601,20 @@ class GuiLogHandler(logging.Handler):
         logging.Handler.__init__(self, level=level)
 
     def emit(self, record):
-        # Guard against re-entrancy: logit() updates a GUI widget (and on
+        # Guard against re-entrancy: log_entries() updates a GUI widget (and on
         # the web backend sends over a web socket), which can itself emit
         # log records that would otherwise recurse back into this handler.
         if self._emitting:
             return
         self._emitting = True
         try:
-            text = self.format(record)
-            self.fv.logit(text)
+            self.fv.log_entries([self._entry(record)])
         finally:
             self._emitting = False
 
     def handle_batch(self, records):
         # Called by BatchingQueueListener: format a run of records into a
-        # single block so logit() (and any web-socket round-trip behind it)
+        # batch so log_entries() (and any web-socket round-trip behind it)
         # fires once for the whole batch instead of once per line.  Honor the
         # handler's own level here, since the QueueHandler enqueues at the
         # logger's level.
@@ -2623,9 +2622,14 @@ class GuiLogHandler(logging.Handler):
             return
         self._emitting = True
         try:
-            lines = [self.format(r) for r in records
-                     if r.levelno >= self.level]
-            if lines:
-                self.fv.logit("\n".join(lines))
+            entries = [self._entry(r) for r in records
+                       if r.levelno >= self.level]
+            if entries:
+                self.fv.log_entries(entries)
         finally:
             self._emitting = False
+
+    def _entry(self, record):
+        # the logging area of the record (see ginga.misc.log) and its text
+        return (log.get_area(self.fv.logger, record.name),
+                self.format(record))

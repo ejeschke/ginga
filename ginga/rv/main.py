@@ -599,10 +599,10 @@ class ReferenceViewer:
         disabled_plugins = set(disabled_plugins)
 
         # Add GUI log handler (for "Log" global plugin)
+        # (the level of what it shows is set below, apart from the levels
+        # of the other handlers; its lines show the logging area)
         guiHdlr = GuiLogHandler(ginga_shell)
-        guiHdlr.setLevel(self.settings.get('loglevel', logging.INFO))
-        fmt = logging.Formatter(log.LOG_FORMAT)
-        guiHdlr.setFormatter(fmt)
+        guiHdlr.setFormatter(log.AreaFormatter(self.logger))
 
         # The GUI handler writes to a widget -- on the web (pg) backend that
         # means a web-socket send, which itself logs; doing that work
@@ -618,13 +618,16 @@ class ReferenceViewer:
         # re-entrancy guard covers that).
         in_situ = (ginga_shell.is_web_backend() and ginga_shell.is_in_situ())
         if in_situ:
-            self.logger.addHandler(guiHdlr)
+            hdlr = guiHdlr
         else:
             log_queue = queue.Queue(-1)
-            self.logger.addHandler(logging.handlers.QueueHandler(log_queue))
+            hdlr = logging.handlers.QueueHandler(log_queue)
             self._gui_log_listener = log.BatchingQueueListener(
                 log_queue, guiHdlr)
             self._gui_log_listener.start()
+        self.logger.addHandler(hdlr)
+        ginga_shell.set_gui_log_handler(
+            hdlr, self.settings.get('loglevel', logging.INFO))
 
         # Funnel astropy's logging into ours, so its messages land in the Log
         # plugin with everything else.  astropy installs a StreamHandler on

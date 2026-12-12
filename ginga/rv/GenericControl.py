@@ -67,6 +67,8 @@ class GenericShell(GwMain.GwMain, Widgets.Application):
         # (see ginga.misc.log)
         self.logger = log.get_child(logger,
                                     self.appname.lower().replace(' ', '_'))
+        # the handler of the logger that writes to the Log plugin
+        self.gui_log_hdlr = None
 
         self.plugins = []
         self._plugin_sort_method = self.get_plugin_menuname
@@ -418,11 +420,43 @@ class GenericShell(GwMain.GwMain, Widgets.Application):
         # TODO: turn bar red
 
     def logit(self, text):
+        self.log_entries([(None, text)])
+
+    def log_entries(self, entries):
+        """Show log entries in the ``Log`` plugin.
+
+        Parameters
+        ----------
+        entries : list of tuple
+            ``(area, text)`` for each: the logging area of the record (see
+            `ginga.misc.log.get_area`), or `None` if not known, and its
+            formatted text.
+        """
         try:
             obj = self.gpmon.get_plugin('Log')
-            self.gui_do(obj.log, text)
+            self.gui_do(obj.log_entries, entries)
         except Exception:
             pass
+
+    def set_gui_log_handler(self, hdlr, level):
+        """Set the handler of the logger that writes to the ``Log`` plugin,
+        and the level of what it writes."""
+        self.gui_log_hdlr = hdlr
+        self.set_gui_loglevel(level)
+
+    def get_gui_loglevel(self):
+        """Return the level of what the ``Log`` plugin shows (`None` if
+        there is no handler for it)."""
+        if self.gui_log_hdlr is None:
+            return None
+        return log.get_output_level(self.logger, self.gui_log_hdlr)
+
+    def set_gui_loglevel(self, level):
+        """Set the level of what the ``Log`` plugin shows, apart from the
+        level of the logger and its other handlers (e.g. a log file and
+        stderr); see `ginga.misc.log.set_output_level`."""
+        if self.gui_log_hdlr is not None:
+            log.set_output_level(self.logger, self.gui_log_hdlr, level)
 
     def set_loglevel(self, level):
         """Set the level of the logger and its handlers (and so of the

@@ -3695,3 +3695,47 @@ msgstr "중지됨"
 #: ginga/rv/plugins/Reproject.py
 msgid "reproject error: {}"
 msgstr "재투영 오류: {}"
+
+#: ginga/rv/plugins/Log.py
+msgid "Level:"
+msgstr "레벨:"
+
+#: ginga/rv/plugins/Log.py
+msgid "History:"
+msgstr "기록:"
+
+#: ginga/rv/plugins/Log.py
+msgid "Area:"
+msgstr "영역:"
+
+#: ginga/rv/plugins/Log.py
+msgid "Area level:"
+msgstr "영역 레벨:"
+
+#: ginga/rv/plugins/Log.py
+msgid "Only this area"
+msgstr "이 영역만"
+
+#: ginga/rv/plugins/Log.py
+msgid "Save log"
+msgstr "로그 저장"
+
+#: ginga/rv/plugins/Log.py
+msgid "Set the level of the messages shown"
+msgstr "표시할 메시지의 레벨 설정"
+
+#: ginga/rv/plugins/Log.py
+msgid "Choose a logging area"
+msgstr "로깅 영역 선택"
+
+#: ginga/rv/plugins/Log.py
+msgid "Set the level of the logging area"
+msgstr "로깅 영역의 레벨 설정"
+
+#: ginga/rv/plugins/Log.py
+msgid "Show only the messages of the logging area"
+msgstr "로깅 영역의 메시지만 표시"
+
+#: ginga/rv/plugins/Log.py
+msgid "Save the messages shown to a file"
+msgstr "표시된 메시지를 파일로 저장"

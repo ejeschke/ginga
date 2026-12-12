@@ -520,3 +520,121 @@ def test_viewers_and_data_without_a_logger():
     assert isinstance(CanvasView().logger, log.NullLogger)
     assert BaseImage().logger is \
         logging.getLogger('BaseImage').getChild('data.image')
+
+
+def _two_outputs(level=logging.INFO):
+    # a logger with two handlers: e.g. a log file, and a GUI log pane
+    from ginga.misc import log
+    logger = log.get_logger(level=level)
+    out_file, pane = Collect(level), Collect(level)
+    logger.addHandler(out_file)
+    logger.addHandler(pane)
+    return logger, out_file, pane
+
+
+def _messages(hdlr):
+    return [r[2] for r in hdlr.records]
+
+
+def test_an_output_can_show_more_than_the_logger():
+    from ginga.misc import log
+    logger, out_file, pane = _two_outputs()
+    log.set_output_level(logger, pane, logging.DEBUG)
+    assert log.get_output_level(logger, pane) == logging.DEBUG
+    assert log.get_level(logger) == logging.INFO
+    viewer = log.get_child(logger, 'viewer.image')
+    logger.debug("top debug")
+    viewer.debug("area debug")
+    logger.info("top info")
+    assert _messages(pane) == ["top debug", "area debug", "top info"]
+    assert _messages(out_file) == ["top info"]
+
+
+def test_an_output_can_show_less_than_the_logger():
+    from ginga.misc import log
+    logger, out_file, pane = _two_outputs()
+    log.set_output_level(logger, pane, logging.WARNING)
+    # the logger makes no more records than before
+    assert logger.level == logging.INFO
+    logger.info("info")
+    logger.warning("warning")
+    assert _messages(pane) == ["warning"]
+    assert _messages(out_file) == ["info", "warning"]
+
+
+def test_areas_have_their_level_in_every_output():
+    from ginga.misc import log
+    logger, out_file, pane = _two_outputs()
+    log.set_output_level(logger, pane, logging.WARNING)
+    log.set_levels(logger, 'render=debug')
+    render = log.get_child(logger, 'render')
+    render.debug("render debug")
+    logger.info("top info")
+    logger.debug("top debug")
+    assert _messages(pane) == ["render debug"]
+    assert _messages(out_file) == ["render debug", "top info"]
+    # and when the pane shows more than the logger
+    log.set_output_level(logger, pane, logging.DEBUG)
+    logger.debug("top debug 2")
+    assert _messages(pane) == ["render debug", "top debug 2"]
+    assert _messages(out_file) == ["render debug", "top info"]
+
+
+def test_the_other_outputs_follow_the_logger_level():
+    # e.g. a program that sets the level of the logger (and its handlers)
+    # after an output has been given a level of its own
+    from ginga.misc import log
+    logger, out_file, pane = _two_outputs()
+    log.set_output_level(logger, pane, logging.DEBUG)
+    logger.setLevel(logging.WARNING)
+    out_file.setLevel(logging.WARNING)
+    logger.info("info")
+    assert _messages(out_file) == []
+    assert _messages(pane) == ["info"]
+    log.set_level(logger, logging.DEBUG)
+    logger.debug("debug")
+    assert _messages(out_file) == ["debug"]
+
+
+def test_raising_an_output_level_raises_the_logger_level_again():
+    from ginga.misc import log
+    logger, out_file, pane = _two_outputs()
+    log.set_output_level(logger, pane, logging.DEBUG)
+    assert logger.level == logging.DEBUG
+    log.set_output_level(logger, pane, logging.ERROR)
+    assert logger.level == logging.INFO
+    assert not logger.isEnabledFor(logging.DEBUG)
+
+
+def test_output_level_of_a_plain_logger_sets_the_handler():
+    from ginga.misc import log
+    logger = logging.Logger('test_log_plain')
+    hdlr = Collect()
+    logger.addHandler(hdlr)
+    log.set_output_level(logger, hdlr, logging.WARNING)
+    assert hdlr.level == logging.WARNING
+    assert log.get_output_level(logger, hdlr) == logging.WARNING
+
+
+def test_area_formatter_and_areas():
+    from ginga.misc import log
+    logger, out_file, pane = _two_outputs()
+    fmt = log.AreaFormatter(logger, fmt='%(area)s: %(message)s')
+    texts = []
+
+    class Format(logging.Handler):
+        def emit(self, record):
+            texts.append(fmt.format(record))
+
+    logger.addHandler(Format())
+    viewer = log.get_child(logger, 'viewer.image')
+    viewer.info("in viewer")
+    logger.info("in top")
+    logging.getLogger('test_log_other').addHandler(logger.handlers[-1])
+    logging.getLogger('test_log_other').warning("elsewhere")
+    assert texts == ["viewer.image: in viewer", "-: in top",
+                     "test_log_other: elsewhere"]
+    assert log.get_area(viewer, 'ginga.viewer.image') == 'viewer.image'
+    assert log.get_areas(viewer) == ['viewer', 'viewer.image']
+    # the log file's format is unchanged
+    assert '%(area)s' not in log.LOG_FORMAT
