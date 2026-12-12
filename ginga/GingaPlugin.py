@@ -21,11 +21,10 @@ class BasePlugin:
     def __init__(self, fv, ident=None):
         super().__init__()
         self.fv = fv
-        # log in the logging area of this plugin, e.g. 'plugin.Pick'
-        # (see ginga.misc.log)
-        self.logger = log.get_child(fv.logger,
-                                    'plugin.' + self.__class__.__name__)
         self.ident = ident
+        # log in the logging area of this plugin, e.g. 'plugin.pick'
+        # (see ginga.misc.log)
+        self.logger = log.get_child(fv.logger, 'plugin.' + self._log_name())
 
         # Holds GUI widgets
         self.w = Bunch.Bunch()
@@ -34,6 +33,16 @@ class BasePlugin:
         if self.ident is not None:
             return self.ident
         return super().__str__()
+
+    def _log_name(self):
+        """Return the name of this plugin's logging area under ``plugin``:
+        what ``str()`` gives for it, or, if it has no name (it was not
+        given an `ident` and does not define ``__str__``), the name of its
+        class in lower case.
+        """
+        if type(self).__str__ is BasePlugin.__str__ and self.ident is None:
+            return self.__class__.__name__.lower()
+        return str(self)
 
     # def build_gui(self, container):
     #     """

@@ -64,6 +64,7 @@ class ImageViewBase(ViewerBase):
 
     vname = 'Ginga Image'
     vtypes = [BaseImage.BaseImage]
+    log_area = 'viewer.image'
 
     @classmethod
     def viewable(cls, dataobj):

@@ -40,6 +40,7 @@ class PlotViewBase(ViewerBase):
 
     vname = 'Ginga Plot'
     vtypes = [Plotable]
+    log_area = 'viewer.plot'
 
     @classmethod
     def viewable(cls, dataobj):

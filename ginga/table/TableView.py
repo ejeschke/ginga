@@ -204,6 +204,7 @@ class TableViewBase(ViewerBase):
 
     vname = 'Ginga Table'
     vtypes = [AstroTable.AstroTable]
+    log_area = 'viewer.table'
 
     @classmethod
     def viewable(cls, dataobj):

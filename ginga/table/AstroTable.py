@@ -26,6 +26,8 @@ class AstroTable(ViewerObjectBase):
     .. note:: This module is NOT thread-safe!
 
     """
+    log_area = 'data.table'
+
     # class variables for WCS can be set
     wcsClass = None
     ioClass = None
