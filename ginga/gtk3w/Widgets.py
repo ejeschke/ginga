@@ -807,6 +807,13 @@ class ComboBox(WidgetBase):
         idx = len(model)
         model.insert(idx, tup)
 
+    def set_dropdown_limit(self, numitems):
+        """Show at most `numitems` items at a time in the drop-down list,
+        which scrolls to show the rest (0: no limit).  (Does nothing
+        here: GTK 3 sizes the list itself, to show all the items that fit
+        on the screen, and it scrolls only if there are more.)"""
+        pass
+
     def insert_text(self, idx, text):
         model = self.widget.get_model()
         tup = (text, )

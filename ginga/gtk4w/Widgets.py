@@ -56,6 +56,19 @@ _TABLE_VIEW_ROW_NUM_KEY = '_row_num_'
 _CELL_WIDGETS = ('checkbox', 'combobox', 'progress', 'button')
 
 
+def _find_child(widget, klass):
+    """Return the first descendant of `widget` that is a `klass`, or `None`."""
+    child = widget.get_first_child()
+    while child is not None:
+        if isinstance(child, klass):
+            return child
+        found = _find_child(child, klass)
+        if found is not None:
+            return found
+        child = child.get_next_sibling()
+    return None
+
+
 def _coerce_bool(s):
     if isinstance(s, bool):
         return s
@@ -819,6 +832,32 @@ class ComboBox(WidgetBase):
         tup = (text, )
         idx = len(model)
         model.insert(idx, tup)
+
+    def set_dropdown_limit(self, numitems):
+        """Show at most `numitems` items at a time in the drop-down list,
+        which scrolls to show the rest (0: no limit)."""
+        self._dropdown_limit = numitems
+        if not getattr(self, '_dropdown_cb', False):
+            # (applied when the list is shown, since the items may change)
+            self.widget.connect('notify::popup-shown',
+                                self._apply_dropdown_limit)
+            self._dropdown_cb = True
+
+    def _apply_dropdown_limit(self, widget, pspec):
+        if not widget.get_property('popup-shown'):
+            return
+        # the list is in a scrolled window in the combo box's popover, as
+        # tall as the window allows
+        sw = _find_child(widget, Gtk.ScrolledWindow)
+        numrows = len(widget.get_model())
+        if sw is None or numrows == 0:
+            return
+        # (the scrolled window takes the height of its content, up to this)
+        if self._dropdown_limit <= 0 or numrows <= self._dropdown_limit:
+            sw.set_max_content_height(-1)
+            return
+        height = sw.get_child().measure(Gtk.Orientation.VERTICAL, -1)[1]
+        sw.set_max_content_height(height * self._dropdown_limit // numrows)
 
     def insert_text(self, idx, text):
         model = self.widget.get_model()

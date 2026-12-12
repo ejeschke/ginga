@@ -707,6 +707,12 @@ class ComboBox(WidgetMixin, PGW.ComboBox):
         # our 'activated' callback only returns the index of the chosen thing
         self._make_callback('activated', index)
 
+    def set_dropdown_limit(self, numitems):
+        """Show at most `numitems` items at a time in the drop-down list,
+        which scrolls to show the rest (0: no limit).  (Does nothing
+        here: the list scrolls when it is over 200 pixels high.)"""
+        pass
+
 
 class SpinBox(WidgetMixin, PGW.SpinBox):
     def __init__(self, *args, dtype=int, **kwargs):

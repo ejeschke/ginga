@@ -995,6 +995,15 @@ class ComboBox(WidgetBase):
     def append_text(self, text):
         self.widget.addItem(text)
 
+    def set_dropdown_limit(self, numitems):
+        """Show at most `numitems` items at a time in the drop-down list,
+        which scrolls to show the rest (0: no limit)."""
+        # most styles show the list as a menu of all the items, ignoring
+        # maxVisibleItems; this makes it a scrolling list
+        self.widget.setStyleSheet("QComboBox { combobox-popup: %d; }" % (
+            0 if numitems > 0 else 1))
+        self.widget.setMaxVisibleItems(numitems if numitems > 0 else 10)
+
     def set_index(self, index):
         self.widget.blockSignals(True)
         self.widget.setCurrentIndex(index)

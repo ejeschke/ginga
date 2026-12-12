@@ -4,6 +4,12 @@ What's New
 
 since 7.8.0 (unreleased)
 ========================
+- The widgets' ``ComboBox`` has a new method, ``set_dropdown_limit()``,
+  to show at most a number of items at a time in its drop-down list, which
+  scrolls to show the rest.  It works in the Qt widget set (most Qt styles
+  otherwise show all the items, as tall as the screen) and in GTK 4; in
+  GTK 3, which sizes the list itself, and in the web (pg) widget set,
+  whose list already scrolls, it does nothing.
 - The Qt widget set turns off Qt's harmless warnings about Wayland text
   input focus ("QWaylandTextInputv3::disableSurface ... but 0x0 is
   focused"), a Qt bug; set QT_LOGGING_RULES to
