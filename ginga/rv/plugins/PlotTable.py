@@ -470,7 +470,7 @@ class PlotTable(LocalPlugin):
         except Exception as e:
             self.logger.error(str(e))
         else:
-            self.logger.info('Table plot saved as {0}'.format(target))
+            self.logger.info('Table plot saved as %s', target)
 
     def start(self):
         self.resume()

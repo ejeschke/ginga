@@ -132,7 +132,7 @@ class LayerImage:
 
         self.set_data(result)
         end_time = time.time()
-        self.logger.debug("alpha compose=%.4f sec" % (end_time - start_time))
+        self.logger.debug("alpha compose=%.4f sec", end_time - start_time)
 
     def rgb_compose(self):
         #num = self.num_layers()
@@ -152,8 +152,7 @@ class LayerImage:
         end_time = time.time()
 
         self.set_data(result)
-        self.logger.debug("rgb_compose  total=%.4f sec" % (
-            end_time - start_time))
+        self.logger.debug("rgb_compose  total=%.4f sec", end_time - start_time)
 
     def rgb_decompose(self, image):
         data = image.get_data()

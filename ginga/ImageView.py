@@ -64,6 +64,7 @@ class ImageViewBase(ViewerBase):
 
     vname = 'Ginga Image'
     vtypes = [BaseImage.BaseImage]
+    log_area = 'viewer.image'
 
     @classmethod
     def viewable(cls, dataobj):
@@ -379,7 +380,7 @@ class ImageViewBase(ViewerBase):
         width, height = int(max(width, 1)), int(max(height, 1))
         self._imgwin_wd = width
         self._imgwin_ht = height
-        self.logger.debug("widget resized to %dx%d" % (width, height))
+        self.logger.debug("widget resized to %dx%d", width, height)
 
         self.renderer.resize((width, height))
 
@@ -834,8 +835,7 @@ class ImageViewBase(ViewerBase):
             self.apply_profile_or_settings(image)
 
         except Exception as e:
-            self.logger.error("Failed to initialize image: {}".format(e),
-                              exc_info=True)
+            self.logger.exception("Failed to initialize image: %s", e)
 
         # update our display if the image changes underneath us
         image.add_callback('modified', self._image_modified_cb)
@@ -937,12 +937,12 @@ class ImageViewBase(ViewerBase):
             # initialize transforms
             if self.t_['auto_orient'] and 'flip_x' not in keylist2:
                 self.logger.debug(
-                    "auto orient (%s)" % (self.t_['auto_orient']))
+                    "auto orient (%s)", self.t_['auto_orient'])
                 self.auto_orient()
 
             # initialize scale
             if self.t_['autozoom'] != 'off' and 'scale' not in keylist2:
-                self.logger.debug("auto zoom (%s)" % (self.t_['autozoom']))
+                self.logger.debug("auto zoom (%s)", self.t_['autozoom'])
                 self.zoom_fit(no_reset=True)
 
             # initialize pan position
@@ -950,12 +950,12 @@ class ImageViewBase(ViewerBase):
             if (self.t_['autocenter'] not in ('off', False) and
                 'pan' not in keylist2):
                 self.logger.debug(
-                    "auto center (%s)" % (self.t_['autocenter']))
+                    "auto center (%s)", self.t_['autocenter'])
                 self.center_image(no_reset=True)
 
             # initialize cuts
             if self.t_['autocuts'] != 'off' and 'cuts' not in keylist2:
-                self.logger.debug("auto cuts (%s)" % (self.t_['autocuts']))
+                self.logger.debug("auto cuts (%s)", self.t_['autocuts'])
                 self.auto_levels()
 
         # save the profile in the image
@@ -1057,8 +1057,7 @@ class ImageViewBase(ViewerBase):
                     self.auto_levels()
 
             except Exception as e:
-                self.logger.error("Failed to initialize image: %s" % (str(e)),
-                                  exc_info=True)
+                self.logger.exception("Failed to initialize image: %s", e)
 
             self.canvas.update_canvas(whence=0)
 
@@ -1155,14 +1154,14 @@ class ImageViewBase(ViewerBase):
 
                 # schedule a redraw by the end of the defer_lagtime
                 secs = self.defer_lagtime - elapsed
-                self.logger.debug("defer redraw (whence=%.2f) in %.f sec" % (
-                    whence, secs))
+                self.logger.debug("defer redraw (whence=%.2f) in %.f sec",
+                                  whence, secs)
                 self.reschedule_redraw(secs)
 
             else:
                 # A redraw is already scheduled.  Just record whence.
                 self._defer_whence = whence
-                self.logger.debug("update whence=%.2f" % (whence))
+                self.logger.debug("update whence=%.2f", whence)
 
     def is_redraw_pending(self):
         """Indicates whether a deferred redraw has been scheduled.
@@ -1177,7 +1176,7 @@ class ImageViewBase(ViewerBase):
 
     def canvas_changed_cb(self, canvas, whence):
         """Handle callback for when canvas has changed."""
-        self.logger.debug("root canvas changed, whence=%d" % (whence))
+        self.logger.debug("root canvas changed, whence=%d", whence)
 
         # special check for whether image changed out from under us in
         # a shared canvas scenario
@@ -1235,7 +1234,7 @@ class ImageViewBase(ViewerBase):
         self.rf_fps = fps
         self.rf_rate = 1.0 / self.rf_fps
         #self.set_redraw_lag(self.rf_rate)
-        self.logger.info("set a refresh rate of %.2f fps" % (self.rf_fps))
+        self.logger.info("set a refresh rate of %.2f fps", self.rf_fps)
 
     def start_refresh(self):
         """Start redrawing the canvas at the previously set timed interval.
@@ -1375,12 +1374,11 @@ class ImageViewBase(ViewerBase):
             time_elapsed = time_done - time_start
             self.time_last_redraw = time_done
             self.logger.debug(
-                "widget '%s' redraw (whence=%d) delta=%.4f elapsed=%.4f sec" % (
-                    self.name, whence, time_delta, time_elapsed))
+                "widget '%s' redraw (whence=%d) delta=%.4f elapsed=%.4f sec",
+                self.name, whence, time_delta, time_elapsed)
 
         except Exception as e:
-            self.logger.error("Error redrawing image: %s" % (str(e)),
-                              exc_info=True)
+            self.logger.exception("Error redrawing image: %s", e)
 
     def redraw_data(self, whence=0):
         """Render image from RGB map and redraw private canvas.
@@ -1420,8 +1418,9 @@ class ImageViewBase(ViewerBase):
         if (data_x != self.last_data_x or
             data_y != self.last_data_y):
             self.last_data_x, self.last_data_y = data_x, data_y
-            self.logger.debug("cursor location changed %.4f,%.4f => %.4f,%.4f" % (
-                self.last_data_x, self.last_data_y, data_x, data_y))
+            self.logger.debug("cursor location changed %.4f,%.4f => %.4f,%.4f",
+                              self.last_data_x, self.last_data_y, data_x,
+                              data_y)
 
             # we make this call compatible with the motion callback
             # for now, but there is no concept of a button here
@@ -1804,7 +1803,7 @@ class ImageViewBase(ViewerBase):
             self._sanity_check_scale(scale_x, scale_y)
 
         except Exception as e:
-            self.logger.warning("Error in scaling: %s" % (str(e)))
+            self.logger.warning("Error in scaling: %s", e)
             return
 
         ratio = float(scale_x) / float(scale_y)
@@ -1824,16 +1823,16 @@ class ImageViewBase(ViewerBase):
         maxscale = max(scale_x, scale_y)
         max_lim = self.t_.get('scale_max', None)
         if (max_lim is not None) and (maxscale > max_lim):
-            self.logger.warning("Scale (%.2f) exceeds max scale limit (%.2f)" % (
-                maxscale, self.t_['scale_max']))
+            self.logger.warning("Scale (%.2f) exceeds max scale limit (%.2f)",
+                                maxscale, self.t_['scale_max'])
             # TODO: exception?
             return
 
         minscale = min(scale_x, scale_y)
         min_lim = self.t_.get('scale_min', None)
         if (min_lim is not None) and (minscale < min_lim):
-            self.logger.warning("Scale (%.2f) exceeds min scale limit (%.2f)" % (
-                minscale, self.t_['scale_min']))
+            self.logger.warning("Scale (%.2f) exceeds min scale limit (%.2f)",
+                                minscale, self.t_['scale_min'])
             # TODO: exception?
             return
 
@@ -1842,7 +1841,7 @@ class ImageViewBase(ViewerBase):
             self._sanity_check_scale(scale_x, scale_y)
 
         except Exception as e:
-            self.logger.warning("Error in scaling: %s" % (str(e)))
+            self.logger.warning("Error in scaling: %s", e)
             return
 
         with self.suppress_redraw:
@@ -2011,7 +2010,7 @@ class ImageViewBase(ViewerBase):
 
         try:
             wwidth, wheight = self.get_window_size()
-            self.logger.debug("Window size is %dx%d" % (wwidth, wheight))
+            self.logger.debug("Window size is %dx%d", wwidth, wheight)
             if self.t_['swap_xy']:
                 wwidth, wheight = wheight, wwidth
         except Exception:
@@ -2229,7 +2228,7 @@ class ImageViewBase(ViewerBase):
         self._reset_bbox()
         pan_x, pan_y = value[:2]
 
-        self.logger.debug("pan set to %.2f,%.2f" % (pan_x, pan_y))
+        self.logger.debug("pan set to %.2f,%.2f", pan_x, pan_y)
         self.renderer.pan(value)
 
     def get_pan(self, coord='data'):
@@ -2503,8 +2502,7 @@ class ImageViewBase(ViewerBase):
         crd_y = y_min + (pct_y * (y_max - y_min))
 
         pan_x, pan_y = tr.from_((crd_x, crd_y))
-        self.logger.debug("crd=%f,%f pan=%f,%f" % (
-            crd_x, crd_y, pan_x, pan_y))
+        self.logger.debug("crd=%f,%f pan=%f,%f", crd_x, crd_y, pan_x, pan_y)
 
         self.panset_xy(pan_x, pan_y)
 
@@ -2813,8 +2811,8 @@ class ImageViewBase(ViewerBase):
             Algorithm-specific keywords and values.
 
         """
-        self.logger.debug("Setting autocut params method=%s params=%s" % (
-            method, str(params)))
+        self.logger.debug("Setting autocut params method=%s params=%s",
+                          method, params)
         # NOTE: we need to do them sequentially in this order because
         # if params is set before method, they might be some parameters
         # that are incompatible with the current method. We want to be sure
@@ -2866,8 +2864,8 @@ class ImageViewBase(ViewerBase):
             If `True`, swap the X and Y axes.
 
         """
-        self.logger.debug("flip_x=%s flip_y=%s swap_xy=%s" % (
-            flip_x, flip_y, swap_xy))
+        self.logger.debug("flip_x=%s flip_y=%s swap_xy=%s",
+                          flip_x, flip_y, swap_xy)
 
         with self.suppress_redraw:
             self.t_.set(flip_x=flip_x, flip_y=flip_y, swap_xy=swap_xy)
@@ -3151,11 +3149,11 @@ class ImageViewBase(ViewerBase):
             if orient is None:
                 orient = header.get('Image Orientation', None)
             if orient is not None:
-                self.logger.debug("orientation [%s]" % orient)
+                self.logger.debug("orientation [%s]", orient)
                 try:
                     orient = int(str(orient))
                     self.logger.info(
-                        "setting orientation from metadata [%d]" % (orient))
+                        "setting orientation from metadata [%d]", orient)
                     flip_x, flip_y, swap_xy = self.orient_map[orient]
 
                     self.transform(flip_x, flip_y, swap_xy)
@@ -3163,7 +3161,7 @@ class ImageViewBase(ViewerBase):
 
                 except Exception as e:
                     # problems figuring out orientation--let it be
-                    self.logger.error("orientation error: %s" % str(e))
+                    self.logger.error("orientation error: %s", e)
 
         if invert_y:
             flip_x, flip_y, swap_xy = self.get_transforms()
@@ -3657,7 +3655,7 @@ class ImageViewBase(ViewerBase):
         with open(filepath, 'wb') as out_f:
             self.get_rgb_image_as_buffer(output=out_f, format=format,
                                          quality=quality)
-        self.logger.debug("wrote %s file '%s'" % (format, filepath))
+        self.logger.debug("wrote %s file '%s'", format, filepath)
 
     def get_plain_image_as_widget(self):
         """Get the current image shown in the viewer, without any overlaid
@@ -3724,7 +3722,7 @@ class ImageViewBase(ViewerBase):
                     info = image.info_xy(data_x, data_y, settings)
 
             except Exception as e:
-                self.logger.warning(f"Can't get info under the cursor: {e}",
+                self.logger.warning("Can't get info under the cursor: %s", e,
                                     exc_info=True)
                 info = Bunch.Bunch(itype='base', data_x=data_x, data_y=data_y,
                                    x=data_x, y=data_y, value=None)

@@ -135,12 +135,12 @@ class ImageViewGtk(ImageView.ImageViewBase):
         for name in self.possible_renderers:
             try:
                 self.choose_renderer(name)
-                self.logger.info("best renderer available is '{}'".format(name))
+                self.logger.info("best renderer available is '%s'", name)
                 return
             except Exception as e:
                 # uncomment to troubleshoot
-                self.logger.error("Error choosing renderer '{}': {}".format(name, e),
-                                  exc_info=True)
+                self.logger.exception("Error choosing renderer '%s': %s",
+                                      name, e)
                 continue
 
         raise ImageViewGtkError("No valid renderers available: {}".format(str(self.possible_renderers)))
@@ -191,7 +191,7 @@ class ImageViewGtk(ImageView.ImageViewBase):
             if dawd == 0 or daht == 0:
                 # can happen if we get a draw event before widget is mapped
                 return
-            self.logger.debug("arr shape is %dx%dx%d" % (dawd, daht, depth))
+            self.logger.debug("arr shape is %dx%dx%d", dawd, daht, depth)
 
             stride = cairo.ImageSurface.format_stride_for_width(cairo.FORMAT_ARGB32,
                                                                 dawd)
@@ -229,8 +229,7 @@ class ImageViewGtk(ImageView.ImageViewBase):
         return False
 
     def configure_window(self, width, height):
-        self.logger.debug("window size reconfigured to %dx%d" % (
-            width, height))
+        self.logger.debug("window size reconfigured to %dx%d", width, height)
         self.configure(width, height)
 
     def configure_event(self, widget, width, height):
@@ -245,13 +244,13 @@ class ImageViewGtk(ImageView.ImageViewBase):
             if (wwd == width) and (wht == height):
                 return True
 
-        self.logger.debug(f"allocation is {width}x{height}")
+        self.logger.debug("allocation is %sx%s", width, height)
         self.configure_window(width, height)
         return True
 
     def configure_glarea_cb(self, widget, width, height):
         # NOTE: this callback is only for the GLArea (OpenGL) widget
-        self.logger.debug("allocation is %dx%d" % (width, height))
+        self.logger.debug("allocation is %dx%d", width, height)
         self.configure_window(width, height)
         return True
 
@@ -494,13 +493,13 @@ class GtkEventMixin:
     def key_press_event(self, controller, keyval, keycode, state, widget):
         keyname = Gdk.keyval_name(keyval)
         keyname = self.transkey(keyname)
-        self.logger.debug("key press event, key=%s" % (keyname))
+        self.logger.debug("key press event, key=%s", keyname)
         return self.make_ui_callback_viewer(self, 'key-press', keyname)
 
     def key_release_event(self, controller, keyval, keycode, state, widget):
         keyname = Gdk.keyval_name(keyval)
         keyname = self.transkey(keyname)
-        self.logger.debug("key release event, key=%s" % (keyname))
+        self.logger.debug("key release event, key=%s", keyname)
         return self.make_ui_callback_viewer(self, 'key-release', keyname)
 
     def button_press_event(self, gesture, whatsit, x, y, widget):
@@ -509,7 +508,7 @@ class GtkEventMixin:
         button = 0
         if event_button != 0:
             button |= 0x1 << (event_button - 1)
-        self.logger.debug("button event at %dx%d, button=%x" % (x, y, button))
+        self.logger.debug("button event at %dx%d, button=%x", x, y, button)
 
         data_x, data_y = self.check_cursor_location()
 
@@ -525,7 +524,7 @@ class GtkEventMixin:
         button = 0
         if event_button != 0:
             button |= 0x1 << (event_button - 1)
-        self.logger.debug("button release at %dx%d button=%x" % (x, y, button))
+        self.logger.debug("button release at %dx%d button=%x", x, y, button)
 
         data_x, data_y = self.check_cursor_location()
 
@@ -544,7 +543,7 @@ class GtkEventMixin:
             button |= 0x2
         elif state & Gdk.ModifierType.BUTTON3_MASK:
             button |= 0x4
-        self.logger.debug("motion event at %dx%d, button=%x" % (x, y, button))
+        self.logger.debug("motion event at %dx%d, button=%x", x, y, button)
 
         data_x, data_y = self.check_cursor_location()
 
@@ -575,8 +574,7 @@ class GtkEventMixin:
             return True
         direction = math.degrees(math.atan2(dy, dx)) - 90.0
         direction = math.fmod(direction + 360.0, 360.0)
-        self.logger.debug("scroll deg=%f direction=%f" % (
-            num_degrees, direction))
+        self.logger.debug("scroll deg=%f direction=%f", num_degrees, direction)
 
         return self.make_ui_callback_viewer(self, 'scroll', direction,
                                             num_degrees, data_x, data_y)
@@ -602,7 +600,7 @@ class GtkEventMixin:
             return
         factor = scale / self._pinch['scale']
         self._pinch['scale'] = scale
-        self.logger.debug("pinch scale=%f" % (factor))
+        self.logger.debug("pinch scale=%f", factor)
         self.make_ui_callback_viewer(self, 'pinch', 'move',
                                      self._pinch['rot'], factor)
 
@@ -613,7 +611,7 @@ class GtkEventMixin:
         # within +/- 180 deg
         rot = math.degrees(math.remainder(angle, 2.0 * math.pi))
         self._pinch['rot'] = rot
-        self.logger.debug("pinch rot=%f" % (rot))
+        self.logger.debug("pinch rot=%f", rot)
         self.make_ui_callback_viewer(self, 'pinch', 'move', rot, 1.0)
 
     def on_dnd_drop(self, drop_target, value, x, y):
@@ -623,7 +621,7 @@ class GtkEventMixin:
         drop.set(timestamp=time.time(), x=x, y=y, data_x=data_x, data_y=data_y)
 
         paths = [gdk_path.get_path() for gdk_path in value]
-        self.logger.debug("dropped filename(s): %s" % (str(paths)))
+        self.logger.debug("dropped filename(s): %s", paths)
         drop.set_uris(paths)
         if len(paths) > 0:
             self.make_ui_callback_viewer(self, 'drag-drop', drop)

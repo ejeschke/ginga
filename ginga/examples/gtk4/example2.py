@@ -157,7 +157,7 @@ class FitsViewer:
 
             self.gui_up = True
         except Exception as e:
-            self.logger.error(f"error bringing up GUI: {e}", exc_info=True)
+            self.logger.exception("error bringing up GUI: %s", e)
             #sys.exit(1)
 
         return True
@@ -225,8 +225,7 @@ class FitsViewer:
             ra_txt, dec_txt = image.pixtoradec(fits_x, fits_y,
                                                format='str', coords='fits')
         except Exception as e:
-            self.logger.warning(_tr("Bad coordinate conversion") + ": %s" % (
-                str(e)))
+            self.logger.warning("%s: %s", _tr("Bad coordinate conversion"), e)
             ra_txt = _tr('BAD WCS')
             dec_txt = _tr('BAD WCS')
 

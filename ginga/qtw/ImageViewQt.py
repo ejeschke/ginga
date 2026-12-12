@@ -247,18 +247,17 @@ class ImageViewQt(ImageView.ImageViewBase):
         for name in self.possible_renderers:
             try:
                 self.choose_renderer(name)
-                self.logger.info("best renderer available is '{}'".format(name))
+                self.logger.info("best renderer available is '%s'", name)
                 return
             except Exception as e:
-                self.logger.debug("Renderer '{}' not usable: {}".format(name, e))
+                self.logger.debug("Renderer '%s' not usable: %s", name, e)
                 continue
 
         raise ImageViewQtError("No valid renderers available: {}".format(
             str(self.possible_renderers)))
 
     def configure_window(self, width, height):
-        self.logger.debug("window size reconfigured to %dx%d" % (
-            width, height))
+        self.logger.debug("window size reconfigured to %dx%d", width, height)
 
         if hasattr(self, 'scene'):
             # By default, a QGraphicsView comes with a 1-pixel margin
@@ -354,7 +353,7 @@ class ImageViewQt(ImageView.ImageViewBase):
                     qimage = self._get_qimage(arr, QImage.Format_RGB32)
 
                 except Exception as e:
-                    self.logger.error("Error from renderer: %s" % (str(e)))
+                    self.logger.error("Error from renderer: %s", e)
                     return
 
             # copy image from renderer to offscreen pixmap
@@ -584,8 +583,7 @@ class QtEventMixin:
             self.enable_callback(name)
 
     def transkey(self, keycode, keyname):
-        self.logger.debug("keycode=%d keyname='%s'" % (
-            keycode, keyname))
+        self.logger.debug("keycode=%d keyname='%s'", keycode, keyname)
         if keycode in [QtCore.Qt.Key_Control]:
             return 'control_l'
         if keycode in [QtCore.Qt.Key_Shift]:
@@ -677,14 +675,14 @@ class QtEventMixin:
         keyname = event.key()
         keyname2 = "%s" % (event.text())
         keyname = self.transkey(keyname, keyname2)
-        self.logger.debug("key press event, key=%s" % (keyname))
+        self.logger.debug("key press event, key=%s", keyname)
         return self.make_ui_callback_viewer(self, 'key-press', keyname)
 
     def key_release_event(self, widget, event):
         keyname = event.key()
         keyname2 = "%s" % (event.text())
         keyname = self.transkey(keyname, keyname2)
-        self.logger.debug("key release event, key=%s" % (keyname))
+        self.logger.debug("key release event, key=%s", keyname)
         return self.make_ui_callback_viewer(self, 'key-release', keyname)
 
     def button_press_event(self, widget, event):
@@ -703,7 +701,8 @@ class QtEventMixin:
             button |= 0x8
         if buttons & QtCore.Qt.ForwardButton:
             button |= 0x10
-        self.logger.debug("button down event at %dx%d, button=%x" % (x, y, button))
+        self.logger.debug("button down event at %dx%d, button=%x",
+                          x, y, button)
 
         data_x, data_y = self.check_cursor_location()
 
@@ -782,8 +781,7 @@ class QtEventMixin:
             return self.make_ui_callback_viewer(self, 'pan', 'stop', 0, 0)
 
         num_degrees, direction = get_scroll_info(event)
-        self.logger.debug("scroll deg={} direction={}".format(
-            num_degrees, direction))
+        self.logger.debug("scroll deg=%s direction=%s", num_degrees, direction)
 
         return self.make_ui_callback_viewer(self, 'scroll', direction,
                                             num_degrees, data_x, data_y)
@@ -839,8 +837,7 @@ class QtEventMixin:
             elif _vd == QtGui.QSwipeGesture.Down:
                 vdir = 'down'
 
-            self.logger.debug("swipe gesture hdir=%s vdir=%s" % (
-                hdir, vdir))
+            self.logger.debug("swipe gesture hdir=%s vdir=%s", hdir, vdir)
 
             return self.make_ui_callback_viewer(self, 'swipe', gstate,
                                                 hdir, vdir)
@@ -848,8 +845,8 @@ class QtEventMixin:
     def gs_pinching(self, event, gesture, gstate):
         rot = gesture.rotationAngle()
         scale = gesture.scaleFactor()
-        self.logger.debug("pinch gesture rot=%f scale=%f state=%s" % (
-            rot, scale, gstate))
+        self.logger.debug("pinch gesture rot=%f scale=%f state=%s",
+                          rot, scale, gstate)
 
         return self.make_ui_callback_viewer(self, 'pinch', gstate, rot, scale)
 
@@ -878,7 +875,7 @@ class QtEventMixin:
             if self._native_pinch_rot is None:
                 return True
             rot, self._native_pinch_rot = self._native_pinch_rot, None
-            self.logger.debug("native pinch stop rot=%f" % (rot))
+            self.logger.debug("native pinch stop rot=%f", rot)
             return self.make_ui_callback_viewer(self, 'pinch', 'stop',
                                                 rot, 1.0)
 
@@ -898,7 +895,7 @@ class QtEventMixin:
             self._native_pinch_rot += value
         rot = self._native_pinch_rot
 
-        self.logger.debug("native pinch rot=%f scale=%f" % (rot, scale))
+        self.logger.debug("native pinch rot=%f scale=%f", rot, scale)
         self.make_ui_callback_viewer(self, 'pinch', 'move', rot, scale)
         event.accept()
         return True
@@ -906,24 +903,20 @@ class QtEventMixin:
     def gs_panning(self, event, gesture, gstate):
         d = gesture.delta()
         dx, dy = d.x(), d.y()
-        self.logger.debug("pan gesture dx=%f dy=%f state=%s" % (
-            dx, dy, gstate))
+        self.logger.debug("pan gesture dx=%f dy=%f state=%s", dx, dy, gstate)
 
         return self.make_ui_callback_viewer(self, 'pan', gstate, dx, dy)
 
     def gs_tapping(self, event, gesture, gstate):
-        self.logger.debug("tapping gesture state=%s" % (
-            gstate))
+        self.logger.debug("tapping gesture state=%s", gstate)
 
     def gs_pressing(self, event, gesture, gstate):
-        self.logger.debug("pressing gesture state=%s" % (
-            gstate))
+        self.logger.debug("pressing gesture state=%s", gstate)
 
     def drop_event(self, widget, event):
         dropdata = event.mimeData()
         formats = list(map(str, list(dropdata.formats())))
-        self.logger.debug("available formats of dropped data are %s" % (
-            formats))
+        self.logger.debug("available formats of dropped data are %s", formats)
         # common elements for a drop
         drop = events.DropEvent()
         data_x, data_y = self.check_cursor_location()
@@ -935,12 +928,12 @@ class QtEventMixin:
             thumbstr = str(dropdata.data("text/thumb"), encoding='ascii')
             drop.set_text(thumbstr)
             drop.set(types='text/thumb')
-            self.logger.debug("dropped thumb(s): %s" % (str(thumbstr)))
+            self.logger.debug("dropped thumb(s): %s", thumbstr)
         elif dropdata.hasUrls():
             urls = list(dropdata.urls())
             data = [str(url.toString()) for url in urls]
             drop.set_uris(data)
-            self.logger.debug("dropped filename(s): %s" % (str(data)))
+            self.logger.debug("dropped filename(s): %s", data)
         elif "text/plain" in formats:
             drop.set_text(dropdata.text())
             drop.set(types='text/plain')

@@ -99,8 +99,7 @@ class CompoundMixin:
                     # custom test
                     res.append(obj)
         except Exception as e:
-            self.logger.error("error selecting object(s): {}".format(e),
-                              exc_info=True)
+            self.logger.exception("error selecting object(s): %s", e)
             res = []
         return res
 

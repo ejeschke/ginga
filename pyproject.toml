@@ -18,8 +18,15 @@ extend-exclude = ["*.ipynb", "ginga/examples/pg/pyscript"]
 
 [tool.ruff.lint]
 # match flake8's coverage: pycodestyle (E/W) + pyflakes (F), plus B012
+# and the logging format rules (G)
 select = ["E", "F", "W",
           "B012",  # return/break/continue in finally (PEP 765)
+          # logging (flake8-logging-format): pass the arguments of a
+          # message to the logger (logger.debug("x=%s", x)), so it is only
+          # formatted if logged, rather than formatting it with %,
+          # str.format() or an f-string; and use logger.exception() rather
+          # than logger.error(..., exc_info=True) in an except block
+          "G",
           ]
 ignore = [
     "E265",  # block comment should start with '# '

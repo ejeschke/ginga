@@ -1157,7 +1157,7 @@ class WCSAxes(CompoundObject):
                 [(x1, y1), (x1, y2), (x2, y1), (x2, y2)],
                 naxispath=image.naxispath)
         except Exception as e:
-            self.logger.warning('WCSAxes failed: {}'.format(str(e)))
+            self.logger.warning('WCSAxes failed: %s', e)
             return []
         ra_min, dec_min = radec.ra.min().deg, radec.dec.min().deg
         ra_max, dec_max = radec.ra.max().deg, radec.dec.max().deg
@@ -1196,7 +1196,7 @@ class WCSAxes(CompoundObject):
         try:
             pts = image.wcs.wcspt_to_datapt(crds, naxispath=image.naxispath)
         except Exception as e:
-            self.logger.warning('WCSAxes failed: {}'.format(str(e)))
+            self.logger.warning('WCSAxes failed: %s', e)
             return []
 
         (x1, y1), (x2, y2) = viewer.get_limits()
@@ -1207,8 +1207,8 @@ class WCSAxes(CompoundObject):
 
         if len(pts) == 0:
             self.logger.debug(
-                'All WCSAxes coords ({}) out of bound in {}x{} '
-                'image'.format(crds, image.width, image.height))
+                'All WCSAxes coords (%s) out of bound in %sx%s image',
+                crds, image.width, image.height)
             return []
 
         path_obj = Path(

@@ -257,7 +257,7 @@ class SlideShow(LocalPlugin):
         except Exception as e:
             errmsg = f"Error loading slide show: {e}"
             self.fv.show_error(errmsg)
-            self.logger.error(errmsg, exc_info=True)
+            self.logger.exception(errmsg)
             return
 
         self.w.grid.remove_all(delete=True)
@@ -278,7 +278,7 @@ class SlideShow(LocalPlugin):
             except Exception as e:
                 errmsg = f"Error loading slide #{row} ({fname}): {e}"
                 self.fv.show_error(errmsg)
-                self.logger.error(errmsg, exc_info=True)
+                self.logger.exception(errmsg)
                 # TODO: show an error slide
                 try:
                     slide_d['file'] = error_fname

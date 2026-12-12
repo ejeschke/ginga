@@ -324,7 +324,7 @@ class Compose(GingaPlugin.LocalPlugin):
     def drop_file_cb(self, viewer, drop_event):
         # TODO: check type of drop
         paths = drop_event.contents['body']
-        self.logger.info("dropped files: %s" % str(paths))
+        self.logger.info("dropped files: %s", paths)
         for path in paths[:3]:
             image = self.fv.load_image(path)
             self.insert_image(image)
@@ -364,22 +364,22 @@ class Compose(GingaPlugin.LocalPlugin):
         self.limage.set_alpha(idx, alpha)
 
     def _alphas_controls_to_layers(self):
-        self.logger.debug("updating layers in %s from controls" % self.limage)
+        self.logger.debug("updating layers in %s from controls", self.limage)
         num_layers = self.limage.num_layers()
         vals = []
         for i in range(num_layers):
             alpha = self.w['layer_%d' % i].get_value() / 100.0
             vals.append(alpha)
-            self.logger.debug("%d: alpha=%f" % (i, alpha))
+            self.logger.debug("%d: alpha=%f", i, alpha)
             i += 1
         self.limage.set_alphas(vals)
 
     def _alphas_layers_to_controls(self):
-        self.logger.debug("updating controls from %s" % self.limage)
+        self.logger.debug("updating controls from %s", self.limage)
         num_layers = self.limage.num_layers()
         for i in range(num_layers):
             layer = self.limage.get_layer(i)
-            self.logger.debug("%d: alpha=%f" % (i, layer.alpha))
+            self.logger.debug("%d: alpha=%f", i, layer.alpha)
             ctrlname = 'layer_%d' % (i)
             if ctrlname in self.w:
                 self.w[ctrlname].set_value(layer.alpha * 100.0)

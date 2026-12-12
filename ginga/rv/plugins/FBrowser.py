@@ -187,7 +187,7 @@ class FBrowser(GingaPlugin.LocalPlugin):
         #curdir, curglob = os.path.split(self.curpath)
         select_dict = self.treeview.get_selected()
         paths = [info['path'] for key, info in select_dict.items()]
-        self.logger.debug('Loading {0}'.format(paths))
+        self.logger.debug('Loading %s', paths)
 
         # Open directory
         if len(paths) == 1 and os.path.isdir(paths[0]):
@@ -222,7 +222,7 @@ class FBrowser(GingaPlugin.LocalPlugin):
         n_rows = len(tree_dict)
         if n_rows < self.settings.get('max_rows_for_col_resize', 5000):
             self.treeview.set_optimal_column_widths()
-            self.logger.debug("Resized columns for {0} row(s)".format(n_rows))
+            self.logger.debug("Resized columns for %s row(s)", n_rows)
 
     def get_path_from_item(self, res_dict):
         paths = [info['path'] for key, info in res_dict.items()]
@@ -235,7 +235,7 @@ class FBrowser(GingaPlugin.LocalPlugin):
 
     def item_drag_cb(self, widget, drag_pkg, res_dict):
         urls = [Path(info['path']).as_uri() for info in res_dict.values()]
-        self.logger.info("urls: %s" % (urls))
+        self.logger.info("urls: %s", urls)
         # destination can collect selection in two ways
         drag_pkg.set_uris(urls)
         #
@@ -295,7 +295,7 @@ class FBrowser(GingaPlugin.LocalPlugin):
             if os.path.isdir(path):
                 continue
 
-            self.logger.debug('Opening files matched by {0}'.format(path))
+            self.logger.debug('Opening files matched by %s', path)
             info = iohelper.get_fileinfo(path)
             ext = iohelper.get_hdu_suffix(info.numhdu)
             files = glob.glob(info.filepath)  # Expand wildcard
@@ -308,7 +308,7 @@ class FBrowser(GingaPlugin.LocalPlugin):
         return False
 
     def open_file(self, path):
-        self.logger.debug("path: %s" % (path))
+        self.logger.debug("path: %s", path)
 
         if path == '..':
             curdir, curglob = os.path.split(self.curpath)
@@ -356,7 +356,7 @@ class FBrowser(GingaPlugin.LocalPlugin):
         return bnch
 
     def browse(self, path):
-        self.logger.debug("path: %s" % (path))
+        self.logger.debug("path: %s", path)
         if os.path.isdir(path):
             dirname = path
             globname = None
@@ -374,7 +374,7 @@ class FBrowser(GingaPlugin.LocalPlugin):
         path = os.path.join(dirname, globname)
 
         # Make a directory listing
-        self.logger.debug("globbing path: %s" % (path))
+        self.logger.debug("globbing path: %s", path)
         filelist = list(glob.glob(path))
         filelist.sort(key=lambda s: s.lower())
         filelist.insert(0, os.path.join(dirname, '..'))
@@ -389,7 +389,7 @@ class FBrowser(GingaPlugin.LocalPlugin):
             else:
                 self.logger.warning(
                     "Number of files (%d) is greater than scan limit (%d)"
-                    "--skipping header scan" % (num_files, self.scan_limit))
+                    "--skipping header scan", num_files, self.scan_limit)
 
         self.makelisting(path)
 
@@ -408,10 +408,10 @@ class FBrowser(GingaPlugin.LocalPlugin):
             except Exception as e:
                 self.logger.warning(
                     "Error reading FITS keywords from "
-                    "'%s': %s" % (bnch['path'], str(e)))
+                    "'%s': %s", bnch['path'], e)
                 continue
         elapsed = time.time() - start_time
-        self.logger.info("done scanning--scan time: %.2f sec" % (elapsed))
+        self.logger.info("done scanning--scan time: %.2f sec", elapsed)
 
     def refresh(self):
         self.browse(self.curpath)
@@ -421,8 +421,7 @@ class FBrowser(GingaPlugin.LocalPlugin):
 
     def make_thumbs(self):
         path = self.curpath
-        self.logger.info("Generating thumbnails for '%s'..." % (
-            path))
+        self.logger.info("Generating thumbnails for '%s'...", path)
         filelist = glob.glob(path)
         filelist.sort(key=lambda s: s.lower())
 

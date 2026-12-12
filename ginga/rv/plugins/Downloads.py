@@ -202,7 +202,7 @@ class Downloads(GingaPlugin.GlobalPlugin):
 
     def _download_finished(self, track, filepath):
         # call the future
-        self.logger.info("download of '%s' finished" % (filepath))
+        self.logger.info("download of '%s' finished", filepath)
         track.future.resolve(filepath)
 
     def _download_failed(self, url, e):

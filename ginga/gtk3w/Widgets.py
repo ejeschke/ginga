@@ -5616,7 +5616,7 @@ class Application(Callback.Callbacks):
             if scale is None:
                 # hack for Gtk--scale fonts on HiDPI displays
                 scale = self.screen_res / 72.0
-            self.logger.debug("setting default font_scaling_factor={}".format(scale))
+            self.logger.debug("setting default font_scaling_factor=%s", scale)
             from ginga.fonts import font_asst
             font_asst.default_scaling_factor = scale
         except Exception:
@@ -5658,8 +5658,7 @@ class Application(Callback.Callbacks):
                 #     self._time_save = cur_time
 
             except Exception as e:
-                self.logger.error("Exception in main_iteration() loop: %s" %
-                                  (str(e)))
+                self.logger.error("Exception in main_iteration() loop: %s", e)
 
     def process_end(self):
         pass

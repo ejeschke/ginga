@@ -81,7 +81,7 @@ class Cursor(GingaPlugin.GlobalPlugin):
     def readout_config(self, viewer, image, readout):
         if (readout is None) or (image is None):
             return True
-        self.logger.debug("configuring readout (%s)" % (str(readout)))
+        self.logger.debug("configuring readout (%s)", readout)
         # Configure readout for this image.
         # Get and store the sizes of the fields necessary to display
         # all X, Y coords as well as values.
@@ -197,8 +197,8 @@ class Cursor(GingaPlugin.GlobalPlugin):
             return
         self._last_wcs_error = key
         self.logger.warning("Error converting the position under the cursor "
-                            "with the WCS of '%s' in channel '%s': %s" % (
-                                imname, channel.name, str(error)),
+                            "with the WCS of '%s' in channel '%s': %s",
+                            imname, channel.name, error,
                             exc_info=(type(error), error,
                                       error.__traceback__))
 

@@ -5,7 +5,6 @@
 # Please see the file LICENSE.txt for details.
 #
 # stdlib imports
-import sys
 import os
 import traceback
 import tempfile
@@ -13,7 +12,7 @@ import threading
 import webbrowser
 
 # Local application imports
-from ginga.misc import Bunch
+from ginga.misc import Bunch, log
 from ginga.util import toolbox
 from ginga.doc import download_doc
 
@@ -64,6 +63,12 @@ class GenericShell(GwMain.GwMain, Widgets.Application):
         self.lock = threading.RLock()
         self.wscount = 0
         self.appname = settings.get('appname', 'ginga')
+        # log in the logging area named for the application, e.g. 'ginga'
+        # (see ginga.misc.log)
+        self.logger = log.get_child(logger,
+                                    self.appname.lower().replace(' ', '_'))
+        # the handler of the logger that writes to the Log plugin
+        self.gui_log_hdlr = None
 
         self.plugins = []
         self._plugin_sort_method = self.get_plugin_menuname
@@ -89,7 +94,7 @@ class GenericShell(GwMain.GwMain, Widgets.Application):
         return self.prefs
 
     def stop(self):
-        self.logger.info(f"shutting down {self.appname}...")
+        self.logger.info("shutting down %s...", self.appname)
         self.ev_quit.set()
         self.logger.debug("should be exiting now")
 
@@ -149,8 +154,7 @@ class GenericShell(GwMain.GwMain, Widgets.Application):
             self.gpmon.load_plugin(name, spec)
 
         except Exception as e:
-            self.logger.error("Unable to load global plugin '%s': %s" % (
-                name, str(e)))
+            self.logger.error("Unable to load global plugin '%s': %s", name, e)
 
     def add_plugin(self, spec):
         self.add_global_plugin(spec)
@@ -207,14 +211,9 @@ class GenericShell(GwMain.GwMain, Widgets.Application):
 
         except Exception as e:
             errmsg = "\n".join([e.__class__.__name__, str(e)])
-            try:
-                (type, value, tb) = sys.exc_info()
-                tb_str = "\n".join(traceback.format_tb(tb))
-            except Exception as e:
-                tb_str = "Traceback information unavailable."
-            errmsg += tb_str
-            self.logger.error(errmsg)
-            self.gui_do(self.show_error, errmsg, raisetab=True)
+            self.logger.exception(errmsg)
+            self.gui_do(self.show_error, errmsg + '\n' + traceback.format_exc(),
+                        raisetab=True)
 
     def help_text(self, name, text, text_kind='plain', trim_pfx=0):
         """
@@ -264,7 +263,7 @@ class GenericShell(GwMain.GwMain, Widgets.Application):
         """
         Open a URL in an external browser using Python's webbrowser module.
         """
-        self.logger.info(f"opening '{url}' in external browser...")
+        self.logger.info("opening '%s' in external browser...", url)
         webbrowser.open(url)
 
     def help_plugin(self, plugin_obj, text_kind='rst', url=None):
@@ -421,16 +420,49 @@ class GenericShell(GwMain.GwMain, Widgets.Application):
         # TODO: turn bar red
 
     def logit(self, text):
+        self.log_entries([(None, text)])
+
+    def log_entries(self, entries):
+        """Show log entries in the ``Log`` plugin.
+
+        Parameters
+        ----------
+        entries : list of tuple
+            ``(area, text)`` for each: the logging area of the record (see
+            `ginga.misc.log.get_area`), or `None` if not known, and its
+            formatted text.
+        """
         try:
             obj = self.gpmon.get_plugin('Log')
-            self.gui_do(obj.log, text)
+            self.gui_do(obj.log_entries, entries)
         except Exception:
             pass
 
+    def set_gui_log_handler(self, hdlr, level):
+        """Set the handler of the logger that writes to the ``Log`` plugin,
+        and the level of what it writes."""
+        self.gui_log_hdlr = hdlr
+        self.set_gui_loglevel(level)
+
+    def get_gui_loglevel(self):
+        """Return the level of what the ``Log`` plugin shows (`None` if
+        there is no handler for it)."""
+        if self.gui_log_hdlr is None:
+            return None
+        return log.get_output_level(self.logger, self.gui_log_hdlr)
+
+    def set_gui_loglevel(self, level):
+        """Set the level of what the ``Log`` plugin shows, apart from the
+        level of the logger and its other handlers (e.g. a log file and
+        stderr); see `ginga.misc.log.set_output_level`."""
+        if self.gui_log_hdlr is not None:
+            log.set_output_level(self.logger, self.gui_log_hdlr, level)
+
     def set_loglevel(self, level):
-        handlers = self.logger.handlers
-        for hdlr in handlers:
-            hdlr.setLevel(level)
+        """Set the level of the logger and its handlers (and so of the
+        logging areas that don't have a level of their own; see
+        ginga.misc.log)."""
+        log.set_level(log.get_top(self.logger), level)
 
     def set_layout(self, layout, layout_file=None, save_layout=False,
                    main_wsname=None):
@@ -589,7 +621,7 @@ class GenericShell(GwMain.GwMain, Widgets.Application):
         try:
             self.settings.save()
         except Exception as e:
-            self.logger.error("Could not save language preference: %s" % (e))
+            self.logger.error("Could not save language preference: %s", e)
 
         dialog = Widgets.MessageDialog(title=_tr("Language"), modal=True,
                                        parent=self.w.root, autoclose=False,

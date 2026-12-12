@@ -114,7 +114,7 @@ class ShaderManager:
             gl.glDeleteProgram(pgm_id)
             gl.glDeleteShader(vert_id)
             gl.glDeleteShader(frag_id)
-            self.logger.error('Error linking GLSL program: %s' % (info))
+            self.logger.error('Error linking GLSL program: %s', info)
             raise RuntimeError('Error linking GLSL program: %s' % (info))
 
         gl.glDeleteShader(vert_id)

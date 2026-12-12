@@ -120,8 +120,8 @@ class ColorManager:
 
         if not (np.issubdtype(image_np.dtype, np.unsignedinteger) or
                 np.issubdtype(image_np.dtype, np.floating)):
-            self.logger.info("Cannot profile images of type {}; leaving "
-                             "image unprofiled.".format(image_np.dtype))
+            self.logger.info("Cannot profile images of type %s; leaving "
+                             "image unprofiled.", image_np.dtype)
             return image_np
 
         if intent is None:
@@ -134,8 +134,8 @@ class ColorManager:
             try:
                 in_profile = add_embedded_profile(kwds['icc_profile'])
             except Exception as e:
-                self.logger.warning("Can't read embedded color profile: "
-                                    "{!r}; leaving image unprofiled".format(e))
+                self.logger.warning("Can't read embedded color profile: %r; "
+                                    "leaving image unprofiled", e)
                 return image_np
 
         else:
@@ -160,8 +160,8 @@ class ColorManager:
                                         working_profile, to_intent=intent,
                                         logger=self.logger)
         if out_np is not image_np:
-            self.logger.info("converted from profile (%s) to profile (%s)" % (
-                in_profile, working_profile))
+            self.logger.info("converted from profile (%s) to profile (%s)",
+                             in_profile, working_profile)
         return out_np
 
     def profile_to_working_pil(self, image_pil, kwds, intent=None):
@@ -486,8 +486,8 @@ def convert_profile_fromto(image_np, from_name, to_name,
 
     except Exception as e:
         if logger is not None:
-            logger.warning("Error converting profile from '{}' to '{}': {!r}".format(
-                from_name, to_name, e))
+            logger.warning("Error converting profile from '%s' to '%s': %r",
+                           from_name, to_name, e)
             logger.warning("Leaving image unprofiled")
         return image_np
 
@@ -525,7 +525,7 @@ def _convert_deep(image_np, from_name, to_name, to_intent, proof_name,
     # (python-lcms2), if it is installed, or else with icc_shaper
     def _cant(msg):
         if logger is not None:
-            logger.info("{}; leaving image unprofiled.".format(msg))
+            logger.info("%s; leaving image unprofiled.", msg)
         return image_np
 
     dtype = image_np.dtype
@@ -551,8 +551,8 @@ def _convert_deep(image_np, from_name, to_name, to_intent, proof_name,
 
         except Exception as e:
             if logger is not None:
-                logger.warning("Error converting profile from '{}' to '{}': "
-                               "{!r}".format(from_name, to_name, e))
+                logger.warning("Error converting profile from '%s' to '%s': "
+                               "%r", from_name, to_name, e)
             return _cant("Conversion failed")
 
     if proof_name is not None:

@@ -4,7 +4,6 @@
 # This is open-source software licensed under a BSD license.
 # Please see the file LICENSE.txt for details.
 #
-import sys
 import traceback
 
 
@@ -181,21 +180,13 @@ class Callbacks:
             except Exception as e:
                 # Catch exception because we need to iterate to the other
                 # callbacks
-                try:
-                    (type, value, tb) = sys.exc_info()
-                    tb_str = "\n".join(traceback.format_tb(tb))
-
-                except Exception:
-                    tb_str = "Traceback information unavailable."
-
                 if hasattr(self, 'logger'):
-                    self.logger.error("Error making callback '%s': %s" % (
-                        name, str(e)))
-                    self.logger.error("Traceback:\n%s" % (tb_str))
+                    self.logger.exception("Error making callback '%s': %s",
+                                          name, e)
                 else:
                     print("Error making callback '%s': %s" % (
                         name, str(e)))
-                    print("Traceback:\n%s" % (tb_str))
+                    traceback.print_exc()
 
         return result
 

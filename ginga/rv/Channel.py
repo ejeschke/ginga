@@ -261,8 +261,7 @@ class Channel(Callback.Callbacks):
         if imname is None:
             raise ValueError("image has no name")
 
-        self.logger.debug("Adding image '%s' in channel %s" % (
-            imname, self.name))
+        self.logger.debug("Adding image '%s' in channel %s", imname, self.name)
 
         self.datasrc[imname] = image
 
@@ -402,13 +401,13 @@ class Channel(Callback.Callbacks):
 
         current = self.datasrc.youngest()
         curname = current.get('name')
-        self.logger.debug("image=%s youngest=%s" % (image.get('name'), curname))
+        self.logger.debug("image=%s youngest=%s", image.get('name'), curname)
         if current != image:
             return
 
         # switch to current image?
         if self.settings['switchnew']:
-            self.logger.debug("switching to new image '%s'" % (curname))
+            self.logger.debug("switching to new image '%s'", curname)
             self.switch_image(image)
 
         if self.settings['raisenew']:
@@ -635,7 +634,8 @@ class Channel(Callback.Callbacks):
             viewers = gviewer.get_priority_viewers(dataobj)
             if len(viewers) == 0:
                 raise ValueError("No viewers for this data object!")
-            self.logger.debug("{} available viewers for this model".format(len(viewers)))
+            self.logger.debug("%s available viewers for this model",
+                              len(viewers))
 
         # if there is only one viewer available, use it otherwise
         # pop-up a dialog and ask the user
@@ -730,15 +730,14 @@ class Channel(Callback.Callbacks):
 
         if imname not in self.image_index:
             errmsg = "No image by the name '%s' found" % (imname)
-            self.logger.error("Can't switch to image '%s': %s" % (
-                imname, errmsg))
+            self.logger.error("Can't switch to image '%s': %s", imname, errmsg)
             raise ChannelError(errmsg)
 
         # Do we have a way to reconstruct this image from a future?
         info = self.image_index[imname]
         if info.image_future is not None:
             self.logger.info("Image '%s' is no longer in memory; attempting "
-                             "image future" % (imname))
+                             "image future", imname)
 
             # TODO: recode this--it's a bit messy
             def _switch(image):
@@ -775,7 +774,7 @@ class Channel(Callback.Callbacks):
         elif info.path is not None:
             # Do we have a path? We can try to reload it
             self.logger.debug("Image '%s' is no longer in memory; attempting "
-                              "to load from %s" % (imname, info.path))
+                              "to load from %s", imname, info.path)
 
             self.fv.nongui_do(self.fv.load_file, info.path, chname=self.name)
 

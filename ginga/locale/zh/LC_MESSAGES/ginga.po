@@ -3695,3 +3695,47 @@ msgstr "已停止"
 #: ginga/rv/plugins/Reproject.py
 msgid "reproject error: {}"
 msgstr "重投影错误: {}"
+
+#: ginga/rv/plugins/Log.py
+msgid "Level:"
+msgstr "级别:"
+
+#: ginga/rv/plugins/Log.py
+msgid "History:"
+msgstr "历史:"
+
+#: ginga/rv/plugins/Log.py
+msgid "Area:"
+msgstr "区域:"
+
+#: ginga/rv/plugins/Log.py
+msgid "Area level:"
+msgstr "区域级别:"
+
+#: ginga/rv/plugins/Log.py
+msgid "Only this area"
+msgstr "仅此区域"
+
+#: ginga/rv/plugins/Log.py
+msgid "Save log"
+msgstr "保存日志"
+
+#: ginga/rv/plugins/Log.py
+msgid "Set the level of the messages shown"
+msgstr "设置显示消息的级别"
+
+#: ginga/rv/plugins/Log.py
+msgid "Choose a logging area"
+msgstr "选择日志区域"
+
+#: ginga/rv/plugins/Log.py
+msgid "Set the level of the logging area"
+msgstr "设置日志区域的级别"
+
+#: ginga/rv/plugins/Log.py
+msgid "Show only the messages of the logging area"
+msgstr "仅显示该日志区域的消息"
+
+#: ginga/rv/plugins/Log.py
+msgid "Save the messages shown to a file"
+msgstr "将显示的消息保存到文件"

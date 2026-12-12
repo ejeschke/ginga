@@ -493,7 +493,7 @@ class AstroImage(BaseImage):
             # log it (except for debugging): the error is recorded in the
             # result, and the caller decides whether to report it (see
             # the Cursor plugin's "show_wcs_errors" setting)
-            self.logger.debug("Bad coordinate conversion: %s" % (str(e)),
+            self.logger.debug("Bad coordinate conversion: %s", e,
                               exc_info=True)
             ra_txt = dec_txt = 'BAD WCS'
             wcs_error = e

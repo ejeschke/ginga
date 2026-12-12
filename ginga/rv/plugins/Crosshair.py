@@ -327,7 +327,7 @@ class Crosshair(GingaPlugin.LocalPlugin):
         self.cuts_quick(data_x, data_y, self.cuts_radius)
 
     def move_crosshair(self, viewer, data_x, data_y):
-        self.logger.debug("move crosshair data x,y=%f,%f" % (data_x, data_y))
+        self.logger.debug("move crosshair data x,y=%f,%f", data_x, data_y)
         self.xh.move_to_pt((data_x, data_y))
 
         if self.quick_cuts:

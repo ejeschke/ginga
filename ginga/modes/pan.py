@@ -232,8 +232,7 @@ class PanMode(Mode):
             self.onscreen_message("Pan position set error; see log",
                                   delay=2.0)
             # most likely image does not have a valid wcs
-            self.logger.error("Error setting pan position: %s" % (
-                str(e)))
+            self.logger.error("Error setting pan position: %s", e)
 
     def _get_key_pan_pct(self, event):
         amt = self.settings.get('key_pan_pct', 2 / 3.0)

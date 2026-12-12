@@ -320,7 +320,7 @@ class DrawableColorBarP(RectangleP):
             if self._cm_unknown != self.cm_name:
                 self._cm_unknown = self.cm_name
                 viewer.logger.error("no color map named '%s'; color bar shows "
-                                    "that of the viewer" % (self.cm_name))
+                                    "that of the viewer", self.cm_name)
             return rgbmap
 
         cm = mod_cmap.get_cmap(self.cm_name)

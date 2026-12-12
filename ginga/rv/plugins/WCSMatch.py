@@ -176,7 +176,7 @@ class WCSMatch(GingaPlugin.GlobalPlugin):
 
     def delete_channel(self, viewer, channel):
         chname = channel.name
-        self.logger.debug("deleting channel %s" % (chname))
+        self.logger.debug("deleting channel %s", chname)
         self.active = None
         self.info = None
         self.fv.gui_do(self._reset_channels_gui)
@@ -221,7 +221,7 @@ class WCSMatch(GingaPlugin.GlobalPlugin):
 
         self._update_all()
 
-        self.logger.info("set reference channel to '%s'" % (chname))
+        self.logger.info("set reference channel to '%s'", chname)
 
     def _set_reference_channel_cb(self, w, idx):
         """This is the GUI callback for the control that sets the reference
@@ -250,7 +250,7 @@ class WCSMatch(GingaPlugin.GlobalPlugin):
                 str(self.match_by_options)))
         self.match_by = match_by
         self.settings.set(match_by=match_by)
-        self.logger.info("matching views by %s" % (match_by))
+        self.logger.info("matching views by %s", match_by)
         self._update_all()
 
     def set_match_by(self, match_by):
@@ -344,17 +344,17 @@ class WCSMatch(GingaPlugin.GlobalPlugin):
         try:
             rscale_x, rscale_y = self._get_relative_scale(image)
         except WCSError as e:
-            self.logger.warning("can't match scale of channel '%s': %s" % (
-                chinfo.name, str(e)))
+            self.logger.warning("can't match scale of channel '%s': %s",
+                                chinfo.name, e)
             return
         self.logger.debug("scale for channel '%s' relative to ref image "
-                          "%f,%f" % (chinfo.name, rscale_x, rscale_y))
+                          "%f,%f", chinfo.name, rscale_x, rscale_y)
 
         scale_x, scale_y = chviewer.get_scale_xy()
 
         chg_x, chg_y = scale_x / rscale_x, scale_y / rscale_y
-        self.logger.debug("scale changed for channel '%s' by %f,%f" % (
-            chinfo.name, chg_x, chg_y))
+        self.logger.debug("scale changed for channel '%s' by %f,%f",
+                          chinfo.name, chg_x, chg_y)
 
         # for all other channels except ours
         chnames = self.get_other_channels(chinfo.name)
@@ -368,14 +368,14 @@ class WCSMatch(GingaPlugin.GlobalPlugin):
             try:
                 rscale_x, rscale_y = self._get_relative_scale(image)
             except WCSError as e:
-                self.logger.warning("can't match scale for channel '%s': %s" % (
-                    chinfo2.name, str(e)))
+                self.logger.warning("can't match scale for channel '%s': %s",
+                                    chinfo2.name, e)
                 continue
 
             new_scale_x, new_scale_y = rscale_x * chg_x, rscale_y * chg_y
             # apply that scale
-            self.logger.debug("changing scale for channel '%s' to %f,%f" % (
-                chinfo2.name, new_scale_x, new_scale_y))
+            self.logger.debug("changing scale for channel '%s' to %f,%f",
+                              chinfo2.name, new_scale_x, new_scale_y)
             chinfo2.fitsimage.scale_to(new_scale_x, new_scale_y)
 
     def reset_scale_skew(self):
@@ -467,12 +467,12 @@ class WCSMatch(GingaPlugin.GlobalPlugin):
                                                           chviewer)
             except WCSError as e:
                 self.logger.warning("can't match rotation for channel '%s': "
-                                    "%s" % (chinfo2.name, str(e)))
+                                    "%s", chinfo2.name, e)
                 continue
 
             # Apply that rotation
-            self.logger.debug("changing rot for channel '%s' to %f" % (
-                chinfo2.name, new_rot_deg))
+            self.logger.debug("changing rot for channel '%s' to %f",
+                              chinfo2.name, new_rot_deg)
             chinfo2.fitsimage.rotate(new_rot_deg)
 
     def panset_cb(self, setting, value, chviewer, info):
@@ -512,8 +512,8 @@ class WCSMatch(GingaPlugin.GlobalPlugin):
                 pan_ra, pan_dec = image.pixtoradec(
                     *chviewer.get_pan(coord='data'))
             except Exception as e:
-                self.logger.warning("can't match pan of channel '%s': %s" % (
-                    chinfo.name, str(e)))
+                self.logger.warning("can't match pan of channel '%s': %s",
+                                    chinfo.name, e)
                 return
 
         # for all other channels except ours
@@ -530,7 +530,7 @@ class WCSMatch(GingaPlugin.GlobalPlugin):
                     data_x, data_y = image.radectopix(pan_ra, pan_dec)
                 except Exception as e:
                     self.logger.warning("can't match pan for channel '%s': "
-                                        "%s" % (chinfo2.name, str(e)))
+                                        "%s", chinfo2.name, e)
                     continue
             chinfo2.fitsimage.panset_xy(data_x, data_y)
 

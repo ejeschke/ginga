@@ -286,7 +286,7 @@ class Drawing(GingaPlugin.LocalPlugin):
         obj = canvas.get_object_by_tag(tag)
         self._drawn_tags.append(tag)
         self.toggle_create_button()
-        self.logger.info("drew a %s" % (obj.kind))
+        self.logger.info("drew a %s", obj.kind)
         return True
 
     def set_drawtype_cb(self):
@@ -326,7 +326,7 @@ class Drawing(GingaPlugin.LocalPlugin):
         self.w.rotate_by.set_enabled(False)
 
         args, kwdargs = self.draw_params.get_params()
-        self.logger.debug("changing params to: %s" % (str(kwdargs)))
+        self.logger.debug("changing params to: %s", kwdargs)
         self.canvas.set_drawtype(kind, **kwdargs)
 
     def draw_params_changed_cb(self, paramObj, params):
@@ -334,7 +334,7 @@ class Drawing(GingaPlugin.LocalPlugin):
         kind = self.drawtypes[index]
 
         args, kwdargs = self.draw_params.get_params()
-        self.logger.debug("changing params to: %s" % (str(kwdargs)))
+        self.logger.debug("changing params to: %s", kwdargs)
         self.canvas.set_drawtype(kind, **kwdargs)
 
     def edit_cb(self, fitsimage, obj):
@@ -354,7 +354,7 @@ class Drawing(GingaPlugin.LocalPlugin):
             if obj.crdmap != tomap:
                 self.logger.debug(
                     "coordmap has changed to '%s'--"
-                    "converting mapper" % (str(tomap)))
+                    "converting mapper", tomap)
                 # user changed type of mapper; convert coordinates to
                 # new mapper and update widgets
                 obj.convert_mapper(tomap)
@@ -401,7 +401,7 @@ class Drawing(GingaPlugin.LocalPlugin):
 
     def edit_select_cb(self, fitsimage, obj):
         self.logger.debug(
-            "editing selection status has changed for %s" % str(obj))
+            "editing selection status has changed for %s", obj)
         self.edit_initialize(fitsimage, obj)
 
     def set_mode_cb(self, mode, tf):
@@ -448,7 +448,7 @@ class Drawing(GingaPlugin.LocalPlugin):
             try:
                 cur_mask = old_image.get_shape_mask(obj)
             except Exception as e:
-                self.logger.error('Cannot create mask: {0}'.format(str(e)))
+                self.logger.error('Cannot create mask: %s', e)
                 continue
 
             if mask is not None:

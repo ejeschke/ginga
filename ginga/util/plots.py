@@ -193,8 +193,7 @@ class ContourPlot(Plot):
             self.redraw()
 
         except Exception as e:
-            self.logger.error("Error making contour plot: %s" % (
-                str(e)))
+            self.logger.error("Error making contour plot: %s", e)
 
     def plot_contours_data(self, x, y, data, num_contours=None):
         ht, wd = data.shape
@@ -258,8 +257,7 @@ class RadialPlot(Plot):
             self.redraw()
 
         except Exception as e:
-            self.logger.error("Error making radial plot: %s" % (
-                str(e)))
+            self.logger.error("Error making radial plot: %s", e)
 
 
 class FWHMPlot(Plot):
@@ -279,7 +277,7 @@ class FWHMPlot(Plot):
         maxv = Y.max()
         # clamp to 0..max
         Y = Y.clip(0, maxv)
-        self.logger.debug("Y=%s" % (str(Y)))
+        self.logger.debug("Y=%s", Y)
         self.ax.plot(X, Y, color=color1, marker='.')
 
         res = iqcalc.calc_fwhm(arr, medv=skybg, method_name=fwhm_method)
@@ -317,15 +315,15 @@ class FWHMPlot(Plot):
                 cutout_data, x1, y1, x2, y2 = image.cutout_radius(x, y, radius)
 
             skybg = np.ma.median(cutout_data)
-            self.logger.debug("cutting x=%d y=%d r=%d med=%f" % (
-                x, y, radius, skybg))
+            self.logger.debug("cutting x=%d y=%d r=%d med=%f",
+                              x, y, radius, skybg)
 
-            self.logger.debug("xarr=%s" % (str(xarr)))
+            self.logger.debug("xarr=%s", xarr)
             fwhm_x = self._plot_fwhm_axis(xarr, iqcalc, skybg,
                                           '#7570b3', '#7570b3', 'purple',
                                           fwhm_method=fwhm_method)
 
-            self.logger.debug("yarr=%s" % (str(yarr)))
+            self.logger.debug("yarr=%s", yarr)
             fwhm_y = self._plot_fwhm_axis(yarr, iqcalc, skybg,
                                           '#1b9e77', '#1b9e77', 'seagreen',
                                           fwhm_method=fwhm_method)
@@ -339,8 +337,7 @@ class FWHMPlot(Plot):
             self.redraw()
 
         except Exception as e:
-            self.logger.error("Error making fwhm plot: %s" % (
-                str(e)))
+            self.logger.error("Error making fwhm plot: %s", e)
 
     def plot_fwhm_data(self, x, y, radius, arr_data,
                        iqcalc=None, fwhm_method='gaussian'):
@@ -361,15 +358,15 @@ class FWHMPlot(Plot):
         try:
             # get median value from the cutout area
             skybg = np.ma.median(arr_data)
-            self.logger.debug("cutting x=%d y=%d r=%d med=%f" % (
-                x, y, radius, skybg))
+            self.logger.debug("cutting x=%d y=%d r=%d med=%f",
+                              x, y, radius, skybg)
 
-            self.logger.debug("xarr=%s" % (str(xarr)))
+            self.logger.debug("xarr=%s", xarr)
             fwhm_x = self._plot_fwhm_axis(xarr, iqcalc, skybg,
                                           '#7570b3', '#7570b3', 'purple',
                                           fwhm_method=fwhm_method)
 
-            self.logger.debug("yarr=%s" % (str(yarr)))
+            self.logger.debug("yarr=%s", yarr)
             fwhm_y = self._plot_fwhm_axis(yarr, iqcalc, skybg,
                                           '#1b9e77', '#1b9e77', 'seagreen',
                                           fwhm_method=fwhm_method)
@@ -383,7 +380,7 @@ class FWHMPlot(Plot):
             self.redraw()
 
         except Exception as e:
-            self.logger.error("Error making fwhm plot: {}".format(e))
+            self.logger.error("Error making fwhm plot: %s", e)
 
 
 class EEPlot(Plot):
@@ -512,7 +509,6 @@ class SurfacePlot(Plot):
             self.redraw()
 
         except Exception as e:
-            self.logger.error("Error making surface plot: %s" % (
-                str(e)))
+            self.logger.error("Error making surface plot: %s", e)
 
 # END

@@ -84,7 +84,7 @@ class Colorbar(GingaPlugin.GlobalPlugin):
 
     def delete_channel_cb(self, viewer, channel):
         chname = channel.name
-        self.logger.debug("deleting channel %s" % (chname))
+        self.logger.debug("deleting channel %s", chname)
         self.active = None
         self.info = None
 

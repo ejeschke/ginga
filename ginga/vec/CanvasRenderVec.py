@@ -137,7 +137,6 @@ class VectorRenderMixin:
                                  font=font, fill=fill, line=line)
 
             except Exception as e:
-                self.logger.error("Error drawing '{}': {}".format(dtyp, e),
-                                  exc_info=True)
+                self.logger.exception("Error drawing '%s': %s", dtyp, e)
 
 #END

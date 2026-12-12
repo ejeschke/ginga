@@ -118,7 +118,7 @@ class ImageViewJpw(ImageView.ImageViewBase):
         for name in self.possible_renderers:
             try:
                 self.choose_renderer(name)
-                self.logger.info("best renderer available is '{}'".format(name))
+                self.logger.info("best renderer available is '%s'", name)
                 return
             except Exception:
                 continue
@@ -259,7 +259,7 @@ class JpwEventMixin:
         keycode = str(keycode).lower()
         if keyname is None:
             keyname = keycode
-        self.logger.debug("key code in jupyter '%s'" % (keycode))
+        self.logger.debug("key code in jupyter '%s'", keycode)
         res = self._keytbl.get(keycode, None)
         if res is None:
             res = self._keytbl2.get(keyname, keyname)
@@ -284,12 +284,12 @@ class JpwEventMixin:
 
     def key_press_event(self, event):
         keyname = self.transkey(event['code'], keyname=event['key'])
-        self.logger.debug("key press event, key=%s" % (keyname))
+        self.logger.debug("key press event, key=%s", keyname)
         return self.make_ui_callback_viewer(self, 'key-press', keyname)
 
     def key_release_event(self, event):
         keyname = self.transkey(event['code'], keyname=event['key'])
-        self.logger.debug("key release event, key=%s" % (keyname))
+        self.logger.debug("key release event, key=%s", keyname)
         return self.make_ui_callback_viewer(self, 'key-release', keyname)
 
     def button_press_event(self, event):
@@ -299,7 +299,7 @@ class JpwEventMixin:
         button = 0
         button |= 0x1 << event['button']
         self._button = button
-        self.logger.debug("button event at %dx%d, button=%x" % (x, y, button))
+        self.logger.debug("button event at %dx%d, button=%x", x, y, button)
 
         data_x, data_y = self.check_cursor_location()
 
@@ -312,7 +312,7 @@ class JpwEventMixin:
         button = 0
         button |= 0x1 << event['button']
         self._button = 0
-        self.logger.debug("button release at %dx%d button=%x" % (x, y, button))
+        self.logger.debug("button release at %dx%d button=%x", x, y, button)
 
         data_x, data_y = self.check_cursor_location()
 
@@ -323,7 +323,7 @@ class JpwEventMixin:
         x, y = event['dataX'], event['dataY']
         self.last_win_x, self.last_win_y = x, y
 
-        self.logger.debug("motion event at %dx%d, button=%x" % (x, y, button))
+        self.logger.debug("motion event at %dx%d, button=%x", x, y, button)
 
         data_x, data_y = self.check_cursor_location()
 
@@ -356,8 +356,7 @@ class JpwEventMixin:
 
         # 15 deg is standard 1-click turn for a wheel mouse
         num_deg = 15.0
-        self.logger.debug("scroll deg=%f direction=%f" % (
-            num_deg, direction))
+        self.logger.debug("scroll deg=%f direction=%f", num_deg, direction)
 
         data_x, data_y = self.check_cursor_location()
 

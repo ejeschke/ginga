@@ -312,12 +312,12 @@ class ICCProf(Stage):
             # (see rgb_cms.convert_profile_fromto()); otherwise, reduce
             # it to 8 bits
             if not np.issubdtype(data.dtype, np.unsignedinteger):
-                self.logger.warning("Can't convert data of type {}; stage "
-                                    "output left unprofiled".format(data.dtype))
+                self.logger.warning("Can't convert data of type %s; stage "
+                                    "output left unprofiled", data.dtype)
                 self.pipeline.send(res_np=data)
                 return
-            self.logger.info("Reducing {} data to 8 bits per channel for "
-                             "conversion".format(data.dtype))
+            self.logger.info("Reducing %s data to 8 bits per channel for "
+                             "conversion", data.dtype)
             data = to_depth(data, np.uint8)
             arr = rgb_cms.convert_profile_fromto(data, input_profile,
                                                  output_profile, **kwargs)
@@ -328,8 +328,8 @@ class ICCProf(Stage):
         else:
             self.out_profile = output_profile
             self.pipeline.set(icc_output_profile=output_profile)
-            self.logger.debug("Converted from '%s' to '%s' profile" % (
-                input_profile, output_profile))
+            self.logger.debug("Converted from '%s' to '%s' profile",
+                              input_profile, output_profile)
 
         self.pipeline.send(res_np=arr)
 

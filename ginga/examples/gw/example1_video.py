@@ -80,7 +80,7 @@ class GingaVision:
         self.app = Widgets.Application(logger=logger, **kwargs)
         base_url = self.app.get_url()
         if base_url is not None:
-            self.logger.info(f"view application at: {base_url}")
+            self.logger.info("view application at: %s", base_url)
             print(f"visit {base_url} to view the application")
         self.app.add_callback('shutdown', self.quit)
         self.top = self.app.make_window("Ginga example2")
@@ -166,7 +166,7 @@ class GingaVision:
                 self.pdata[::] = img[::]
 
         except Exception as e:
-            self.logger.error("Error updating image: %s" % (str(e)))
+            self.logger.error("Error updating image: %s", e)
 
     def capture_video(self, device):
 
@@ -176,13 +176,13 @@ class GingaVision:
         # Get width and height of frames and resize window
         width = cap.get(cv2.CAP_PROP_FRAME_WIDTH)
         height = cap.get(cv2.CAP_PROP_FRAME_HEIGHT)
-        self.logger.info("Video is %dx%d resolution" % (width, height))
+        self.logger.info("Video is %dx%d resolution", width, height)
         bd = 50
         self.main.gui_do(self.top.resize, width + bd, height + bd)
 
         # Get the frame count
         num_frames = cap.get(cv2.CAP_PROP_FRAME_COUNT)
-        self.logger.info("There are %d frames" % (num_frames))
+        self.logger.info("There are %d frames", num_frames)
 
         # Get the frame rate
         fps = cap.get(cv2.CAP_PROP_FPS)
@@ -195,7 +195,7 @@ class GingaVision:
                                     "assuming %.2f fps", self.fps)
 
         else:
-            self.logger.info("Forcing a video rate of %d fps" % (self.fps))
+            self.logger.info("Forcing a video rate of %d fps", self.fps)
 
         self.playback_rate = 1.0 / self.fps
 
@@ -210,8 +210,8 @@ class GingaVision:
             self.logger.debug("capture frame")
             frame += 1
             f, img = cap.read()
-            self.logger.debug("frame %d: capture time: %.4f" % (
-                frame, time.time() - start_time))
+            self.logger.debug("frame %d: capture time: %.4f",
+                              frame, time.time() - start_time)
 
             split_time = time.time()
             if img is not None:
@@ -222,7 +222,7 @@ class GingaVision:
 
             end_time = time.time()
             self.logger.debug(
-                "update frame time %.4f sec" % (end_time - split_time))
+                "update frame time %.4f sec", end_time - split_time)
 
             if end_time - last_report > 5.0:
                 # report measured FPS every 5 sec or so
@@ -231,16 +231,16 @@ class GingaVision:
                 self.logger.info(
                     "screen fps: %(fps).2f jitter: %(jitter).5f "
                     "late pct,avg: %(late_pct).1f%%, %(late_avg).4f "
-                    "early pct,avg: %(early_pct).1f%%, %(early_avg).4f" % stats)
+                    "early pct,avg: %(early_pct).1f%%, %(early_avg).4f", stats)
 
             elapsed_time = end_time - start_time
             sleep_time = self.playback_rate - elapsed_time
             if sleep_time < 0:
-                self.logger.warning("capture underrun %.4f sec" % (-sleep_time))
+                self.logger.warning("capture underrun %.4f sec", -sleep_time)
 
             else:
                 sleep_time = max(sleep_time, 0.0)
-                self.logger.debug("sleeping for %.4f sec" % (sleep_time))
+                self.logger.debug("sleeping for %.4f sec", sleep_time)
                 time.sleep(sleep_time)
 
         self.logger.info("capture video loop terminating...")

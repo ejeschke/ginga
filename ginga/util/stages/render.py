@@ -117,11 +117,12 @@ class ICCProf(Stage):
                                                   use_black_pt=use_black_pt,
                                                   logger=self.logger)
 
-            self.logger.debug("Converted from '%s' to '%s' profile" % (
-                working_profile, output_profile))
+            self.logger.debug("Converted from '%s' to '%s' profile",
+                              working_profile, output_profile)
 
         except Exception as e:
-            self.logger.warning("Error converting output from working profile: %s" % (str(e)))
+            self.logger.warning("Error converting output from working profile: %s",
+                                e)
             # TODO: maybe should have a traceback here
             self.logger.info("Output left unprofiled")
 
@@ -202,12 +203,12 @@ class Rotate(Stage):
 
         dst_x, dst_y = ctr_x - xoff, ctr_y - (ht - yoff)
         self.pipeline.set(dst=(dst_x, dst_y))
-        self.logger.debug("ctr=%d,%d off=%d,%d dst=%d,%d cutout=%dx%d" % (
-            ctr_x, ctr_y, xoff, yoff, dst_x, dst_y, wd, ht))
+        self.logger.debug("ctr=%d,%d off=%d,%d dst=%d,%d cutout=%dx%d",
+                          ctr_x, ctr_y, xoff, yoff, dst_x, dst_y, wd, ht)
 
         win_wd, win_ht = state.win_dim
-        self.logger.debug("win=%d,%d coverage=%d,%d" % (
-            win_wd, win_ht, dst_x + wd, dst_y + ht))
+        self.logger.debug("win=%d,%d coverage=%d,%d",
+                          win_wd, win_ht, dst_x + wd, dst_y + ht)
 
         self.pipeline.send(res_np=data)
 

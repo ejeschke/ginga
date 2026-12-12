@@ -547,7 +547,7 @@ class PixTable(GingaPlugin.LocalPlugin):
         if not style:
             style = self.mark_style
 
-        self.logger.debug("Setting mark at %d,%d" % (data_x, data_y))
+        self.logger.debug("Setting mark at %d,%d", data_x, data_y)
         self.mark_index += 1
         tag = 'mark%d' % (self.mark_index)
         caption = "%d" % (self.mark_index)

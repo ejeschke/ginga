@@ -3711,3 +3711,47 @@ msgstr "Detenido"
 #: ginga/rv/plugins/Reproject.py
 msgid "reproject error: {}"
 msgstr "error de reproyección: {}"
+
+#: ginga/rv/plugins/Log.py
+msgid "Level:"
+msgstr "Nivel:"
+
+#: ginga/rv/plugins/Log.py
+msgid "History:"
+msgstr "Historial:"
+
+#: ginga/rv/plugins/Log.py
+msgid "Area:"
+msgstr "Área:"
+
+#: ginga/rv/plugins/Log.py
+msgid "Area level:"
+msgstr "Nivel del área:"
+
+#: ginga/rv/plugins/Log.py
+msgid "Only this area"
+msgstr "Solo esta área"
+
+#: ginga/rv/plugins/Log.py
+msgid "Save log"
+msgstr "Guardar registro"
+
+#: ginga/rv/plugins/Log.py
+msgid "Set the level of the messages shown"
+msgstr "Establecer el nivel de los mensajes mostrados"
+
+#: ginga/rv/plugins/Log.py
+msgid "Choose a logging area"
+msgstr "Elegir un área de registro"
+
+#: ginga/rv/plugins/Log.py
+msgid "Set the level of the logging area"
+msgstr "Establecer el nivel del área de registro"
+
+#: ginga/rv/plugins/Log.py
+msgid "Show only the messages of the logging area"
+msgstr "Mostrar solo los mensajes del área de registro"
+
+#: ginga/rv/plugins/Log.py
+msgid "Save the messages shown to a file"
+msgstr "Guardar los mensajes mostrados en un archivo"

@@ -95,23 +95,23 @@ class ImageViewBindings:
         bindmap.set_mode(name, mode_type=mode_type)
 
     def mode_set_cb(self, bm, mode, mode_type, viewer):
-        self.logger.debug(f'mode change to {mode}')
+        self.logger.debug('mode change to %s', mode)
 
         if mode != self._cur_mode:
             if self._cur_mode not in ('meta', None):
                 try:
                     self._modes[self._cur_mode].stop()
                 except Exception as e:
-                    self.logger.error("Error stopping mode '{}': {}".format(self._cur_mode, e),
-                                      exc_info=True)
+                    self.logger.exception("Error stopping mode '%s': %s",
+                                          self._cur_mode, e)
 
             self._cur_mode = mode
             if self._cur_mode not in ('meta', None):
                 try:
                     self._modes[self._cur_mode].start()
                 except Exception as e:
-                    self.logger.error("Error starting mode '{}': {}".format(self._cur_mode, e),
-                                      exc_info=True)
+                    self.logger.exception("Error starting mode '%s': %s",
+                                          self._cur_mode, e)
 
     def parse_combo(self, combo, modes_set, modifiers_set, pfx):
         """
@@ -493,7 +493,7 @@ class BindingMapper(Callback.Callbacks):
             mode_type = 'held'
             self._delayed_reset = False
         self._kbdmode_type = mode_type
-        self.logger.info("set keyboard mode to '%s' type=%s" % (name, mode_type))
+        self.logger.info("set keyboard mode to '%s' type=%s", name, mode_type)
         self.make_callback('mode-set', self._kbdmode, self._kbdmode_type)
 
     def set_default_mode_type(self, mode_type):
@@ -577,8 +577,8 @@ class BindingMapper(Callback.Callbacks):
             bnch = self.mode_map[keyname]
 
         mode_name = bnch.name
-        self.logger.debug("cur mode='%s' mode pressed='%s'" % (
-            self._kbdmode, mode_name))
+        self.logger.debug("cur mode='%s' mode pressed='%s'",
+                          self._kbdmode, mode_name)
 
         if self._delayed_reset:
             # <== this shouldn't happen, but put here to reset handling
@@ -644,7 +644,7 @@ class BindingMapper(Callback.Callbacks):
         return False
 
     def window_key_press(self, viewer, keyname):
-        self.logger.debug("keyname=%s" % (keyname))
+        self.logger.debug("keyname=%s", keyname)
         # Is this a modifer key?
         if keyname in self.modifier_map:
             bnch = self.modifier_map[keyname]
@@ -707,7 +707,7 @@ class BindingMapper(Callback.Callbacks):
         return res
 
     def window_key_release(self, viewer, keyname):
-        self.logger.debug("keyname=%s" % (keyname))
+        self.logger.debug("keyname=%s", keyname)
 
         # Is this a modifer key?
         if keyname in self.modifier_map:
@@ -768,12 +768,11 @@ class BindingMapper(Callback.Callbacks):
         return res
 
     def window_button_press(self, viewer, btncode, data_x, data_y):
-        self.logger.debug("x,y=%s,%s btncode=%s" % (data_x, data_y,
-                                                    hex(btncode)))
+        self.logger.debug("x,y=%s,%s btncode=%s", data_x, data_y, hex(btncode))
         self._button |= btncode
         button = self.get_button(btncode)
         if button is None:
-            self.logger.error("unrecognized button code (%x)" % (btncode))
+            self.logger.error("unrecognized button code (%x)", btncode)
             return False
 
         trigger = 'ms_' + button
@@ -794,8 +793,8 @@ class BindingMapper(Callback.Callbacks):
             else:
                 cbname = 'btn-down-%s' % str(self._kbdmode).lower()
 
-        self.logger.debug("making callback for %s (mode=%s)" % (
-            cbname, self._kbdmode))
+        self.logger.debug("making callback for %s (mode=%s)",
+                          cbname, self._kbdmode)
 
         res = viewer.make_ui_callback_viewer(viewer, cbname, event,
                                              data_x, data_y)
@@ -814,7 +813,7 @@ class BindingMapper(Callback.Callbacks):
 
         button = self.get_button(btncode)
         if button is None:
-            self.logger.error("unrecognized button code (%x)" % (btncode))
+            self.logger.error("unrecognized button code (%x)", btncode)
             return False
 
         trigger = 'ms_' + button
@@ -849,12 +848,11 @@ class BindingMapper(Callback.Callbacks):
         return res
 
     def window_button_release(self, viewer, btncode, data_x, data_y):
-        self.logger.debug("x,y=%s,%s button=%s" % (data_x, data_y,
-                                                   hex(btncode)))
+        self.logger.debug("x,y=%s,%s button=%s", data_x, data_y, hex(btncode))
         self._button &= ~btncode
         button = self.get_button(btncode)
         if button is None:
-            self.logger.error("unrecognized button code (%x)" % (btncode))
+            self.logger.error("unrecognized button code (%x)", btncode)
             return False
 
         trigger = 'ms_' + button
@@ -928,7 +926,7 @@ class BindingMapper(Callback.Callbacks):
         btncode = 0
         button = self.get_button(btncode)
         if button is None:
-            self.logger.error("unrecognized button code (%x)" % (btncode))
+            self.logger.error("unrecognized button code (%x)", btncode)
             return False
 
         trigger = 'pi_pinch'
@@ -951,8 +949,8 @@ class BindingMapper(Callback.Callbacks):
             else:
                 cbname = 'pinch-%s' % (str(self._kbdmode).lower())
 
-        self.logger.debug("making callback for %s (mode=%s)" % (
-            cbname, self._kbdmode))
+        self.logger.debug("making callback for %s (mode=%s)",
+                          cbname, self._kbdmode)
         res = viewer.make_ui_callback_viewer(viewer, cbname, event)
 
         if not event.was_handled() and not res:
@@ -969,7 +967,7 @@ class BindingMapper(Callback.Callbacks):
         btncode = 0
         button = self.get_button(btncode)
         if button is None:
-            self.logger.error("unrecognized button code (%x)" % (btncode))
+            self.logger.error("unrecognized button code (%x)", btncode)
             return False
 
         trigger = 'pa_pan'
@@ -991,8 +989,8 @@ class BindingMapper(Callback.Callbacks):
             else:
                 cbname = 'pan-%s' % (str(self._kbdmode).lower())
 
-        self.logger.debug("making callback for %s (mode=%s)" % (
-            cbname, self._kbdmode))
+        self.logger.debug("making callback for %s (mode=%s)",
+                          cbname, self._kbdmode)
         res = viewer.make_ui_callback_viewer(viewer, cbname, event)
 
         if not event.was_handled() and not res:

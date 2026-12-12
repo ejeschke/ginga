@@ -207,7 +207,7 @@ class IQCalc:
             raise IQCalcError("FWHM Gaussian fitting failed")
 
         mu, sdev, maxv = p1
-        self.logger.debug("mu=%f sdev=%f maxv=%f" % (mu, sdev, maxv))
+        self.logger.debug("mu=%f sdev=%f maxv=%f", mu, sdev, maxv)
 
         # Now that we have the sdev from fitting, we can calculate FWHM
         fwhm = 2.0 * np.sqrt(2.0 * np.log(2.0)) * sdev
@@ -305,8 +305,8 @@ class IQCalc:
 
         mu, width, power, maxv = p1
         width = np.abs(width)
-        self.logger.debug("mu=%f width=%f power=%f maxv=%f" % (
-            mu, width, power, maxv))
+        self.logger.debug("mu=%f width=%f power=%f maxv=%f",
+                          mu, width, power, maxv)
 
         fwhm = 2.0 * width * np.sqrt(2.0 ** (1.0 / power) - 1.0)
 
@@ -408,8 +408,8 @@ class IQCalc:
 
         ctr_x = x0 + cx
         ctr_y = y0 + cy
-        self.logger.debug("fwhm_x,fwhm_y=%f,%f center=%f,%f" % (
-            fwhm_x, fwhm_y, ctr_x, ctr_y))
+        self.logger.debug("fwhm_x,fwhm_y=%f,%f center=%f,%f",
+                          fwhm_x, fwhm_y, ctr_x, ctr_y)
         return (fwhm_x, fwhm_y, ctr_x, ctr_y, x_res, y_res)
 
     # 2-D ELLIPTICAL GAUSSIAN ("IQE") CALCULATION
@@ -628,7 +628,7 @@ class IQCalc:
             cov = np.linalg.pinv(res.jac.T @ res.jac) * (2.0 * res.cost / dof)
             err = np.sqrt(np.abs(np.diag(cov)))
         except Exception as e:
-            self.logger.debug("Error estimating fit covariance: %s" % (str(e)))
+            self.logger.debug("Error estimating fit covariance: %s", e)
             err = np.full(nparm, np.nan)
         e_maj, e_min = float(err[2]), float(err[3])
         if e_min > e_maj and s_maj == abs(float(res.x[3])):
@@ -731,8 +731,8 @@ class IQCalc:
 
         x_res = _res(res.x, sdev_x)
         y_res = _res(res.y, sdev_y)
-        self.logger.debug("fwhm_maj,fwhm_min=%f,%f theta=%f center=%f,%f" % (
-            res.fwhm_maj, res.fwhm_min, res.theta, ctr_x, ctr_y))
+        self.logger.debug("fwhm_maj,fwhm_min=%f,%f theta=%f center=%f,%f",
+                          res.fwhm_maj, res.fwhm_min, res.theta, ctr_x, ctr_y)
         return (x_res.fwhm, y_res.fwhm, ctr_x, ctr_y, x_res, y_res)
 
     def starsize(self, fwhm_x, deg_pix_x, fwhm_y, deg_pix_y):
@@ -864,7 +864,7 @@ class IQCalc:
         ## std = np.std(fdata - median)
         ## threshold = median + sigma * std
 
-        self.logger.debug("calc threshold=%f" % (threshold))
+        self.logger.debug("calc threshold=%f", threshold)
         return threshold
 
     def find_bright_peaks(self, data, threshold=None, sigma=5, radius=5,
@@ -923,8 +923,8 @@ class IQCalc:
         if threshold is None:
             # set threshold to default if none provided
             threshold = self.get_threshold(data, sigma=sigma)
-            self.logger.debug("threshold defaults to %f (sigma=%f)" % (
-                threshold, sigma))
+            self.logger.debug("threshold defaults to %f (sigma=%f)",
+                              threshold, sigma)
 
         # scipy (>= 2.0) no longer accepts numpy masked arrays, so hand it
         # a plain array in which masked pixels can never be a maximum, and
@@ -955,7 +955,7 @@ class IQCalc:
             # calculation to refine further
             peaks.append((xc, yc))
 
-        self.logger.debug("peaks=%s" % (str(peaks)))
+        self.logger.debug("peaks=%s", peaks)
         return peaks
 
     def get_peak_methods(self):
@@ -1050,13 +1050,13 @@ class IQCalc:
             if threshold is None:
                 thresh, err = sigma, bkg.rms()
                 self.logger.debug("sep threshold is %f x the background "
-                                  "noise map" % (sigma))
+                                  "noise map", sigma)
             else:
                 # an absolute threshold, so sep is given no error map to
                 # scale it by
                 thresh, err = threshold, None
-                self.logger.debug("sep threshold is %f above background" % (
-                    threshold))
+                self.logger.debug("sep threshold is %f above background",
+                                  threshold)
 
             objs = sep.extract(sub, thresh, err=err, mask=mask,
                                minarea=minarea,
@@ -1068,7 +1068,7 @@ class IQCalc:
             raise IQCalcError("sep source extraction failed: %s" % (str(e)))
 
         peaks = list(zip(objs['x'], objs['y']))
-        self.logger.debug("peaks=%s" % (str(peaks)))
+        self.logger.debug("peaks=%s", peaks)
         return peaks
 
     def cut_region(self, x, y, radius, data):
@@ -1296,7 +1296,8 @@ class IQCalc:
         ix2 = int(ctr_x + ee_total_radius) + 1
 
         if iy1 < 0 or iy2 > height or ix1 < 0 or ix2 > width:
-            self.logger.debug("Error calculating EE on object at %.2f,%.2f: Box out of range with radius=%.2f" % (ctr_x, ctr_y, ee_total_radius))
+            self.logger.debug("Error calculating EE on object at %.2f,%.2f: Box out of range with radius=%.2f",
+                              ctr_x, ctr_y, ee_total_radius)
             return (None, None)
 
         ee_sq_fn = None
@@ -1305,11 +1306,13 @@ class IQCalc:
         try:
             ee_sq_fn = self.ensquared_energy(ee_data)
         except Exception as e:
-            self.logger.debug("Error calculating ensquared energy on object at %.2f,%.2f: %s" % (ctr_x, ctr_y, str(e)))
+            self.logger.debug("Error calculating ensquared energy on object at %.2f,%.2f: %s",
+                              ctr_x, ctr_y, e)
         try:
             ee_circ_fn = self.encircled_energy(ee_data)
         except Exception as e:
-            self.logger.debug("Error calculating encircled energy on object at %.2f,%.2f: %s" % (ctr_x, ctr_y, str(e)))
+            self.logger.debug("Error calculating encircled energy on object at %.2f,%.2f: %s",
+                              ctr_x, ctr_y, e)
         return (ee_sq_fn, ee_circ_fn)
 
     def evaluate_peaks(self, peaks, data, fwhm_radius=15,
@@ -1399,8 +1402,8 @@ class IQCalc:
 
             except Exception as e:
                 # Error doing centroid
-                self.logger.debug("Error doing centroid on object at %.2f,%.2f: %s" % (
-                    x, y, str(e)))
+                self.logger.debug("Error doing centroid on object at %.2f,%.2f: %s",
+                                  x, y, e)
 
             # Find the fwhm in x and y, using local peak
             try:
@@ -1418,12 +1421,12 @@ class IQCalc:
 
             except Exception as e:
                 # Error doing FWHM, skip this object
-                self.logger.debug("Error doing FWHM on object at %.2f,%.2f: %s" % (
-                    x, y, str(e)))
+                self.logger.debug("Error doing FWHM on object at %.2f,%.2f: %s",
+                                  x, y, e)
                 continue
 
-            self.logger.debug("orig=%f,%f  ctr=%f,%f  fwhm=%f,%f bright=%f" % (
-                x, y, ctr_x, ctr_y, fwhm_x, fwhm_y, bright))
+            self.logger.debug("orig=%f,%f  ctr=%f,%f  fwhm=%f,%f bright=%f",
+                              x, y, ctr_x, ctr_y, fwhm_x, fwhm_y, bright)
             # overall measure of fwhm as a single value
             fwhm = (math.sqrt(fwhm_x * fwhm_x + fwhm_y * fwhm_y) *
                     (1.0 / math.sqrt(2.0)))
@@ -1507,8 +1510,9 @@ class IQCalc:
         count = 0
         for obj in objlist:
             count += 1
-            self.logger.debug("%d obj x,y=%.2f,%.2f fwhm=%.2f bright=%.2f" % (
-                count, obj.objx, obj.objy, obj.fwhm, obj.brightness))
+            self.logger.debug("%d obj x,y=%.2f,%.2f fwhm=%.2f bright=%.2f",
+                              count, obj.objx, obj.objy, obj.fwhm,
+                              obj.brightness)
             # If peak has a minfwhm < fwhm < maxfwhm and the object
             # is inside the frame by edgew pct
             if ((minfwhm < obj.fwhm) and (obj.fwhm < maxfwhm) and
@@ -1562,7 +1566,7 @@ class IQCalc:
         # Find the bright peaks in the image
         peaks = self.find_bright_peaks(data, radius=peak_radius,
                                        threshold=threshold)
-        self.logger.debug("peaks=%s" % str(peaks))
+        self.logger.debug("peaks=%s", peaks)
         if len(peaks) == 0:
             raise IQCalcError("Cannot find bright peaks")
 
@@ -1648,8 +1652,9 @@ class IQCalc:
         qs.y += y1
         qs.objx += x1
         qs.objy += y1
-        self.logger.debug("obj=%f,%f fwhm=%f sky=%f bright=%f" % (
-            qs.objx, qs.objy, qs.fwhm, qs.skylevel, qs.brightness))
+        self.logger.debug("obj=%f,%f fwhm=%f sky=%f bright=%f",
+                          qs.objx, qs.objy, qs.fwhm, qs.skylevel,
+                          qs.brightness)
 
         return qs
 

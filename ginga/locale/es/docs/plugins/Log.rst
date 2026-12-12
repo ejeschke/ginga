@@ -11,17 +11,32 @@ texto desplazable que muestra la salida activa del registrador.  La salida más
 reciente aparece en la parte inferior.  Esto puede ser útil para resolver
 problemas.
 
-Hay cuatro controles:
+Cada línea muestra, después de la hora y el nivel del mensaje, el *área
+de registro* de la que procede (``-`` si no hay ninguna): p. ej.
+``render`` (el dibujo de los visores), ``viewer.image`` (un visor de
+imágenes), ``data.image`` (una imagen), ``plugin.pick`` (el complemento
+``Pick``) o ``ginga`` (el propio visor de referencia).  El nivel de cada
+área puede establecerse aparte del resto.
 
-* El cuadro combinado de la parte inferior izquierda permite elegir el nivel de
-  registro deseado.  Los cuatro niveles, en orden de verbosidad, son: «debug»,
-  «info», «warn» y «error».
-* El cuadro con el número de la parte inferior derecha permite establecer
-  cuántas líneas de entrada conservar en el búfer de visualización (p. ej.,
-  conservar solo las últimas 1000 líneas).
-* La casilla «Desplazamiento automático», si está marcada, hará que el gran
-  widget de texto se desplace hasta el final a medida que se añadan nuevos
-  mensajes de registro.  Desmárquela si desea examinar y estudiar los mensajes
-  más antiguos.
-* El botón «Borrar» se usa para borrar el widget de texto, de modo que solo
-  aparezca el registro nuevo.
+Los controles son:
+
+* «Nivel» establece el nivel de los mensajes mostrados aquí: «Error»,
+  «Warn», «Info» o «Debug», de menos mensajes a más.  No cambia lo que se
+  escribe en el archivo de registro (``--log``) ni en la terminal
+  (``--stderr``), cuyo nivel se establece con ``--loglevel``.  Empieza en
+  el ajuste ``loglevel`` de ``general.cfg`` (INFO por defecto).
+* «Historial» establece cuántos mensajes se conservan (p. ej., conservar
+  solo los últimos 1000 mensajes).
+* «Área» elige un área de registro, y «Nivel del área» establece su nivel:
+  el nivel de sus mensajes dondequiera que se escriban (aquí, en el archivo
+  de registro y en la terminal).  «Default» hace que siga el nivel del área
+  de la que forma parte (p. ej. ``viewer`` para ``viewer.image``) o, si no,
+  el nivel del resto.  Un área que forma parte de otra sigue el nivel que
+  se le dé a esa, a menos que tenga uno propio.
+* «Solo esta área», si está marcada, muestra solo los mensajes del área
+  elegida con «Área» (y de las áreas que forman parte de ella).
+* «Desplazamiento automático», si está marcada, hace que el gran widget de
+  texto se desplace al final a medida que se añaden nuevos mensajes.
+  Desmárquela si quiere revisar y estudiar los mensajes anteriores.
+* «Borrar» borra los mensajes, de modo que solo aparezcan los nuevos.
+* «Guardar» guarda en un archivo los mensajes mostrados.

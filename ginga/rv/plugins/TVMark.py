@@ -352,8 +352,8 @@ class TVMark(LocalPlugin):
                 # Do not draw out of bounds
                 if (not np.isfinite(x) or x < 0 or x > max_x or
                         not np.isfinite(y) or y < 0 or y > max_y):
-                    self.logger.debug('Ignoring RA={0}, DEC={1} '
-                                      '(x={2}, y={3})'.format(ra, dec, x, y))
+                    self.logger.debug('Ignoring RA=%s, DEC=%s (x=%s, y=%s)',
+                                      ra, dec, x, y)
                     bad_sub_dict[seqstr] = bnch
                     nbad += 1
 
@@ -371,7 +371,7 @@ class TVMark(LocalPlugin):
                 seqno += 1
 
         n_obj = len(objlist)
-        self.logger.debug('Displaying {0} markings'.format(n_obj))
+        self.logger.debug('Displaying %s markings', n_obj)
 
         if nbad > 0:
             self.treeviewbad.set_tree(bad_tree_dict)
@@ -447,7 +447,7 @@ class TVMark(LocalPlugin):
         if not os.path.isfile(filename):
             return
 
-        self.logger.info('Loading coordinates from {0}'.format(filename))
+        self.logger.info('Loading coordinates from %s', filename)
 
         if filename.endswith('.fits'):
             fmt = 'fits'
@@ -457,7 +457,7 @@ class TVMark(LocalPlugin):
         try:
             tab = Table.read(filename, format=fmt)
         except Exception as e:
-            self.logger.error('{0}: {1}'.format(e.__class__.__name__, str(e)))
+            self.logger.error('%s: %s', e.__class__.__name__, e)
             return
 
         if self.use_radec:
@@ -471,7 +471,7 @@ class TVMark(LocalPlugin):
             col_0 = tab[colname0]
             col_1 = tab[colname1]
         except Exception as e:
-            self.logger.error('{0}: {1}'.format(e.__class__.__name__, str(e)))
+            self.logger.error('%s: %s', e.__class__.__name__, e)
             return
 
         nrows = len(col_0)
@@ -503,7 +503,7 @@ class TVMark(LocalPlugin):
                 col = tab[colname].data
             except Exception as e:
                 self.logger.error(
-                    '{0}: {1}'.format(e.__class__.__name__, str(e)))
+                    '%s: %s', e.__class__.__name__, e)
                 col = dummy_col
 
             args.append(col)
@@ -671,7 +671,7 @@ class TVMark(LocalPlugin):
 
     def _highlight_path(self, hlpath):
         """Highlight an entry in the table and associated marking."""
-        self.logger.debug('Highlighting {0}'.format(hlpath))
+        self.logger.debug('Highlighting %s', hlpath)
         self.treeview.select_path(hlpath)
 
         # TODO: Does not work in Qt. This is known issue in Ginga.
