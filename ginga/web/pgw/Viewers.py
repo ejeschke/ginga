@@ -37,13 +37,20 @@ class GingaViewerWidget(Widgets.Image):
         return self.viewer
 
 
-class GingaScrolledViewerWidget(ScrolledView):
+class GingaScrolledViewerWidget(Widgets.WidgetMixin, ScrolledView):
+    """A viewer in a scrolled area, to put into a ginga widget.
+
+    `ScrolledView` is a plain pgwidgets widget: like the other ginga
+    wrappers, this mixes in what ginga's containers expect of a child
+    (e.g. `extdata`, which a `TabWidget` keeps the tab's title in).
+    """
 
     def __init__(self, viewer=None, width=600, height=600):
         # NOTE: width and height are ignored
+        Widgets.WidgetMixin.__init__(self)
 
         if viewer is None:
             viewer = CanvasView()
         self.logger = viewer.logger
 
-        super().__init__(viewer)
+        ScrolledView.__init__(self, viewer)

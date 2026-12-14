@@ -489,3 +489,26 @@ def test_splitter_set_minimum_size_reaches_the_browser(app, sent):
     sp.set_minimum_size(kids[1], 0)
     args = _calls(sent, 'set_minimum_size')[-1]
     assert args[1] == 0
+
+
+# ----- ginga-side widget interface ----------------------------------
+
+def test_scrolled_viewer_goes_in_a_tab(app):
+    """The scrolled viewer is a pgwidgets widget at heart; it needs the
+    ginga wrapper's `extdata` for a TabWidget to keep its title (as in
+    Crosshair)."""
+    from ginga.web.pgw import Viewers
+    from ginga.web.pgw.ImageViewPg import CanvasView
+    viewer = CanvasView(logger=logging.getLogger('test'))
+    w = Viewers.GingaScrolledViewerWidget(viewer=viewer)
+    tabs = Widgets.TabWidget()
+    tabs.add_widget(w, title='Crosshair')
+    assert w.extdata.tab_title == 'Crosshair'
+    assert tabs.get_children() == [w]
+
+
+def test_toplevel_get_pos_unknown(app):
+    """With no browser to say where the window is, the position is
+    unknown, which Desktop.record_sizes() handles."""
+    top = Widgets.TopLevel()
+    assert top.get_pos() == (None, None)

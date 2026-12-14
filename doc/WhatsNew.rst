@@ -4,6 +4,11 @@ What's New
 
 since 7.8.0 (unreleased)
 ========================
+- Fixed two errors in the web (pg) widget set: ``Crosshair`` failed to
+  start ("'GingaScrolledViewerWidget' object has no attribute
+  'extdata'"), as its viewer widget lacked the ginga widget interface,
+  and saving the layout at exit failed, as ``TopLevel`` had no
+  ``get_pos()``.  Widgets now have ``get_pos()``, as in Qt.
 - Fixed ``PixTable`` in GTK 4 and the web (pg) widget set, whose table
   of pixel values failed with "row must be a dict or a sequence, got
   ndarray": their ``TableView`` takes a row as any sequence of values, a

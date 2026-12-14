@@ -138,6 +138,17 @@ class WidgetMixin(CallbackMixin):
             return 10, 10
         return res
 
+    def get_pos(self):
+        # get_pos() => get_position() in pgwidgets, which can return None
+        # (e.g. if the widget hasn't been realized, or the browser can't
+        # say): (None, None) then, as callers expect
+        get_position = getattr(super(), 'get_position', None)
+        res = get_position() if get_position is not None else None
+        if res is None:
+            return None, None
+        x, y = res
+        return x, y
+
     def focus(self):
         # focus() => set_focus() in pgwidgets
         self.set_focus()
