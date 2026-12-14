@@ -4,6 +4,11 @@ What's New
 
 since 7.8.0 (unreleased)
 ========================
+- Fixed ``PixTable`` in GTK 4 and the web (pg) widget set, whose table
+  of pixel values failed with "row must be a dict or a sequence, got
+  ndarray": their ``TableView`` takes a row as any sequence of values, a
+  numpy array included, as Qt's does.  Fixed ``ChangeHistory``, which
+  failed to start except in Qt.
 - The GTK 4 widget set no longer uses the widgets that GTK 4.10
   deprecated.  ``FileDialog`` and ``ColorDialog`` are GTK's own dialogs
   (``Gtk.FileDialog`` and ``Gtk.ColorDialog``), which may be the desktop's

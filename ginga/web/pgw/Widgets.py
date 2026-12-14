@@ -1358,7 +1358,10 @@ class TableView(WidgetMixin, PGW.TableView):
     def _normalise_row(self, row):
         if isinstance(row, dict):
             return dict(row)
-        if isinstance(row, (list, tuple)):
+        # any sequence of values, e.g. a numpy array (PixTable), but not
+        # a string
+        if (hasattr(row, '__len__') and hasattr(row, '__getitem__') and
+                not isinstance(row, (str, bytes))):
             return dict(zip(self._col_keys(), row))
         raise ValueError(
             f"row must be a dict or sequence, got {type(row).__name__}")

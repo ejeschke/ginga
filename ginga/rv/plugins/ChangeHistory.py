@@ -129,7 +129,7 @@ class ChangeHistory(GingaPlugin.GlobalPlugin):
         vbox2.add_widget(w)
         vbox2.add_widget(w2)
 
-        fr.set_widget(vbox2, stretch=0)
+        fr.set_widget(vbox2)
         vbox.add_widget(fr, stretch=0)
 
         container.add_widget(vbox, stretch=1)

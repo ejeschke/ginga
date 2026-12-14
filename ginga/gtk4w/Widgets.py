@@ -1871,7 +1871,10 @@ class TableView(TreeView):
     def _normalise_row(self, values):
         if isinstance(values, dict):
             return dict(values)
-        if isinstance(values, (list, tuple)):
+        # any sequence of values, e.g. a numpy array (PixTable), but not
+        # a string
+        if (hasattr(values, '__len__') and hasattr(values, '__getitem__') and
+                not isinstance(values, (str, bytes))):
             return dict(zip(self.datakeys, values))
         raise WidgetError("row must be a dict or a sequence, got "
                           f"{type(values).__name__}")

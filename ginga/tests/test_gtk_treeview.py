@@ -1470,3 +1470,16 @@ def test_an_interior_node_need_not_be_a_plain_dict(app):
     tree.expand_all(True)
     tree.select_path(['ob1', 'e2'])
     assert list(tree.get_selected().keys()) == ['ob1']
+
+
+@pytest.mark.skipif(uses_renderers, reason="gtk4 TableView only")
+def test_tableview_takes_numpy_rows(app):
+    """A row may be any sequence of values: PixTable gives numpy arrays."""
+    import numpy as np
+    table = Widgets.TableView(columns=[dict(label='A', key='a'),
+                                       dict(label='B', key='b')])
+    table.set_data(np.array([[1.5, 2.5], [3.5, 4.5]]))
+    rows = [[row['a'], row['b']] for row in table.get_rows()]
+    assert rows == [[1.5, 2.5], [3.5, 4.5]]
+    with pytest.raises(Widgets.WidgetError):
+        table.set_rows(['ab'])

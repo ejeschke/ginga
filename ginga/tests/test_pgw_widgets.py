@@ -290,6 +290,18 @@ def test_tableview_set_colors_converts_row_indices(app, sent):
     assert spec['rows'][0]['path'] == ['row0']
 
 
+def test_tableview_takes_numpy_rows(app, sent):
+    """A row may be any sequence of values: PixTable gives numpy arrays."""
+    import numpy as np
+    table = Widgets.TableView(columns=[dict(label='A', key='a'),
+                                       dict(label='B', key='b')])
+    table.set_data(np.array([[1.5, 2.5], [3.5, 4.5]]))
+    rows = [list(row.values()) for row in table.get_rows()]
+    assert rows == [[1.5, 2.5], [3.5, 4.5]]
+    with pytest.raises(ValueError):
+        table.set_rows(['ab'])
+
+
 # ----- batch context manager ----------------------------------------
 
 def test_widget_batch_coalesces(app, sent):
