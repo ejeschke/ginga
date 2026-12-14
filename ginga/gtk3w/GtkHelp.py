@@ -118,9 +118,12 @@ class TopLevel(Gtk.Window):
 
 
 class CheckButton(WidgetMask, Gtk.CheckButton):
-    def __init__(self, *args, **kwdargs):
+    def __init__(self, label=None, **kwdargs):
         WidgetMask.__init__(self)
-        Gtk.CheckButton.__init__(self, *args, **kwdargs)
+        # NOTE: PyGObject deprecates a positional label
+        if label is not None:
+            kwdargs['label'] = label
+        Gtk.CheckButton.__init__(self, **kwdargs)
 
     def set_active(self, newval):
         oldval = self.get_active()
@@ -131,9 +134,12 @@ class CheckButton(WidgetMask, Gtk.CheckButton):
 
 
 class ToggleButton(WidgetMask, Gtk.ToggleButton):
-    def __init__(self, *args, **kwdargs):
+    def __init__(self, label=None, **kwdargs):
         WidgetMask.__init__(self)
-        Gtk.ToggleButton.__init__(self, *args, **kwdargs)
+        # NOTE: PyGObject deprecates a positional label
+        if label is not None:
+            kwdargs['label'] = label
+        Gtk.ToggleButton.__init__(self, **kwdargs)
 
     def set_active(self, newval):
         oldval = self.get_active()
@@ -1728,7 +1734,7 @@ class Timer(Callback.Callbacks):
     def stop(self):
         try:
             if self._timer is not None:
-                GObject.source_remove(self._timer)
+                GLib.source_remove(self._timer)
         except Exception:
             pass
         self._timer = None
@@ -2079,7 +2085,7 @@ def make_cursor(widget, iconpath, x, y, size=None):
     pixbuf = get_icon(iconpath, size=size, adjust_width=False)
     screen = widget.get_screen()
     display = screen.get_display()
-    return Gdk.Cursor(display, pixbuf, x, y)
+    return Gdk.Cursor.new_from_pixbuf(display, pixbuf, x, y)
 
 
 def modify_bg(widget, color):

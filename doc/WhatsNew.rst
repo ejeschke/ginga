@@ -4,6 +4,12 @@ What's New
 
 since 7.8.0 (unreleased)
 ========================
+- The GTK 3 and GTK 4 widget sets no longer use calls that PyGObject
+  deprecates: they use ``GLib.timeout_add()`` and ``GLib.source_remove()``
+  rather than the ``GObject`` aliases, and in GTK 3, a dialog is made
+  without the "flags" argument, a check or toggle button with its label
+  as a keyword, a cursor from a pixbuf with ``Gdk.Cursor.new_from_pixbuf()``,
+  and the scrolled viewer's table with ``n_rows`` and ``n_columns``.
 - The "Move", "Draw" and "Edit" buttons of ``LineProfile`` are in a row
   below the plot, as in the other plugins (e.g. ``Cuts`` and ``Pick``),
   rather than spread out in the "Mark controls" (issue #509).

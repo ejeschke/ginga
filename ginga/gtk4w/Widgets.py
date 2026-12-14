@@ -1302,7 +1302,7 @@ class StatusBar(WidgetBase):
 
         # remove message in about `duration` seconds
         if self.statustask is not None:
-            GObject.source_remove(self.statustask)
+            GLib.source_remove(self.statustask)
             self.statustask = None
         if duration > 0.0:
             self.statustask = GLib.timeout_add(int(1000 * duration),

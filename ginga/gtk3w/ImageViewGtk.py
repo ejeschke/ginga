@@ -814,7 +814,7 @@ class ScrolledView(Gtk.Table):
 
     def __init__(self, viewer, parent=None):
         self.viewer = viewer
-        super(ScrolledView, self).__init__(rows=2, columns=2)
+        super(ScrolledView, self).__init__(n_rows=2, n_columns=2)
 
         self.set_border_width(0)
         self.set_row_spacings(0)

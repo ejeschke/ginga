@@ -414,8 +414,8 @@ class MDIWidget:
         # in order to accurately determine its position and size
         #self.update_subwin_position(subwin)
         #self.update_subwin_size(subwin)
-        GObject.timeout_add(1000, self.update_subwin_position, subwin)
-        GObject.timeout_add(1500, self.update_subwin_size, subwin)
+        GLib.timeout_add(1000, self.update_subwin_position, subwin)
+        GLib.timeout_add(1500, self.update_subwin_size, subwin)
 
         self._update_area_size()
 
@@ -1670,7 +1670,7 @@ class Timer(Callback.Callbacks):
         self.deadline = self.start_time + duration
         # Gtk timer set in milliseconds
         time_ms = int(duration * 1000.0)
-        self._timer = GObject.timeout_add(time_ms, self._redirect_cb)
+        self._timer = GLib.timeout_add(time_ms, self._redirect_cb)
 
     def _redirect_cb(self):
         self._timer = None
@@ -1696,7 +1696,7 @@ class Timer(Callback.Callbacks):
     def stop(self):
         try:
             if self._timer is not None:
-                GObject.source_remove(self._timer)
+                GLib.source_remove(self._timer)
         except Exception:
             pass
         self._timer = None

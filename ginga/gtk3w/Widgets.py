@@ -1181,7 +1181,7 @@ class StatusBar(WidgetBase):
 
         # remove message in about `duration` seconds
         if self.statustask is not None:
-            GObject.source_remove(self.statustask)
+            GLib.source_remove(self.statustask)
             self.statustask = None
         if duration > 0.0:
             self.statustask = GLib.timeout_add(int(1000 * duration),
@@ -5742,8 +5742,8 @@ class Dialog(WidgetBase):
                  parent=None, modal=False, autoclose=False):
         super().__init__()
         self.flags = flags if flags is not None else 0
-        dialog_flags = Gtk.DialogFlags.DESTROY_WITH_PARENT
-        self.widget = Gtk.Dialog(flags=dialog_flags)
+        # NOTE: PyGObject deprecates the "flags" argument
+        self.widget = Gtk.Dialog(destroy_with_parent=True)
         self.buttons = []
         self.parent = parent
         self.modal = modal
