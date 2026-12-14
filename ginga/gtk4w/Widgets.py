@@ -3793,8 +3793,10 @@ class FileDialog(Dialog):
 
         self.filter_dict = dict()
         self.auto_close = auto_close
+        self.mode = 'file'
 
     def set_mode(self, mode):
+        self.mode = mode
         if mode == 'save':
             self.chooser.set_action(Gtk.FileChooserAction.SAVE)
             self.chooser.set_select_multiple(False)
@@ -3805,7 +3807,9 @@ class FileDialog(Dialog):
             self.chooser.set_action(Gtk.FileChooserAction.OPEN)
             self.chooser.set_select_multiple(True)
         elif mode == 'directory':
-            self.chooser.set_action(Gtk.FileChooserAction.CREATE_FOLDER)
+            # NOTE: GTK 4 has no CREATE_FOLDER action (its chooser can make
+            # a new folder in this one)
+            self.chooser.set_action(Gtk.FileChooserAction.SELECT_FOLDER)
             self.chooser.set_select_multiple(False)
 
     def set_directory(self, path):
@@ -3856,6 +3860,11 @@ class FileDialog(Dialog):
             # Cancel
             return
         paths = [g_file.get_path() for g_file in self.chooser.get_files()]
+        if len(paths) == 0 and self.mode == 'directory':
+            # no folder selected in the list: the one being shown
+            g_dir = self.chooser.get_current_folder()
+            if g_dir is not None:
+                paths = [g_dir.get_path()]
         if len(paths) > 0:
             self.make_callback('activated', paths)
 

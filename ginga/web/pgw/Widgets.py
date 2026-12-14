@@ -2135,6 +2135,16 @@ class FileDialog(ContainerWidgetMixin, FileBrowser):
         ContainerWidgetMixin.__init__(self)
         FileBrowser.__init__(self, *get_args(args), title=title)
 
+    def _accept(self):
+        # In 'directory' mode, with no folder selected in the list, choose
+        # the one being shown (as the qt/gtk backends do); the pgwidgets
+        # FileBrowser would do nothing.
+        if (self._mode == 'directory' and
+                len(self._name_entry.get_text().strip()) == 0):
+            self._close_and_fire(self._directory)
+            return
+        super()._accept()
+
     def _close_and_fire(self, result):
         # The pgwidgets FileBrowser fires 'activated' with a single path
         # string (mode='file'/'directory') or a list (mode='files').  The

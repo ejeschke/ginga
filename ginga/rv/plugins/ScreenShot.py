@@ -14,7 +14,8 @@ viewer to examine detail (e.g., see the magnified difference between
 JPEG and PNG formats).
 
 3. Repeat (1) and (2) until you have the image you want.
-4. Enter a valid path for a new file into the "Folder" text box.
+4. Enter a valid path for a new file into the "Folder" text box, or
+   press "Browse" to choose the folder.
 5. Enter a valid name for a new file into the "Name" text box.
    There is no need to add the file extension; it will be added, if needed.
 6. Press the "Save" button.  The file will be saved where you specified.
@@ -210,7 +211,8 @@ class ScreenShot(GingaPlugin.LocalPlugin):
 
         fr = Widgets.Frame(_tr("Save File"))
 
-        captions = (('Folder:', 'label', 'folder', 'entry'),
+        captions = (('Folder:', 'label', 'folder', 'entry',
+                     'Browse', 'button'),
                     ('Name:', 'label', 'name', 'entry'),
                     ('Save', 'button'),
                     )
@@ -219,6 +221,8 @@ class ScreenShot(GingaPlugin.LocalPlugin):
 
         b.folder.set_text(self.save_path)
         b.folder.set_tooltip(_tr("Set the folder path for the snap image"))
+        b.browse.set_tooltip(_tr("Choose the folder for the snap image"))
+        b.browse.add_callback('activated', self._browse_cb)
         b.name.set_text(self.save_name)
         b.name.set_tooltip(_tr("Set the name for the snap image"))
         b.save.set_tooltip(_tr("Click to save the last snap"))
@@ -383,6 +387,31 @@ class ScreenShot(GingaPlugin.LocalPlugin):
 
         # copy last saved file
         self.fv.error_wrap(shutil.copyfile, self.tmpname, path)
+
+    def _browse_cb(self, w):
+        """This function is called when the user clicks the 'Browse'
+        button: choose the folder to save the snap in.
+        """
+        fs = self.w.get('folder_dialog', None)
+        if fs is None:
+            fs = Widgets.FileDialog(title=_tr("Choose a folder"))
+            fs.set_mode('directory')
+            fs.add_callback('activated', self._folder_chosen_cb)
+            self.w.folder_dialog = fs
+
+        # start from the folder in the "Folder" box, if there is one
+        folder = os.path.expanduser(self.w.folder.get_text().strip())
+        if not os.path.isdir(folder):
+            folder = os.getcwd()
+        fs.set_directory(os.path.abspath(folder))
+        fs.popup()
+
+    def _folder_chosen_cb(self, w, paths):
+        """A folder was chosen with the 'Browse' button."""
+        if len(paths) == 0:
+            return
+        self.save_path = paths[0]
+        self.w.folder.set_text(self.save_path)
 
     def _set_width_cb(self):
         """This function is called when the user enters a value into the

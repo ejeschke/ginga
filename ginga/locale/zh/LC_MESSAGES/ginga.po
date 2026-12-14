@@ -3703,3 +3703,11 @@ msgstr "直角边:"
 #: ginga/rv/plugins/Ruler.py
 msgid "Run the legs (plumb lines) along the pixel axes or along longitude and latitude"
 msgstr "沿像素轴或沿经度和纬度绘制直角边（铅垂线）"
+
+#: ginga/rv/plugins/ScreenShot.py
+msgid "Choose the folder for the snap image"
+msgstr "选择快照图像的文件夹"
+
+#: ginga/rv/plugins/ScreenShot.py
+msgid "Choose a folder"
+msgstr "选择文件夹"

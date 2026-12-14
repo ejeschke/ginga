@@ -3719,3 +3719,11 @@ msgstr "Catetos:"
 #: ginga/rv/plugins/Ruler.py
 msgid "Run the legs (plumb lines) along the pixel axes or along longitude and latitude"
 msgstr "Trazar los catetos (líneas de plomada) a lo largo de los ejes de píxeles o de la longitud y la latitud"
+
+#: ginga/rv/plugins/ScreenShot.py
+msgid "Choose the folder for the snap image"
+msgstr "Elegir la carpeta para la imagen capturada"
+
+#: ginga/rv/plugins/ScreenShot.py
+msgid "Choose a folder"
+msgstr "Elegir una carpeta"

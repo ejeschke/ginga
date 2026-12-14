@@ -3710,3 +3710,11 @@ msgstr "Schenkel:"
 #: ginga/rv/plugins/Ruler.py
 msgid "Run the legs (plumb lines) along the pixel axes or along longitude and latitude"
 msgstr "Die Schenkel (Lotlinien) entlang der Pixelachsen oder entlang Länge und Breite führen"
+
+#: ginga/rv/plugins/ScreenShot.py
+msgid "Choose the folder for the snap image"
+msgstr "Ordner für das Schnappschussbild wählen"
+
+#: ginga/rv/plugins/ScreenShot.py
+msgid "Choose a folder"
+msgstr "Ordner auswählen"

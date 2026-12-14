@@ -12,7 +12,8 @@ verschieben und zoomen, um Details zu untersuchen (z. B. den vergrößerten
 Unterschied zwischen JPEG- und PNG-Format sehen).
 
 3. Wiederholen Sie (1) und (2), bis Sie das gewünschte Bild haben.
-4. Geben Sie im Textfeld „Ordner“ einen gültigen Pfad für eine neue Datei ein.
+4. Geben Sie im Textfeld „Ordner“ einen gültigen Pfad für eine neue Datei ein,
+   oder drücken Sie „Durchsuchen“, um den Ordner auszuwählen.
 5. Geben Sie im Textfeld „Name“ einen gültigen Namen für eine neue Datei ein.
    Die Dateiendung muss nicht angegeben werden; sie wird bei Bedarf hinzugefügt.
 6. Drücken Sie die Schaltfläche „Speichern“.  Die Datei wird am angegebenen Ort

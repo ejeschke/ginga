@@ -3550,6 +3550,14 @@ msgstr "直角辺:"
 msgid "Run the legs (plumb lines) along the pixel axes or along longitude and latitude"
 msgstr "直角辺（垂線）をピクセル軸に沿って、または経度と緯度に沿って引きます"
 
+#: ginga/rv/plugins/ScreenShot.py
+msgid "Choose the folder for the snap image"
+msgstr "スナップ画像の保存先フォルダを選びます"
+
+#: ginga/rv/plugins/ScreenShot.py
+msgid "Choose a folder"
+msgstr "フォルダを選択"
+
 #~ msgid "xlbl_drawtype"
 #~ msgstr ""
 

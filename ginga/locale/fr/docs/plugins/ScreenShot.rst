@@ -14,7 +14,7 @@ Vous pouvez effectuer un panoramique et un zoom dans le visualiseur
 
 3. Répétez (1) et (2) jusqu'à obtenir l'image souhaitée.
 4. Saisissez un chemin valide pour un nouveau fichier dans la zone de texte
-   « Dossier ».
+   « Dossier », ou appuyez sur « Parcourir » pour choisir le dossier.
 5. Saisissez un nom valide pour un nouveau fichier dans la zone de texte
    « Nom ».  Il n'est pas nécessaire d'ajouter l'extension du fichier ; elle
    sera ajoutée si nécessaire.

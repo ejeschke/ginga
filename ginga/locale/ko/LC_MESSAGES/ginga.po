@@ -3703,3 +3703,11 @@ msgstr "직각변:"
 #: ginga/rv/plugins/Ruler.py
 msgid "Run the legs (plumb lines) along the pixel axes or along longitude and latitude"
 msgstr "직각변(수직선)을 픽셀 축을 따라 또는 경도와 위도를 따라 그립니다"
+
+#: ginga/rv/plugins/ScreenShot.py
+msgid "Choose the folder for the snap image"
+msgstr "스냅 이미지를 저장할 폴더를 선택합니다"
+
+#: ginga/rv/plugins/ScreenShot.py
+msgid "Choose a folder"
+msgstr "폴더 선택"

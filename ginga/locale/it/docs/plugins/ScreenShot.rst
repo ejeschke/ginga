@@ -13,7 +13,7 @@ differenza ingrandita tra i formati JPEG e PNG).
 
 3. Ripeti (1) e (2) finché non hai l'immagine che desideri.
 4. Inserisci un percorso valido per un nuovo file nella casella di testo
-   « Cartella ».
+   « Cartella », oppure premi « Sfoglia » per scegliere la cartella.
 5. Inserisci un nome valido per un nuovo file nella casella di testo « Nome ».
    Non è necessario aggiungere l'estensione del file; verrà aggiunta se
    necessario.

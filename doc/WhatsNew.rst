@@ -4,6 +4,12 @@ What's New
 
 since 7.8.0 (unreleased)
 ========================
+- ``ScreenShot`` has a "Browse" button to choose the folder to save the
+  snap in (issue #446).
+- A ``FileDialog`` in "directory" mode works in GTK 4 (it used a GTK 3
+  action that GTK 4 doesn't have) and, in the GTK and web (pg) widget
+  sets, chooses the folder being shown if none is selected in it, as in
+  Qt.
 - The GTK 3 and GTK 4 widget sets no longer use calls that PyGObject
   deprecates: they use ``GLib.timeout_add()`` and ``GLib.source_remove()``
   rather than the ``GObject`` aliases, and in GTK 3, a dialog is made

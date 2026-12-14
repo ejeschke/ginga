@@ -3718,3 +3718,11 @@ msgstr "Côtés :"
 #: ginga/rv/plugins/Ruler.py
 msgid "Run the legs (plumb lines) along the pixel axes or along longitude and latitude"
 msgstr "Tracer les côtés (lignes d'aplomb) le long des axes des pixels ou de la longitude et de la latitude"
+
+#: ginga/rv/plugins/ScreenShot.py
+msgid "Choose the folder for the snap image"
+msgstr "Choisir le dossier de l'image capturée"
+
+#: ginga/rv/plugins/ScreenShot.py
+msgid "Choose a folder"
+msgstr "Choisir un dossier"

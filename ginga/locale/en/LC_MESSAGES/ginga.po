@@ -3610,6 +3610,14 @@ msgstr ""
 msgid "Run the legs (plumb lines) along the pixel axes or along longitude and latitude"
 msgstr ""
 
+#: ginga/rv/plugins/ScreenShot.py
+msgid "Choose the folder for the snap image"
+msgstr ""
+
+#: ginga/rv/plugins/ScreenShot.py
+msgid "Choose a folder"
+msgstr ""
+
 #~ msgid "xlbl_drawtype"
 #~ msgstr ""
 

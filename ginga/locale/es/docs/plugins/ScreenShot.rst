@@ -13,7 +13,7 @@ entre los formatos JPEG y PNG).
 
 3. Repita (1) y (2) hasta que tenga la imagen que desea.
 4. Introduzca una ruta válida para un archivo nuevo en el cuadro de texto
-   «Carpeta».
+   «Carpeta», o pulse «Examinar» para elegir la carpeta.
 5. Introduzca un nombre válido para un archivo nuevo en el cuadro de texto
    «Nombre».  No es necesario añadir la extensión del archivo; se añadirá si es
    necesario.
