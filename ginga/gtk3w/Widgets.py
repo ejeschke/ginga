@@ -5,6 +5,7 @@
 # Please see the file LICENSE.txt for details.
 #
 
+import warnings
 import contextlib
 import os.path
 import pathlib
@@ -6004,8 +6005,16 @@ class FileDialog(Dialog):
 
 
 class SaveDialog:
-    # TODO: deprecate and use only FileDialog
+    """A dialog to choose a file to save to.
+
+    .. deprecated:: 7.9
+       Use `FileDialog` (with ``set_mode('save')``) instead.
+    """
     def __init__(self, title='Save File', selectedfilter=None):
+        warnings.warn("SaveDialog is deprecated and will be removed in a "
+                      "future version: use ginga.gw.Widgets.FileDialog "
+                      "(with set_mode('save')) instead",
+                      DeprecationWarning, stacklevel=2)
         action = Gtk.FileChooserAction.SAVE
         buttons = (Gtk.STOCK_CANCEL, Gtk.ResponseType.CANCEL,
                    Gtk.STOCK_SAVE, Gtk.ResponseType.OK)

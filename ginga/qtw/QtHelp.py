@@ -4,6 +4,7 @@
 # This is open-source software licensed under a BSD license.
 # Please see the file LICENSE.txt for details.
 #
+import warnings
 import glob
 import os
 import math
@@ -392,10 +393,16 @@ class HBox(QWidget):
 
 
 class FileSelection:
-    """Handle Load Image file dialog from File menu."""
-    # TODO: deprecate the functionality when all_at_once == False
-    # and make the default to be True
+    """Handle Load Image file dialog from File menu.
+
+    .. deprecated:: 7.9
+       Use `ginga.gw.Widgets.FileDialog` instead.
+    """
     def __init__(self, parent_w, all_at_once=False):
+        warnings.warn("FileSelection is deprecated and will be removed in a "
+                      "future version: use ginga.gw.Widgets.FileDialog "
+                      "(with set_mode('file' or 'files')) instead",
+                      DeprecationWarning, stacklevel=2)
         self.parent = parent_w
         self.all_at_once = all_at_once
         self.cb = None
@@ -455,8 +462,16 @@ class FileSelection:
 
 
 class DirectorySelection:
-    """Handle directory selection dialog."""
+    """Handle directory selection dialog.
+
+    .. deprecated:: 7.9
+       Use `ginga.gw.Widgets.FileDialog` instead.
+    """
     def __init__(self, parent_w):
+        warnings.warn("DirectorySelection is deprecated and will be removed in a "
+                      "future version: use ginga.gw.Widgets.FileDialog "
+                      "(with set_mode('directory')) instead",
+                      DeprecationWarning, stacklevel=2)
         self.parent = parent_w
         self.cb = None
 
@@ -483,8 +498,18 @@ class DirectorySelection:
 
 
 class SaveDialog(QtGui.QFileDialog):
+    """A dialog to choose a file to save to.
+
+    .. deprecated:: 7.9
+       Use `ginga.gw.Widgets.FileDialog` (with ``set_mode('save')``)
+       instead.
+    """
 
     def __init__(self, title=None, selectedfilter=None):
+        warnings.warn("SaveDialog is deprecated and will be removed in a "
+                      "future version: use ginga.gw.Widgets.FileDialog "
+                      "(with set_mode('save')) instead",
+                      DeprecationWarning, stacklevel=2)
         super().__init__()
 
         self.title = title

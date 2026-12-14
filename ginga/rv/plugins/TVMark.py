@@ -86,12 +86,6 @@ from ginga.GingaPlugin import LocalPlugin
 from ginga.gw import Widgets
 from ginga.misc import Bunch
 
-# Need this for API doc to build without warning
-try:
-    from ginga.gw.GwHelp import FileSelection
-except ImportError:
-    pass
-
 __all__ = ['TVMark']
 
 
@@ -283,8 +277,13 @@ class TVMark(LocalPlugin):
         self.gui_up = True
 
         # Initialize coordinates file selection dialog
-        self.cfilesel = FileSelection(self.fv.w.root.get_widget(),
-                                      all_at_once=True)
+        self.cfilesel = Widgets.FileDialog(title='Load coordinates file')
+        self.cfilesel.set_mode('files')
+        self.cfilesel.set_directory(os.getcwd())
+        for ext in ('txt', 'dat', 'fits'):
+            self.cfilesel.add_ext_filter('Table files', ext)
+        self.cfilesel.add_callback(
+            'activated', lambda w, paths: self.load_files(paths))
 
         # Populate table
         self.redo()
@@ -542,9 +541,7 @@ class TVMark(LocalPlugin):
     # TODO: Support more extensions?
     def load_coords_cb(self):
         """Activate file dialog to select coordinates file."""
-        self.cfilesel.popup('Load coordinates file', self.load_files,
-                            initialdir='.',
-                            filename='Table files (*.txt *.dat *.fits)')
+        self.cfilesel.popup()
 
     def set_coordtype_cb(self, w, val):
         """Toggle between RA/DEC or X/Y coordinates."""

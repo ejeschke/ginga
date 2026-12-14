@@ -687,15 +687,28 @@ class MultiDim(GingaPlugin.LocalPlugin):
 
             self.build_naxis(dims, image)
 
-    def save_slice_cb(self):
-        import matplotlib.pyplot as plt
+    def _save_dialog(self, title, category, ext, callback):
+        """Pop up a dialog to choose a file to save to (with extension
+        `ext`, which is added if needed) and call `callback` with it."""
+        def _chosen(w, paths):
+            target = paths[0]
+            if not target.endswith(ext):
+                target += ext
+            callback(target)
 
-        w = Widgets.SaveDialog(title='Save slice',
-                               selectedfilter='*.png')
-        target = w.get_path()
-        if target is None:
-            # save canceled
-            return
+        # (we keep the dialog, so it isn't deleted while it is up)
+        self._save_fs = Widgets.FileDialog(title=title)
+        self._save_fs.set_mode('save')
+        self._save_fs.add_ext_filter(category, ext)
+        self._save_fs.add_callback('activated', _chosen)
+        self._save_fs.popup()
+
+    def save_slice_cb(self):
+        self._save_dialog('Save slice', 'Image', '.png', self.save_slice)
+
+    def save_slice(self, target):
+        """Save the slice being shown as a PNG image to file `target`."""
+        import matplotlib.pyplot as plt
 
         with open(target, 'wb') as target_file:
             hival = self.fitsimage.get_cut_levels()[1]
@@ -720,11 +733,8 @@ class MultiDim(GingaPlugin.LocalPlugin):
 
         start, end = start - 1, end - 1
 
-        w = Widgets.SaveDialog(title='Save Movie',
-                               selectedfilter='*.avi')
-        target = w.get_path()
-        if target is not None:
-            self.save_movie(start, end, target)
+        self._save_dialog('Save Movie', 'Movie', '.avi',
+                          lambda target: self.save_movie(start, end, target))
 
     def save_movie(self, start, end, target_file):
         image = self.fitsimage.get_image()

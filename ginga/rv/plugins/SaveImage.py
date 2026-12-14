@@ -44,11 +44,6 @@ from ginga.gw import Widgets
 from ginga.misc import Bunch
 from ginga.util.iohelper import shorten_name
 
-try:
-    from ginga.gw.GwHelp import DirectorySelection
-except ImportError:  # This is needed for RTD to build
-    pass
-
 __all__ = ['SaveImage']
 
 
@@ -167,7 +162,9 @@ class SaveImage(GlobalPlugin):
         self.gui_up = True
 
         # Initialize directory selection dialog
-        self.dirsel = DirectorySelection(self.fv.w.root.get_widget())
+        self.dirsel = Widgets.FileDialog(title='Select directory')
+        self.dirsel.set_mode('directory')
+        self.dirsel.add_callback('activated', self._outdir_chosen_cb)
 
         # Generate initial listing
         self.update_channels()
@@ -301,8 +298,13 @@ class SaveImage(GlobalPlugin):
 
     def browse_outdir(self):
         """Browse for output directory."""
-        self.dirsel.popup(
-            'Select directory', self.w.outdir.set_text, initialdir=self.outdir)
+        if os.path.isdir(self.outdir):
+            self.dirsel.set_directory(self.outdir)
+        self.dirsel.popup()
+
+    def _outdir_chosen_cb(self, w, paths):
+        """An output directory was chosen with the 'Browse' button."""
+        self.w.outdir.set_text(paths[0])
         self.set_outdir()
 
     def set_outdir(self):

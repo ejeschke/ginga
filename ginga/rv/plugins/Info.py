@@ -780,14 +780,15 @@ class Info_Ginga_Plot(Info_Common):
 
         # This just defines the basename.
         # Extension has to be explicitly defined or things can get messy.
-        w = Widgets.SaveDialog(title='Save plot')
-        target = w.get_path()
-        if target is None:
-            # Save canceled
-            return
+        # (we keep the dialog, so it isn't deleted while it is up)
+        self._save_dialog = Widgets.FileDialog(title='Save plot')
+        self._save_dialog.set_mode('save')
+        self._save_dialog.add_callback(
+            'activated', lambda w, paths: self.save_plot_file(paths[0]))
+        self._save_dialog.popup()
 
-        plot_ext = self.settings.get('file_suffix', '.png')
-
+    def save_plot_file(self, target):
+        """Save the plot as a PNG image to file `target`."""
         try:
             self.plot_viewer.save_rgb_image_as_file(target, format='png')
 

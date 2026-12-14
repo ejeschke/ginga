@@ -9,7 +9,7 @@ import sys
 import logging
 
 from ginga.gtk3w.ImageViewGtk import CanvasView, ScrolledView
-from ginga.gtk3w import GtkHelp
+from ginga.gtk3w import Widgets
 from ginga.util.loader import load_data, handle_drop_event
 
 from gi.repository import Gtk
@@ -28,7 +28,10 @@ class FitsViewer:
         root.connect("delete_event", lambda w, e: self.quit(w))
         self.root = root
 
-        self.select = GtkHelp.FileSelection(root)
+        self.select = Widgets.FileDialog(title="Open FITS file")
+        self.select.set_mode('file')
+        self.select.add_callback('activated',
+                                 lambda w, paths: self.load_file(paths[0]))
         vbox = Gtk.VBox(spacing=2)
 
         # create the ginga viewer and configure it
@@ -80,7 +83,7 @@ class FitsViewer:
         self.root.set_title(filepath)
 
     def open_file(self, w):
-        self.select.popup("Open FITS file", self.load_file)
+        self.select.popup()
 
     def drop_file_cb(self, fitsimage, drop_event):
         handle_drop_event(fitsimage, drop_event)

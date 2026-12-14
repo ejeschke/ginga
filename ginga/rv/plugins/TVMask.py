@@ -69,12 +69,6 @@ from ginga.gw import Widgets
 from ginga.misc import Bunch
 from ginga.util.dp import masktorgb
 
-# Need this for API doc to build without warning
-try:
-    from ginga.gw.GwHelp import FileSelection
-except ImportError:
-    pass
-
 __all__ = ['TVMask']
 
 
@@ -199,8 +193,12 @@ class TVMask(LocalPlugin):
         self.gui_up = True
 
         # Initialize mask file selection dialog
-        self.mfilesel = FileSelection(self.fv.w.root.get_widget(),
-                                      all_at_once=True)
+        self.mfilesel = Widgets.FileDialog(title='Load mask image')
+        self.mfilesel.set_mode('files')
+        self.mfilesel.set_directory(os.getcwd())
+        self.mfilesel.add_ext_filter('FITS files', 'fits')
+        self.mfilesel.add_callback(
+            'activated', lambda w, paths: self.load_files(paths))
 
         # Populate table
         self.redo()
@@ -308,8 +306,7 @@ class TVMask(LocalPlugin):
 
     def load_mask_cb(self):
         """Activate file dialog to select mask image."""
-        self.mfilesel.popup('Load mask image', self.load_files,
-                            initialdir='.', filename='FITS files (*.fits)')
+        self.mfilesel.popup()
 
     def recreate_toc(self):
         self.logger.debug('Recreating table of contents...')

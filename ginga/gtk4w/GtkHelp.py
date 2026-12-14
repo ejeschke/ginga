@@ -4,6 +4,7 @@
 # This is open-source software licensed under a BSD license.
 # Please see the file LICENSE.txt for details.
 #
+import warnings
 import sys
 import os.path
 import math
@@ -1566,9 +1567,19 @@ class IndexDial(Dial):
 
 
 class FileSelection:
+    """A file selection dialog.
+
+    .. deprecated:: 7.9
+       Use `ginga.gw.Widgets.FileDialog` instead.
+    """
 
     def __init__(self, parent_w, action=Gtk.FileChooserAction.OPEN,
                  title="Select a file", all_at_once=False):
+        if not isinstance(self, DirectorySelection):
+            warnings.warn("FileSelection is deprecated and will be removed in a "
+                          "future version: use ginga.gw.Widgets.FileDialog "
+                          "(with set_mode('file' or 'files')) instead",
+                          DeprecationWarning, stacklevel=2)
         # TODO: deprecate the functionality when all_at_once == False
         # and make the default to be True
         self.parent = parent_w
@@ -1623,8 +1634,16 @@ class FileSelection:
 
 
 class DirectorySelection(FileSelection):
-    """Handle directory selection dialog."""
+    """Handle directory selection dialog.
+
+    .. deprecated:: 7.9
+       Use `ginga.gw.Widgets.FileDialog` instead.
+    """
     def __init__(self, parent_w):
+        warnings.warn("DirectorySelection is deprecated and will be removed in a "
+                      "future version: use ginga.gw.Widgets.FileDialog "
+                      "(with set_mode('directory')) instead",
+                      DeprecationWarning, stacklevel=2)
         super(DirectorySelection, self).__init__(
             parent_w, action=Gtk.FileChooserAction.SELECT_FOLDER,
             title="Select a directory")

@@ -9,6 +9,7 @@
 import sys
 
 from ginga.gtk3w import GtkHelp
+from ginga.gtk3w import Widgets
 from ginga.gtk3w.ImageViewGtk import CanvasView
 from ginga.canvas.CanvasObject import get_canvas_types
 from ginga import colors
@@ -33,7 +34,10 @@ class FitsViewer:
         root.set_border_width(2)
         root.connect("delete_event", lambda w, e: quit(w))
         self.root = root
-        self.select = GtkHelp.FileSelection(root)
+        self.select = Widgets.FileDialog(title=_("Open FITS file"))
+        self.select.set_mode('file')
+        self.select.add_callback('activated',
+                                 lambda w, paths: self.load_file(paths[0]))
 
         vbox = Gtk.VBox(spacing=2)
 
@@ -167,7 +171,7 @@ class FitsViewer:
         self.root.set_title(filepath)
 
     def open_file(self, w):
-        self.select.popup(_("Open FITS file"), self.load_file)
+        self.select.popup()
 
     def drop_file_cb(self, fitsimage, drop_event):
         handle_drop_event(fitsimage, drop_event)

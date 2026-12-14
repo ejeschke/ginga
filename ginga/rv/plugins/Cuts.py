@@ -1074,13 +1074,17 @@ class Cuts(GingaPlugin.LocalPlugin):
 
         # This just defines the basename.
         # Extension has to be explicitly defined or things can get messy.
-        w = Widgets.SaveDialog(title='Save {0} data'.format(mode))
-        filename = w.get_path()
+        # (we keep the dialog, so it isn't deleted while it is up)
+        self._save_dialog = Widgets.FileDialog(
+            title='Save {0} data'.format(mode))
+        self._save_dialog.set_mode('save')
+        self._save_dialog.add_callback(
+            'activated', lambda w, paths: self._save_data(mode, paths[0]))
+        self._save_dialog.popup()
 
-        if filename is None:
-            # user canceled dialog
-            return
-
+    def _save_data(self, mode, filename):
+        """Save the figure and the plot data of `mode` ('cuts' or 'slit'),
+        to files with base name `filename`."""
         # TODO: This can be a user preference?
         fig_dpi = 100
 

@@ -449,12 +449,16 @@ class PlotTable(LocalPlugin):
 
         # This just defines the basename.
         # Extension has to be explicitly defined or things can get messy.
-        w = Widgets.SaveDialog(title='Save plot')
-        target = w.get_path()
-        if target is None:
-            # Save canceled
-            return
+        # (we keep the dialog, so it isn't deleted while it is up)
+        self._save_dialog = Widgets.FileDialog(title='Save plot')
+        self._save_dialog.set_mode('save')
+        self._save_dialog.add_callback(
+            'activated', lambda w, paths: self.save_plot_file(paths[0]))
+        self._save_dialog.popup()
 
+    def save_plot_file(self, target):
+        """Save the plot to file `target` (adding the extension of the
+        'file_suffix' setting if it has none)."""
         plot_ext = self.settings.get('file_suffix', '.png')
 
         if not target.endswith(plot_ext):

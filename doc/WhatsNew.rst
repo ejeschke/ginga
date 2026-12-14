@@ -4,6 +4,23 @@ What's New
 
 since 7.8.0 (unreleased)
 ========================
+- The older file dialog helpers are deprecated in favor of the widgets'
+  ``FileDialog`` (``set_mode()`` 'file', 'files', 'save' or 'directory'),
+  which works with every widget set: ``FileSelection`` and
+  ``DirectorySelection`` (in ``QtHelp`` and ``GtkHelp``, and so
+  ``ginga.gw.GwHelp``) and ``SaveDialog`` (in the qt, gtk3 and gtk4
+  ``Widgets``).  They still work, with a ``DeprecationWarning``.  The
+  plugins that used them use ``FileDialog`` instead, so their file
+  dialogs now also work with the web (pg) widget set and GTK 4: saving in
+  ``Cuts``, ``MultiDim``, ``PlotTable`` and ``Info`` (plots), loading
+  files in ``TVMark`` and ``TVMask``, and choosing the output folder in
+  ``SaveImage``.  (Typing a wildcard as the file name in ``TVMark`` and
+  ``TVMask`` to load several files no longer works: select them in the
+  dialog instead.)
+- The web (pg) widget set's ``FileDialog`` takes a ``mode`` argument, and
+  needs pgwidgets-python 0.5.1 or later, whose file browser chooses the
+  folder being shown in "directory" mode and labels its OK button by the
+  mode.
 - ``ScreenShot`` has a "Browse" button to choose the folder to save the
   snap in (issue #446).
 - A ``FileDialog`` in "directory" mode works in GTK 4 (it used a GTK 3
