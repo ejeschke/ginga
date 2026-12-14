@@ -4,6 +4,17 @@ What's New
 
 since 7.8.0 (unreleased)
 ========================
+- The GTK 4 widget set no longer uses the widgets that GTK 4.10
+  deprecated.  ``FileDialog`` and ``ColorDialog`` are GTK's own dialogs
+  (``Gtk.FileDialog`` and ``Gtk.ColorDialog``), which may be the desktop's
+  native ones, rather than ginga dialogs holding a ``Gtk.FileChooser`` or
+  ``Gtk.ColorChooser`` widget; they no longer need a ginga
+  ``Application``, which the GTK 4 ``example2`` didn't have, so it failed
+  to start.  ``ColorDialog`` no longer calls 'pick'.  ``ComboBox`` is a
+  ``Gtk.DropDown`` or, if editable, an entry with a button that pops up
+  the list; like the Qt one, it shows the first item as soon as there is
+  one.  ``GtkHelp.ComboBox`` and ``GtkHelp.combo_box_new_text()`` are
+  deprecated: use ``ComboBox`` or a ``Gtk.DropDown``.
 - In GTK, ``set_font()`` sets the font with CSS, since GTK 3 deprecates
   ``Gtk.Widget.modify_font()`` and GTK 4 doesn't have it, so in GTK 4 it
   now works for a label, a text entry, a text area and the title of a

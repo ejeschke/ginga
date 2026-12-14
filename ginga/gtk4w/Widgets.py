@@ -773,151 +773,201 @@ class Button(WidgetBase):
 
 
 class ComboBox(WidgetBase):
+    """A drop-down list of strings, which may also take typed text.
+
+    ``Gtk.ComboBox`` and its ``Gtk.ListStore`` model are deprecated (GTK
+    4.10), so the list is a ``Gtk.StringList``, shown by a ``Gtk.DropDown``
+    or, if the combo box is editable, by an entry with a button that pops up
+    the list.  'activated' is called (with the index) only for a choice of
+    the user's: when an item is picked, or ENTER is pressed in the entry.
+    """
     def __init__(self, editable=False):
         super(ComboBox, self).__init__()
 
-        cb = GtkHelp.ComboBox(has_entry=editable)
-        liststore = Gtk.ListStore(GObject.TYPE_STRING)
-        cb.set_model(liststore)
-        cell = Gtk.CellRendererText()
-        cb.pack_start(cell, True)
-        cb.add_attribute(cell, 'text', 0)
-        if editable:
-            cb.set_entry_text_column(0)
+        self.model = Gtk.StringList()
+        self.editable = editable
+        self._dropdown_limit = 0
+        # >0 while we change the selection or the items ourselves
+        self._quiet = 0
+
+        if not editable:
+            dd = Gtk.DropDown(model=self.model)
+            dd.connect('notify::selected', self._selected_cb)
+            self.widget = dd
+            self.entry = None
+            self._popover = _find_child(dd, Gtk.Popover)
+        else:
+            box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+            box.add_css_class('linked')
+            self.entry = Gtk.Entry(hexpand=True)
             # ENTER in the entry commits the typed value (see
             # _entry_activate_cb); typing alone must not fire 'activated'
-            cb.get_child().connect('activate', self._entry_activate_cb)
-        self.widget = cb
-        self.widget.sconnect('changed', self._cb_redirect)
+            self.entry.connect('activate', self._entry_activate_cb)
+            box.append(self.entry)
+
+            listbox = Gtk.ListBox()
+            listbox.set_selection_mode(Gtk.SelectionMode.NONE)
+            listbox.set_activate_on_single_click(True)
+            listbox.bind_model(self.model, self._make_row)
+            listbox.connect('row-activated', self._row_activated_cb)
+            sw = Gtk.ScrolledWindow()
+            sw.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+            sw.set_propagate_natural_height(True)
+            sw.set_child(listbox)
+            self._popover = Gtk.Popover()
+            self._popover.set_child(sw)
+            btn = Gtk.MenuButton()
+            btn.set_popover(self._popover)
+            box.append(btn)
+            self.widget = box
+
+        if self._popover is not None:
+            # (applied when the list is shown, since the items may change)
+            self._popover.connect('show', self._apply_dropdown_limit)
 
         self.enable_callback('activated')
 
-    def _cb_redirect(self, widget):
-        idx = widget.get_active()
-        # Only fire on a real selection.  For an editable combo box, typing
-        # in the entry also emits 'changed' but leaves the active index at
-        # -1; ENTER there is handled by _entry_activate_cb.
+    def _make_row(self, item):
+        label = Gtk.Label(label=item.get_string())
+        label.set_xalign(0.0)
+        return label
+
+    def _selected_cb(self, dd, pspec):
+        if self._quiet > 0:
+            return
+        idx = self.get_index()
         if idx >= 0:
             self.make_callback('activated', idx)
 
+    def _row_activated_cb(self, listbox, row):
+        idx = row.get_index()
+        self._popover.popdown()
+        self.entry.set_text(self.get_alpha(idx))
+        self.make_callback('activated', idx)
+
     def _entry_activate_cb(self, entry):
         # ENTER in the editable entry commits the typed value: resolve it to
-        # a model index, appending it (like the Qt backend) if it is a new
+        # an index, appending it (like the Qt backend) if it is a new
         # value, so the index reported to 'activated' is valid and
-        # consistent with get_text()/get_index().  set_active() masks its
-        # own 'changed' (GtkHelp.ComboBox), so this does not re-enter
-        # _cb_redirect.
+        # consistent with get_text()/get_index().
         idx = self.get_index()
         if idx < 0:
             self.append_text(entry.get_text())
-            idx = len(self.widget.get_model()) - 1
-        self.widget.set_active(idx)
+            idx = self.model.get_n_items() - 1
         self.make_callback('activated', idx)
 
+    def _strings(self):
+        return [self.model.get_string(i)
+                for i in range(self.model.get_n_items())]
+
+    def _splice(self, idx, n_remove, texts):
+        # change the items without calling 'activated' for a drop-down's
+        # change of selection
+        self._quiet += 1
+        try:
+            self.model.splice(idx, n_remove, texts)
+        finally:
+            self._quiet -= 1
+
     def insert_alpha(self, text):
-        model = self.widget.get_model()
-        tup = (text, )
-        j = 0
-        for i in range(len(model)):
-            j = i
-            if model[i][0] > text:
-                model.insert(j, tup)
+        strings = self._strings()
+        for i, s in enumerate(strings):
+            if s > text:
+                self._splice(i, 0, [text])
                 return
-        model.insert(j + 1, tup)
+        self._splice(len(strings), 0, [text])
 
     def append_text(self, text):
-        model = self.widget.get_model()
-        tup = (text, )
-        idx = len(model)
-        model.insert(idx, tup)
+        self._splice(self.model.get_n_items(), 0, [text])
+
+    def insert_text(self, idx, text):
+        self._splice(idx, 0, [text])
 
     def set_dropdown_limit(self, numitems):
         """Show at most `numitems` items at a time in the drop-down list,
         which scrolls to show the rest (0: no limit)."""
         self._dropdown_limit = numitems
-        if not getattr(self, '_dropdown_cb', False):
-            # (applied when the list is shown, since the items may change)
-            self.widget.connect('notify::popup-shown',
-                                self._apply_dropdown_limit)
-            self._dropdown_cb = True
 
-    def _apply_dropdown_limit(self, widget, pspec):
-        if not widget.get_property('popup-shown'):
-            return
-        # the list is in a scrolled window in the combo box's popover, as
-        # tall as the window allows
-        sw = _find_child(widget, Gtk.ScrolledWindow)
-        numrows = len(widget.get_model())
+    def _apply_dropdown_limit(self, popover):
+        # the list is in a scrolled window in the popover, which takes the
+        # height of its content, up to this
+        sw = _find_child(popover, Gtk.ScrolledWindow)
+        numrows = self.model.get_n_items()
         if sw is None or numrows == 0:
             return
-        # (the scrolled window takes the height of its content, up to this)
         if self._dropdown_limit <= 0 or numrows <= self._dropdown_limit:
             sw.set_max_content_height(-1)
             return
-        height = sw.get_child().measure(Gtk.Orientation.VERTICAL, -1)[1]
-        sw.set_max_content_height(height * self._dropdown_limit // numrows)
-
-    def insert_text(self, idx, text):
-        model = self.widget.get_model()
-        tup = (text, )
-        model.insert(idx, tup)
+        lst = sw.get_child()
+        if isinstance(lst, Gtk.Viewport):
+            lst = lst.get_child()
+        # the height of a row, from the first one (a list view makes rows
+        # only for those that are shown)
+        row = lst.get_first_child()
+        if row is None:
+            return
+        height = row.measure(Gtk.Orientation.VERTICAL, -1)[1]
+        if height <= 0:
+            return
+        sw.set_max_content_height(height * self._dropdown_limit)
 
     def delete_alpha(self, text):
-        model = self.widget.get_model()
-        for i in range(len(model)):
-            if model[i][0] == text:
-                del model[i]
-                return
+        strings = self._strings()
+        if text in strings:
+            self._splice(strings.index(text), 1, [])
 
     def get_alpha(self, idx):
-        model = self.widget.get_model()
-        text = model[idx][0]
+        text = self.model.get_string(idx)
+        if text is None:
+            raise IndexError(f"no item at index {idx}")
         return text
 
     def clear(self):
-        model = self.widget.get_model()
-        model.clear()
-        if self.widget.get_has_entry():
-            entry = self.widget.get_entry()
-            entry.set_text('')
+        self._splice(0, self.model.get_n_items(), [])
+        if self.entry is not None:
+            self.entry.set_text('')
 
     def set_text(self, text):
-        model = self.widget.get_model()
-        for i in range(len(model)):
-            if model[i][0] == text:
-                self.widget.set_active(i)
-                return
-
-        if self.widget.get_has_entry():
-            entry = self.widget.get_child()
-            entry.set_text(text)
+        strings = self._strings()
+        if text in strings:
+            self.set_index(strings.index(text))
+        elif self.entry is not None:
+            self.entry.set_text(text)
 
     # to be deprecated someday
     show_text = set_text
 
     def set_index(self, index):
-        self.widget.set_active(index)
+        if self.entry is not None:
+            self.entry.set_text(self.get_alpha(index))
+            return
+        self._quiet += 1
+        try:
+            self.widget.set_selected(index)
+        finally:
+            self._quiet -= 1
 
     def get_index(self):
-        if self.widget.get_has_entry():
+        if self.entry is not None:
             # Return the index of the item matching the current (possibly
             # typed) text, or -1 if it is not one of the offerings -- e.g. a
             # new value typed but not committed with ENTER.
-            text = self.get_text()
-            model = self.widget.get_model()
-            for i in range(len(model)):
-                if model[i][0] == text:
-                    return i
-            return -1
+            strings = self._strings()
+            text = self.entry.get_text()
+            return strings.index(text) if text in strings else -1
 
-        return self.widget.get_active()
+        idx = self.widget.get_selected()
+        if idx == Gtk.INVALID_LIST_POSITION:
+            return -1
+        return idx
 
     def get_text(self):
-        if self.widget.get_has_entry():
-            entry = self.widget.get_child()
-            return entry.get_text()
+        if self.entry is not None:
+            return self.entry.get_text()
 
         idx = self.get_index()
+        if idx < 0:
+            return ''
         return self.get_alpha(idx)
 
 
@@ -3723,42 +3773,54 @@ class MessageDialog(Dialog):
         vbox.add_widget(tw)
 
 
-class ColorDialog(Dialog):
-    """A color selection dialog."""
-    def __init__(self, title='', initial_color='blue',
-                 parent=None, modal=False, auto_close=True):
-        buttons = [("Cancel", 0), ("OK", 1)]
-        Dialog.__init__(self, title=title, buttons=buttons,
-                        parent=parent, modal=modal)
+def _get_parent_window(parent):
+    """The window to put a dialog of GTK's over: that of `parent` (a ginga
+    or a GTK widget), or else our active window, if there is one."""
+    if parent is not None:
+        if not isinstance(parent, Gtk.Widget):
+            parent = parent.get_widget()
+        if parent is not None:
+            root = parent.get_root()
+            if isinstance(root, Gtk.Window):
+                return root
+    windows = [w for w in Gtk.Window.list_toplevels()
+               if isinstance(w, Gtk.Window) and w.get_visible()]
+    for window in windows:
+        if window.is_active():
+            return window
+    return windows[0] if len(windows) > 0 else None
 
-        self.chooser = Gtk.ColorChooserWidget()
-        self.chooser.set_use_alpha(False)
-        vbox = self.get_content_area()
-        vbox.add_widget(wrap(self.chooser), stretch=1)
+
+class ColorDialog(Callback.Callbacks):
+    """A color selection dialog.
+
+    This is GTK's own color dialog (``Gtk.ColorDialog``, which replaces the
+    ``Gtk.ColorChooser`` widgets that GTK 4.10 deprecated); it is a window
+    of its own rather than a widget.
+    """
+    def __init__(self, title='', initial_color='blue',
+                 parent=None, modal=True, auto_close=True):
+        super().__init__()
+        self.parent = parent
+        self.dialog = Gtk.ColorDialog(title=title, modal=modal,
+                                      with_alpha=False)
+        # NOTE: GTK's dialog always closes when a color is chosen
+        self.auto_close = auto_close
+        self._cancellable = None
 
         self.set_color(initial_color)
-        self.chooser.connect('color_activated', self._cb_changed)
 
-        self._chosen_color = self.get_color(format='tuple')
-        self.auto_close = auto_close
-
-        # TODO: pick callback does not currently work
+        # NOTE: GTK's dialog reports only the color chosen, so 'pick'
+        # is never called
         for name in ['activated', 'pick']:
             self.enable_callback(name)
 
-    def _cb_redirect(self, val):
-        if self.auto_close:
-            self.widget.set_visible(False)
-        if val == 0:
-            # Cancel
-            return
-        gc = self.chooser.get_rgba()
-        self._chosen_color = (gc.red, gc.green, gc.blue, gc.alpha)
-        self.make_callback('activated', self._chosen_color)
+    def get_widget(self):
+        # there is no widget: GTK makes the window when it is shown
+        return None
 
-    def _cb_changed(self, *args):
-        gc = self.chooser.get_rgba()
-        self.make_callback('pick', (gc.red, gc.green, gc.blue, gc.alpha))
+    def set_title(self, title):
+        self.dialog.set_title(title)
 
     def get_color(self, format='tuple'):
         if format == 'tuple':
@@ -3770,52 +3832,74 @@ class ColorDialog(Dialog):
     def set_color(self, color):
         (r, g, b) = colors.resolve_color(color)
         self._chosen_color = (r, g, b)
-        g_color = Gdk.RGBA(r, g, b, 1.0)
-        self.chooser.set_rgba(g_color)
+
+    def popup(self, parent=None):
+        window = _get_parent_window(self.parent if parent is None else parent)
+        r, g, b = self._chosen_color[:3]
+        self._cancellable = Gio.Cancellable()
+        self.dialog.choose_rgba(window, Gdk.RGBA(r, g, b, 1.0),
+                                self._cancellable, self._done_cb)
+
+    def show(self):
+        self.popup()
+
+    def hide(self):
+        # close the dialog, if it is showing, as if cancelled
+        if self._cancellable is not None:
+            self._cancellable.cancel()
+            self._cancellable = None
+
+    def _done_cb(self, dialog, result):
+        self._cancellable = None
+        try:
+            gc = dialog.choose_rgba_finish(result)
+
+        except GLib.Error:
+            # cancelled or dismissed
+            return
+
+        if gc is None:
+            return
+        self._chosen_color = (gc.red, gc.green, gc.blue, gc.alpha)
+        self.make_callback('activated', self._chosen_color)
 
 
-class FileDialog(Dialog):
-    """A file/directory selection dialog."""
-    def __init__(self, title='', parent=None, modal=False, auto_close=True):
-        buttons = [("Cancel", 0), ("OK", 1)]
-        Dialog.__init__(self, title=title, buttons=buttons,
-                        parent=parent, modal=modal)
+class FileDialog(Callback.Callbacks):
+    """A file/directory selection dialog.
 
-        self.widget.set_size_request(600, 600)
-        self.chooser = Gtk.FileChooserWidget()
-        # TODO: FileChooserWidget is deprecated in Gtk 4.10
-        # TODO: file-activated signal is no longer supported in Gtk4
-        # self.chooser.connect('file-activated', self._cb_redirect2)
-
-        vbox = self.get_content_area()
-        vbox.add_widget(wrap(self.chooser), stretch=1)
-
+    This is GTK's own file dialog (``Gtk.FileDialog``, which replaces the
+    ``Gtk.FileChooser`` widgets that GTK 4.10 deprecated), so it may be the
+    desktop's native one; it is a window of its own rather than a widget.
+    """
+    def __init__(self, title='', parent=None, modal=True, auto_close=True):
+        super().__init__()
+        self.parent = parent
+        self.dialog = Gtk.FileDialog(title=title, modal=modal)
         self.filter_dict = dict()
+        # NOTE: GTK's dialog always closes when one is chosen
         self.auto_close = auto_close
         self.mode = 'file'
+        self._cancellable = None
+
+        self.enable_callback('activated')
+
+    def get_widget(self):
+        # there is no widget: GTK makes the window when it is shown
+        return None
+
+    def set_title(self, title):
+        self.dialog.set_title(title)
 
     def set_mode(self, mode):
+        if mode not in ('file', 'files', 'save', 'directory'):
+            raise ValueError(f"bad mode: '{mode}'; should be one of "
+                             "'file', 'files', 'save' or 'directory'")
         self.mode = mode
-        if mode == 'save':
-            self.chooser.set_action(Gtk.FileChooserAction.SAVE)
-            self.chooser.set_select_multiple(False)
-        elif mode == 'file':
-            self.chooser.set_action(Gtk.FileChooserAction.OPEN)
-            self.chooser.set_select_multiple(False)
-        elif mode == 'files':
-            self.chooser.set_action(Gtk.FileChooserAction.OPEN)
-            self.chooser.set_select_multiple(True)
-        elif mode == 'directory':
-            # NOTE: GTK 4 has no CREATE_FOLDER action (its chooser can make
-            # a new folder in this one)
-            self.chooser.set_action(Gtk.FileChooserAction.SELECT_FOLDER)
-            self.chooser.set_select_multiple(False)
 
     def set_directory(self, path):
         if not os.path.isdir(path):
             raise ValueError(f"{path} does not seem to be an existing directory")
-        g_dir = Gio.File.new_for_path(path)
-        self.chooser.set_current_folder(g_dir)
+        self.dialog.set_initial_folder(Gio.File.new_for_path(path))
 
     def set_filename(self, path):
         if os.path.isdir(path):
@@ -3825,17 +3909,13 @@ class FileDialog(Dialog):
         if len(_dir) > 0:
             if not os.path.isdir(_dir):
                 raise ValueError(f"{_dir} does not seem to be an existing directory")
-            g_dir = Gio.File.new_for_path(_dir)
-            self.chooser.set_current_folder(g_dir)
-        # TODO: set_file() does not work as expected, even if file exists
-        self.chooser.set_current_name(filename)
+            self.dialog.set_initial_folder(Gio.File.new_for_path(_dir))
+        self.dialog.set_initial_name(filename)
 
     def clear_filters(self):
         self.filter_dict = dict()
-        filt = Gtk.FileFilter()
-        filt.set_name("All files (*.*)")
-        filt.add_pattern("*")
-        self.chooser.set_filter(filt)
+        self.dialog.set_filters(None)
+        self.dialog.set_default_filter(None)
 
     def add_ext_filter(self, category, file_ext):
         exts = self.filter_dict.setdefault(category, [])
@@ -3843,37 +3923,77 @@ class FileDialog(Dialog):
             file_ext = '.' + file_ext
         exts.append(f"*{file_ext}")
 
+        # one filter for all the categories (the one shown at first), then
+        # one for each, then one for all files
         filt = Gtk.FileFilter()
         res = []
+        filters = Gio.ListStore.new(Gtk.FileFilter)
         for category, exts in self.filter_dict.items():
             res.append(f"{category} ({','.join(list(exts))})")
+            filt_c = Gtk.FileFilter()
+            filt_c.set_name(f"{category} ({','.join(list(exts))})")
             for ext in exts:
                 filt.add_pattern(ext)
+                filt_c.add_pattern(ext)
+            filters.append(filt_c)
         filt.set_name(", ".join(res))
-        self.chooser.set_filter(filt)
+        if len(self.filter_dict) > 1:
+            filters.insert(0, filt)
+        else:
+            filt = filters.get_item(0)
+        filt_all = Gtk.FileFilter()
+        filt_all.set_name("All files (*)")
+        filt_all.add_pattern("*")
+        filters.append(filt_all)
+        self.dialog.set_filters(filters)
+        self.dialog.set_default_filter(filt)
 
-    def _cb_redirect(self, w, val):
-        if self.auto_close:
-            self.widget.set_visible(False)
-        if val == 0:
-            # Cancel
+    def popup(self, parent=None):
+        window = _get_parent_window(self.parent if parent is None
+                                    else parent)
+        self._cancellable = Gio.Cancellable()
+        if self.mode == 'files':
+            self.dialog.open_multiple(window, self._cancellable,
+                                      self._done_cb, 'open_multiple_finish')
+        elif self.mode == 'save':
+            self.dialog.save(window, self._cancellable, self._done_cb,
+                             'save_finish')
+        elif self.mode == 'directory':
+            self.dialog.select_folder(window, self._cancellable,
+                                      self._done_cb, 'select_folder_finish')
+        else:
+            self.dialog.open(window, self._cancellable, self._done_cb,
+                             'open_finish')
+
+    def show(self):
+        self.popup()
+
+    def hide(self):
+        # close the dialog, if it is showing, as if cancelled
+        if self._cancellable is not None:
+            self._cancellable.cancel()
+            self._cancellable = None
+
+    def _done_cb(self, dialog, result, finish):
+        self._cancellable = None
+        try:
+            res = getattr(dialog, finish)(result)
+
+        except GLib.Error:
+            # cancelled or dismissed
             return
-        paths = [g_file.get_path() for g_file in self.chooser.get_files()]
-        if len(paths) == 0 and self.mode == 'directory':
-            # no folder selected in the list: the one being shown
-            g_dir = self.chooser.get_current_folder()
-            if g_dir is not None:
-                paths = [g_dir.get_path()]
+
+        if res is None:
+            return
+        if isinstance(res, Gio.File):
+            g_files = [res]
+        else:
+            # a list model of them
+            g_files = [res.get_item(i) for i in range(res.get_n_items())]
+        paths = [g_file.get_path() for g_file in g_files]
+        paths = [path for path in paths if path is not None]
         if len(paths) > 0:
             self.make_callback('activated', paths)
-
-    # def _cb_redirect2(self, widget, user_data):
-    #     # double-click on a file, or pressed ENTER
-    #     paths = [g_file.get_path() for g_file in self.chooser.get_files()]
-    #     if self.auto_close:
-    #         self.widget.hide()
-    #     if len(paths) > 0:
-    #         self.make_callback('activated', paths)
 
 
 class SaveDialog:

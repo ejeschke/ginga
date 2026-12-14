@@ -109,25 +109,16 @@ class FitsViewer:
             hbox.set_margin_top(4)
             hbox.set_margin_bottom(4)
 
-            wdrawtype = GtkHelp.combo_box_new_text()
-            index = 0
-            for name in self.drawtypes:
-                wdrawtype.insert_text(index, name)
-                index += 1
+            wdrawtype = Gtk.DropDown.new_from_strings(self.drawtypes)
             index = self.drawtypes.index('rectangle')
-            wdrawtype.set_active(index)
-            wdrawtype.connect('changed', self.set_drawparams)
+            wdrawtype.set_selected(index)
+            wdrawtype.connect('notify::selected', self.set_drawparams)
             self.wdrawtype = wdrawtype
 
-            wdrawcolor = GtkHelp.combo_box_new_text()
-            index = 0
-            for name in self.drawcolors:
-                wdrawcolor.insert_text(index, name)
-                index += 1
-
+            wdrawcolor = Gtk.DropDown.new_from_strings(self.drawcolors)
             index = self.drawcolors.index('lightblue')
-            wdrawcolor.set_active(index)
-            wdrawcolor.connect('changed', self.set_drawparams)
+            wdrawcolor.set_selected(index)
+            wdrawcolor.connect('notify::selected', self.set_drawparams)
             self.wdrawcolor = wdrawcolor
 
             wfill = GtkHelp.CheckButton(label=_tr("Fill"))
@@ -169,12 +160,12 @@ class FitsViewer:
     def get_widget(self):
         return self.root
 
-    def set_drawparams(self, w):
+    def set_drawparams(self, w, *args):
         if not self.gui_up:
             return
-        index = self.wdrawtype.get_active()
+        index = self.wdrawtype.get_selected()
         kind = self.drawtypes[index]
-        index = self.wdrawcolor.get_active()
+        index = self.wdrawcolor.get_selected()
         fill = self.wfill.get_active()
         alpha = self.walpha.get_value()
 

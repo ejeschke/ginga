@@ -195,7 +195,17 @@ class Scale(WidgetMask, Gtk.Scale):
 
 
 class ComboBox(WidgetMask, Gtk.ComboBox):
+    """A ``Gtk.ComboBox`` whose 'changed' can be masked.
+
+    .. deprecated:: 7.9
+       ``Gtk.ComboBox`` is deprecated in GTK 4.10: use
+       ``ginga.gw.Widgets.ComboBox`` or a ``Gtk.DropDown`` instead.
+    """
     def __init__(self, *args, **kwdargs):
+        warnings.warn("GtkHelp.ComboBox is deprecated and will be removed "
+                      "in a future version: use ginga.gw.Widgets.ComboBox "
+                      "or a Gtk.DropDown instead",
+                      DeprecationWarning, stacklevel=2)
         WidgetMask.__init__(self)
         Gtk.ComboBox.__init__(self, *args, **kwdargs)
 
@@ -1731,8 +1741,22 @@ class Timer(Callback.Callbacks):
 
 
 def combo_box_new_text():
+    """A `ComboBox` of strings.
+
+    .. deprecated:: 7.9
+       ``Gtk.ComboBox`` is deprecated in GTK 4.10: use
+       ``ginga.gw.Widgets.ComboBox`` or ``Gtk.DropDown.new_from_strings()``
+       instead.
+    """
+    warnings.warn("combo_box_new_text is deprecated and will be removed "
+                  "in a future version: use ginga.gw.Widgets.ComboBox "
+                  "or Gtk.DropDown.new_from_strings() instead",
+                  DeprecationWarning, stacklevel=2)
     liststore = Gtk.ListStore(GObject.TYPE_STRING)
-    combobox = ComboBox()
+    with warnings.catch_warnings():
+        # (warned about above)
+        warnings.simplefilter('ignore', DeprecationWarning)
+        combobox = ComboBox()
     combobox.set_model(liststore)
     cell = Gtk.CellRendererText()
     combobox.pack_start(cell, True)
