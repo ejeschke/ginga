@@ -33,6 +33,7 @@ from gi.repository import GdkPixbuf
 from gi.repository import GLib
 from gi.repository import Gio
 from gi.repository import GObject
+from gi.repository import Pango
 
 __all__ = ['WidgetError', 'Widget', 'WidgetBase', 'TextEntry', 'TextEntrySet',
            'TextArea', 'Label', 'HSeparator', 'VSeparator',
@@ -316,8 +317,7 @@ class TextEntry(WidgetBase):
     def set_font(self, font, size=10):
         if isinstance(font, str):
             font = self.get_font(font, size)
-        # TODO
-        #self.widget.modify_font(font)
+        GtkHelp.set_widget_font(self.widget, font)
 
     def set_length(self, numchars):
         # this only sets the visible length of the widget
@@ -362,8 +362,7 @@ class TextEntrySet(WidgetBase):
     def set_font(self, font, size=10):
         if isinstance(font, str):
             font = self.get_font(font, size)
-        # TODO
-        #self.widget.modify_font(font)
+        GtkHelp.set_widget_font(self.widget, font)
 
     def set_length(self, numchars):
         # self.widget.set_width_chars(numchars)
@@ -455,8 +454,7 @@ class TextArea(WidgetBase):
     def set_font(self, font, size=10):
         if isinstance(font, str):
             font = self.get_font(font, size)
-        # TODO
-        #self.tw.modify_font(font)
+        GtkHelp.set_widget_font(self.tw, font)
 
     def set_wrap(self, kind):
         d = {'none': Gtk.WrapMode.NONE,
@@ -603,8 +601,7 @@ class Label(WidgetBase):
     def set_font(self, font, size=10):
         if isinstance(font, str):
             font = self.get_font(font, size)
-        # TODO
-        #self.label.modify_font(font)
+        GtkHelp.set_widget_font(self.label, font)
 
     def set_color(self, fg=None, bg=None):
         if bg is not None:
@@ -1278,28 +1275,25 @@ class StatusBar(WidgetBase):
     def __init__(self):
         super(StatusBar, self).__init__()
 
-        sbar = Gtk.Statusbar()
-        self.ctx_id = None
+        # NOTE: Gtk.Statusbar is deprecated (GTK 4.10), and we show only
+        # one message at a time anyway: a label, padded like a status bar
+        sbar = Gtk.Label(label='')
+        sbar.set_xalign(0.0)
+        sbar.set_ellipsize(Pango.EllipsizeMode.END)
+        sbar.set_single_line_mode(True)
+        sbar.set_margin_start(6)
+        sbar.set_margin_end(6)
+        sbar.set_margin_top(2)
+        sbar.set_margin_bottom(2)
         self.widget = sbar
         self.statustask = None
 
     def clear_message(self):
         self.statustask = None
-        if self.ctx_id is not None:
-            try:
-                self.widget.remove_all(self.ctx_id)
-            except Exception:
-                pass
-            self.ctx_id = None
+        self.widget.set_text('')
 
     def set_message(self, msg_str, duration=10.0):
-        try:
-            if self.ctx_id is not None:
-                self.widget.remove_all(self.ctx_id)
-        except Exception:
-            pass
-        self.ctx_id = self.widget.get_context_id('status')
-        self.widget.push(self.ctx_id, msg_str)
+        self.widget.set_text(msg_str)
 
         # remove message in about `duration` seconds
         if self.statustask is not None:
@@ -2210,8 +2204,10 @@ class Frame(ContainerBase):
     def set_font(self, font, size=10):
         if isinstance(font, str):
             font = self.get_font(font, size)
-        # TODO: GTK4 removed modify_font(); title font styling needs CSS
-        # (see Label.set_font)
+        # (on the title label only: the contents would inherit it)
+        lbl = self.widget.get_label_widget()
+        if lbl is not None:
+            GtkHelp.set_widget_font(lbl, font)
 
 
 class Expander(ContainerBase):
@@ -2246,8 +2242,10 @@ class Expander(ContainerBase):
     def set_font(self, font, size=10):
         if isinstance(font, str):
             font = self.get_font(font, size)
-        # TODO: GTK4 removed modify_font(); title font styling needs CSS
-        # (see Label.set_font)
+        # (on the title label only: the contents would inherit it)
+        lbl = self.widget.get_label_widget()
+        if lbl is not None:
+            GtkHelp.set_widget_font(lbl, font)
 
 
 class TabWidget(TabDnDMixin, ContainerBase):

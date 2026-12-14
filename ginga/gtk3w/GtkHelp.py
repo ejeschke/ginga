@@ -1919,6 +1919,50 @@ def _gtk_has_family(family):
         return False
 
 
+def font_css_declarations(font_desc):
+    """Return CSS declarations (a str) for the font of a
+    `Pango.FontDescription` (e.g. from `get_font`)."""
+    decls = []
+    # (get_font quotes the family, and Pango keeps the quotes)
+    family = (font_desc.get_family() or '').strip().strip('"\'')
+    if family:
+        decls.append(f"font-family: {font_asst.get_css_family_list(family)};")
+    size = font_desc.get_size()
+    if size > 0:
+        if font_desc.get_size_is_absolute():
+            decls.append(f"font-size: {size / Pango.SCALE:g}px;")
+        else:
+            decls.append(f"font-size: {size / Pango.SCALE:g}pt;")
+    style = {Pango.Style.ITALIC: 'italic',
+             Pango.Style.OBLIQUE: 'oblique'}.get(font_desc.get_style(),
+                                                 'normal')
+    decls.append(f"font-style: {style};")
+    decls.append(f"font-weight: {int(font_desc.get_weight())};")
+    return ' '.join(decls)
+
+
+def set_widget_font(widget, font_desc):
+    """Set the font of `widget` (and of the children that inherit it, e.g.
+    the label of a button) to a `Pango.FontDescription`, or back to the
+    theme's if it is None.
+
+    This replaces the deprecated ``Gtk.Widget.modify_font()``: a CSS
+    provider on the widget's own style context.
+    """
+    ctx = widget.get_style_context()
+    old = getattr(widget, '_ginga_font_provider', None)
+    if old is not None:
+        ctx.remove_provider(old)
+        widget._ginga_font_provider = None
+    if font_desc is None:
+        return
+    provider = Gtk.CssProvider()
+    css = '* { %s }' % font_css_declarations(font_desc)
+    provider.load_from_data(css.encode('utf-8'))
+    ctx.add_provider(provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+    widget._ginga_font_provider = provider
+
+
 def get_font(font_spec, font_size):
     """Function to obtain a font for the Pg backend.
 

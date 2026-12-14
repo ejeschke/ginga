@@ -299,7 +299,7 @@ class TextEntry(WidgetBase):
     def set_font(self, font, size=10):
         if isinstance(font, str):
             font = self.get_font(font, size)
-        self.widget.modify_font(font)
+        GtkHelp.set_widget_font(self.widget, font)
 
     def set_length(self, numchars):
         # this only sets the visible length of the widget
@@ -344,7 +344,7 @@ class TextEntrySet(WidgetBase):
     def set_font(self, font, size=10):
         if isinstance(font, str):
             font = self.get_font(font, size)
-        self.widget.modify_font(font)
+        GtkHelp.set_widget_font(self.widget, font)
 
     def set_length(self, numchars):
         # self.widget.set_width_chars(numchars)
@@ -435,7 +435,7 @@ class TextArea(WidgetBase):
     def set_font(self, font, size=10):
         if isinstance(font, str):
             font = self.get_font(font, size)
-        self.tw.modify_font(font)
+        GtkHelp.set_widget_font(self.tw, font)
 
     def set_wrap(self, kind):
         d = {'none': Gtk.WrapMode.NONE,
@@ -573,7 +573,7 @@ class Label(WidgetBase):
     def set_font(self, font, size=10):
         if isinstance(font, str):
             font = self.get_font(font, size)
-        self.label.modify_font(font)
+        GtkHelp.set_widget_font(self.label, font)
 
     def set_color(self, fg=None, bg=None):
         if bg is not None:
@@ -4349,7 +4349,7 @@ class Frame(ContainerBase):
             font = self.get_font(font, size)
         lbl = self.widget.get_label_widget()
         if lbl is not None:
-            lbl.modify_font(font)
+            GtkHelp.set_widget_font(lbl, font)
 
 
 class Expander(ContainerBase):
@@ -4426,11 +4426,11 @@ class Expander(ContainerBase):
 
     def set_font(self, font, size=10):
         # set the font of the expander's toggle (title) button, if any;
-        # modify_font on the button propagates to its label child
+        # the font on the button is inherited by its label child
         if self.toggle is not None:
             if isinstance(font, str):
                 font = self.get_font(font, size)
-            self.toggle.get_widget().modify_font(font)
+            GtkHelp.set_widget_font(self.toggle.get_widget(), font)
 
 
 class TabWidget(TabDnDMixin, ContainerBase):

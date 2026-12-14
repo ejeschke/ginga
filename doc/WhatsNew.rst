@@ -4,6 +4,11 @@ What's New
 
 since 7.8.0 (unreleased)
 ========================
+- In GTK, ``set_font()`` sets the font with CSS, since GTK 3 deprecates
+  ``Gtk.Widget.modify_font()`` and GTK 4 doesn't have it, so in GTK 4 it
+  now works for a label, a text entry, a text area and the title of a
+  frame or an expander (it did nothing).  The GTK 4 status bar is a label,
+  since ``Gtk.Statusbar`` is deprecated.
 - The older file dialog helpers are deprecated in favor of the widgets'
   ``FileDialog`` (``set_mode()`` 'file', 'files', 'save' or 'directory'),
   which works with every widget set: ``FileSelection`` and

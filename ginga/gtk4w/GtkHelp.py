@@ -1873,6 +1873,39 @@ def _gtk_has_family(family):
         return False
 
 
+def font_css_declarations(font_desc):
+    """Return CSS declarations (a str) for the font of a
+    `Pango.FontDescription` (e.g. from `get_font`)."""
+    decls = []
+    # (get_font quotes the family, and Pango keeps the quotes)
+    family = (font_desc.get_family() or '').strip().strip('"\'')
+    if family:
+        decls.append(f"font-family: {font_asst.get_css_family_list(family)};")
+    size = font_desc.get_size()
+    if size > 0:
+        if font_desc.get_size_is_absolute():
+            decls.append(f"font-size: {size / Pango.SCALE:g}px;")
+        else:
+            decls.append(f"font-size: {size / Pango.SCALE:g}pt;")
+    style = {Pango.Style.ITALIC: 'italic',
+             Pango.Style.OBLIQUE: 'oblique'}.get(font_desc.get_style(),
+                                                 'normal')
+    decls.append(f"font-style: {style};")
+    decls.append(f"font-weight: {int(font_desc.get_weight())};")
+    return ' '.join(decls)
+
+
+def set_widget_font(widget, font_desc):
+    """Set the font of `widget` (and of the children that inherit it, e.g.
+    the label of a button) to a `Pango.FontDescription`, or back to the
+    theme's if it is None (GTK4 has no ``Gtk.Widget.modify_font()``)."""
+    if font_desc is None:
+        set_widget_css(widget, 'font', None)
+        return
+    set_widget_css(widget, 'font', '.{name} { %s }' %
+                   font_css_declarations(font_desc))
+
+
 def get_font(font_spec, font_size):
     """Function to obtain a font for the Pg backend.
 
