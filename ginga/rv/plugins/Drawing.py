@@ -313,9 +313,10 @@ class Drawing(GingaPlugin.LocalPlugin):
         params = self.drawparams_cache.get(kind, None)
         if params is None:
             params = Bunch.Bunch()
-            if kind == 'compass':
-                # a WCS compass shows the directions of the coordinate
-                # system chosen for the channel, as the cursor readout does
+            if kind in ('compass', 'ruler'):
+                # a WCS compass shows the directions, and a ruler the
+                # coordinates, of the coordinate system chosen for the
+                # channel, as the cursor readout does
                 params.system = self.fitsimage.get_settings().get(
                     'wcs_coords', 'icrs')
             self.drawparams_cache[kind] = params

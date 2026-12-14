@@ -3710,3 +3710,11 @@ msgstr "Arrêté"
 #: ginga/rv/plugins/Reproject.py
 msgid "reproject error: {}"
 msgstr "erreur de reprojection : {}"
+
+#: ginga/rv/plugins/Ruler.py
+msgid "Legs:"
+msgstr "Côtés :"
+
+#: ginga/rv/plugins/Ruler.py
+msgid "Run the legs (plumb lines) along the pixel axes or along longitude and latitude"
+msgstr "Tracer les côtés (lignes d'aplomb) le long des axes des pixels ou de la longitude et de la latitude"

@@ -51,6 +51,13 @@ zusätzlich in der Lineal-Grafik angezeigt werden, wenn das Kontrollkästchen
 „Enden anzeigen“ aktiviert ist.  Lotlinien werden angezeigt, wenn das Kästchen
 „Lot anzeigen“ aktiviert ist.
 
+Das Auswahlmenü „Schenkel“ wählt die Richtungen der Schenkel des Dreiecks
+(der Lotlinien): „pixel“ führt sie entlang der X- und Y-Achse des Bildes,
+„wcs“ entlang Länge und Breite (als Kurven), sodass sie z. B. die Abstände in
+RA und Dec messen.  Die Koordinaten der Endpunkte und die Länge und Breite der
+Schenkel sind die des Koordinatensystems, das in den Einstellungen des Kanals
+unter „WCS-Koordinaten“ gewählt ist (wie bei der Cursor-Anzeige).
+
 **Schaltflächen**
 
 Die Schaltfläche „Auf Anfang schwenken“ schwenkt das Hauptbild zum Ursprung der

@@ -3695,3 +3695,11 @@ msgstr "중지됨"
 #: ginga/rv/plugins/Reproject.py
 msgid "reproject error: {}"
 msgstr "재투영 오류: {}"
+
+#: ginga/rv/plugins/Ruler.py
+msgid "Legs:"
+msgstr "직각변:"
+
+#: ginga/rv/plugins/Ruler.py
+msgid "Run the legs (plumb lines) along the pixel axes or along longitude and latitude"
+msgstr "직각변(수직선)을 픽셀 축을 따라 또는 경도와 위도를 따라 그립니다"

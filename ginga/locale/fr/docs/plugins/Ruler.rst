@@ -50,6 +50,14 @@ outre être affichées dans le graphique de la règle si la case « Afficher les
 extrémités » est cochée.  Des lignes de plomb seront affichées si la case
 « Afficher le plomb » est cochée.
 
+La liste « Côtés » choisit les directions des côtés du triangle (les lignes
+d'aplomb) : « pixel » les trace le long des axes X et Y de l'image, et « wcs »
+le long de la longitude et de la latitude (en courbes), de sorte qu'ils mesurent
+par exemple les écarts en RA et Dec.  Les coordonnées des extrémités, ainsi que
+la longitude et la latitude des côtés, sont celles du système de coordonnées
+choisi dans « Coordonnées WCS » des préférences du canal (comme l'affichage du
+curseur).
+
 **Boutons**
 
 Le bouton « Recentrer sur la source » recentrera l'image principale sur

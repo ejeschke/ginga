@@ -673,10 +673,148 @@ def lat_to_deg(lat):
     return lat_deg
 
 
-def get_ruler_distances(image, p1, p2):
+def _datapts(image, pts):
+    """Data points (N, 2) of an image, with its indexes of any further
+    axes (as `AstroImage.pixtoradec` gives them)."""
+    pts = np.atleast_2d(np.asarray(pts, dtype=float))[:, :2]
+    naxispath = list(getattr(image, 'revnaxis', None) or [])
+    if naxispath:
+        pts = np.hstack((pts, np.tile(np.asarray(naxispath, dtype=float),
+                                      (len(pts), 1))))
+    return pts
+
+
+def sky_coords(image, pts, system=None):
+    """Return the longitudes and the latitudes (arrays, in degrees) of the
+    data points `pts` (N, 2) of `image` in the coordinate system `system`
+    (e.g. 'icrs', 'galactic'), or in that of the image's WCS if it is None.
+    """
+    datapt = _datapts(image, pts)
+    if system is None:
+        wcspt = np.atleast_2d(np.asarray(
+            image.wcs.datapt_to_wcspt(datapt, coords='data'), dtype=float))
+        axes = None
+        if hasattr(image.wcs, 'get_sky_axes'):
+            axes = image.wcs.get_sky_axes()
+        lon, lat = axes if axes is not None else (0, 1)
+        return wcspt[:, lon], wcspt[:, lat]
+
+    try:
+        coord = image.wcs.datapt_to_system(datapt, system=system,
+                                           coords='data')
+    except NotImplementedError:
+        # (a WCS wrapper that converts only one point at a time)
+        res = np.asarray([image.wcs.pixtosystem(list(pt), system=system,
+                                                coords='data')
+                          for pt in datapt], dtype=float)
+        return res[:, 0], res[:, 1]
+    sph = coord.spherical
+    return (np.atleast_1d(sph.lon.deg).astype(float),
+            np.atleast_1d(sph.lat.deg).astype(float))
+
+
+def sky_to_data(image, lon, lat, system=None, guess=None, tol=1e-6,
+                maxiter=20):
+    """Return the data points (N, 2) of `image` at longitudes `lon` and
+    latitudes `lat` (degrees) in the coordinate system `system` (None:
+    that of the image's WCS).
+
+    This works with any coordinate system that the WCS converts to,
+    iterating from the data points `guess` (N, 2), e.g. the center of the
+    image if it is None.
+
+    Raises
+    ------
+    WCSError
+        If the points can't be found.
+    """
+    lon = np.atleast_1d(np.asarray(lon, dtype=float))
+    lat = np.atleast_1d(np.asarray(lat, dtype=float))
+    num = len(lon)
+    if guess is None:
+        ht, wd = image.shape[:2]
+        guess = [(wd * 0.5, ht * 0.5)]
+    xy = np.array(np.broadcast_to(np.asarray(guess, dtype=float)[:, :2],
+                                  (num, 2)))
+    step = 0.5
+
+    def dlon(a, b):
+        # difference in longitude, across 0/360
+        return (a - b + 180.0) % 360.0 - 180.0
+
+    for i in range(maxiter):
+        # the points and steps along x and y from them, all at once
+        pts = np.vstack((xy, xy + (step, 0.0), xy + (0.0, step)))
+        lons, lats = sky_coords(image, pts, system=system)
+        l0, lx, ly = lons[:num], lons[num:2 * num], lons[2 * num:]
+        b0, bx, by = lats[:num], lats[num:2 * num], lats[2 * num:]
+
+        cos_b = np.cos(np.radians(b0))
+        jac = np.empty((num, 2, 2))
+        jac[:, 0, 0] = dlon(lx, l0) * cos_b / step
+        jac[:, 0, 1] = dlon(ly, l0) * cos_b / step
+        jac[:, 1, 0] = (bx - b0) / step
+        jac[:, 1, 1] = (by - b0) / step
+        resid = np.stack((dlon(lon, l0) * cos_b, lat - b0), axis=-1)
+        try:
+            delta = np.linalg.solve(jac, resid[..., None])[..., 0]
+        except np.linalg.LinAlgError as e:
+            raise WCSError("Can't find the data points: %s" % (str(e)))
+        if not np.all(np.isfinite(delta)):
+            raise WCSError("Can't find the data points")
+        xy += delta
+        if np.max(np.abs(delta)) < tol:
+            return xy
+
+    raise WCSError("Can't find the data points: no convergence")
+
+
+def is_equatorial(system):
+    """Whether the coordinate system named `system` (e.g. 'icrs') is one
+    whose longitude is usually given in hours (i.e. not galactic or
+    ecliptic)."""
+    return compass_labels(system) == ('N', 'E')
+
+
+def get_ruler_distances(image, p1, p2, system=None, legs='pixel',
+                        num_pts=21):
     """Get the distance calculated between two points.  A Bunch of
     results is returned, containing pixel values and distance values
     if the image contains a valid WCS.
+
+    Parameters
+    ----------
+    image : `~ginga.BaseImage.BaseImage` or None
+        The image.
+
+    p1, p2 : tuple of float
+        The ends of the ruler (data coordinates).
+
+    system : str or None, optional
+        The coordinate system (e.g. 'icrs', 'galactic') of the coordinates
+        of the ends, and of the legs along longitude and latitude; None
+        (the default) for that of the image's WCS.
+
+    legs : {'pixel', 'wcs'}, optional
+        The directions of the two legs of the right triangle that the
+        ruler makes: along the pixel axes, X then Y (the default), or along
+        longitude, then latitude, of the coordinate system.
+
+    num_pts : int, optional
+        The number of points of each leg (``xleg`` and ``yleg``) when
+        they are along longitude and latitude, which are curves.
+
+    Returns
+    -------
+    res : `~ginga.misc.Bunch.Bunch`
+        ``dh_deg``, ``dx_deg`` and ``dy_deg``: the lengths of the diagonal
+        and of the two legs, in degrees (None without a WCS); ``ra_org``
+        and ``dec_org``, ``ra_dst`` and ``dec_dst``, and ``ra_heel`` and
+        ``dec_heel``: the longitude and latitude of the ends and of the
+        corner of the legs in the coordinate system, which is
+        ``system``; ``dx_pix``, ``dy_pix`` and ``dh_pix``: the lengths in
+        pixels; ``heel_x`` and ``heel_y``: the corner; and ``xleg`` and
+        ``yleg``: the data points (N, 2) of the legs, to draw them.
     """
     x1, y1 = p1[:2]
     x2, y2 = p2[:2]
@@ -686,34 +824,80 @@ def get_ruler_distances(image, p1, p2):
                       theta=np.arctan2(y2 - y1, x2 - x1),
                       dx_pix=dx, dy_pix=dy,
                       dh_pix=np.sqrt(dx**2 + dy**2),
+                      heel_x=x2, heel_y=y1,
+                      xleg=np.array([(x1, y1), (x2, y1)], dtype=float),
+                      yleg=np.array([(x2, y1), (x2, y2)], dtype=float),
+                      legs='pixel', system=system,
                       ra_org=None, dec_org=None,
                       ra_dst=None, dec_dst=None,
                       ra_heel=None, dec_heel=None,
                       dx_deg=None, dy_deg=None, dh_deg=None)
 
-    if image is not None and hasattr(image, 'wcs') and image.wcs is not None:
-        # Calculate RA and DEC for the three points
-        try:
-            # origination point
-            ra_org, dec_org = image.pixtoradec(x1, y1)
-            res.ra_org, res.dec_org = ra_org, dec_org
+    if image is None or getattr(image, 'wcs', None) is None:
+        return res
 
-            # destination point
-            ra_dst, dec_dst = image.pixtoradec(x2, y2)
-            res.ra_dst, res.dec_dst = ra_dst, dec_dst
+    if system is None:
+        res.system = getattr(image.wcs, 'coordsys', None)
 
+    # Calculate the longitude and latitude of the ends
+    try:
+        lons, lats = sky_coords(image, [(x1, y1), (x2, y2)], system=system)
+        lon_org, lon_dst = float(lons[0]), float(lons[1])
+        lat_org, lat_dst = float(lats[0]), float(lats[1])
+        res.ra_org, res.dec_org = lon_org, lat_org
+        res.ra_dst, res.dec_dst = lon_dst, lat_dst
+        res.dh_deg = deltaStarsRaDecDeg(lon_org, lat_org, lon_dst, lat_dst)
+    except Exception:
+        return res
+
+    try:
+        if legs == 'wcs':
+            # legs along longitude (at the latitude of the origin), then
+            # along latitude (at the longitude of the destination): they
+            # are curves on the image
+            dlon = (lon_dst - lon_org + 180.0) % 360.0 - 180.0
+            frac = np.linspace(0.0, 1.0, num_pts)
+            xleg_lon = lon_org + dlon * frac
+            xleg_lat = np.full(num_pts, lat_org)
+            yleg_lon = np.full(num_pts, lon_dst)
+            yleg_lat = lat_org + (lat_dst - lat_org) * frac
+
+            # start from the points along the pixel legs
+            guess = np.vstack((
+                res.xleg[0] + (res.xleg[1] - res.xleg[0]) * frac[:, None],
+                res.yleg[0] + (res.yleg[1] - res.yleg[0]) * frac[:, None]))
+            pts = sky_to_data(image, np.concatenate((xleg_lon, yleg_lon)),
+                              np.concatenate((xleg_lat, yleg_lat)),
+                              system=system, guess=guess)
+            # (the ends are those of the ruler)
+            pts[0] = (x1, y1)
+            pts[-1] = (x2, y2)
+            res.xleg, res.yleg = pts[:num_pts], pts[num_pts:]
+            res.heel_x, res.heel_y = (float(v) for v in res.yleg[0])
+            res.xleg[-1] = res.yleg[0]
+            res.legs = 'wcs'
+
+            res.ra_heel, res.dec_heel = lon_dst, lat_org
+            # the lengths of the legs: along the parallel, and along the
+            # meridian
+            res.dx_deg = abs(dlon) * math.cos(math.radians(lat_org))
+            res.dy_deg = abs(lat_dst - lat_org)
+            res.dx_pix = float(np.sum(np.hypot(*np.diff(res.xleg,
+                                                        axis=0).T)))
+            res.dy_pix = float(np.sum(np.hypot(*np.diff(res.yleg,
+                                                        axis=0).T)))
+        else:
             # "heel" point making a right triangle
-            ra_heel, dec_heel = image.pixtoradec(x2, y1)
-            res.ra_heel, res.dec_heel = ra_heel, dec_heel
+            lons, lats = sky_coords(image, [(x2, y1)], system=system)
+            lon_heel, lat_heel = float(lons[0]), float(lats[0])
+            res.ra_heel, res.dec_heel = lon_heel, lat_heel
 
-            res.dh_deg = deltaStarsRaDecDeg(ra_org, dec_org,
-                                            ra_dst, dec_dst)
-            res.dx_deg = deltaStarsRaDecDeg(ra_org, dec_org,
-                                            ra_heel, dec_heel)
-            res.dy_deg = deltaStarsRaDecDeg(ra_heel, dec_heel,
-                                            ra_dst, dec_dst)
-        except Exception:
-            pass
+            res.dx_deg = deltaStarsRaDecDeg(lon_org, lat_org,
+                                            lon_heel, lat_heel)
+            res.dy_deg = deltaStarsRaDecDeg(lon_heel, lat_heel,
+                                            lon_dst, lat_dst)
+    except Exception:
+        pass
 
     return res
 

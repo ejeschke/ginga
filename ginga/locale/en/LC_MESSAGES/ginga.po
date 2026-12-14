@@ -3602,6 +3602,14 @@ msgstr ""
 msgid "θ:"
 msgstr ""
 
+#: ginga/rv/plugins/Ruler.py
+msgid "Legs:"
+msgstr ""
+
+#: ginga/rv/plugins/Ruler.py
+msgid "Run the legs (plumb lines) along the pixel axes or along longitude and latitude"
+msgstr ""
+
 #~ msgid "xlbl_drawtype"
 #~ msgstr ""
 

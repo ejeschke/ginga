@@ -48,6 +48,14 @@ The endpoint values are shown in the UI, but can additionally be shown
 in the ruler graphic if the "Show ends" checkbox is toggled.  Plumb
 lines will be shown if the "Show plumb" box is toggled.
 
+The "Legs" drop-down box chooses the directions of the legs of the
+triangle (the plumb lines): "pixel" runs them along the X and Y axes of
+the image, and "wcs" along longitude and latitude (as curves), so that
+they measure, e.g., the offsets in RA and Dec.  The coordinates of the
+ends, and the longitude and latitude of the legs, are those of the
+coordinate system chosen in "WCS Coords" in the channel's preferences (as
+the cursor readout uses).
+
 **Buttons**
 
 The "Pan to src" button will pan the main image to the origin of the
@@ -82,13 +90,15 @@ class Ruler(GingaPlugin.LocalPlugin):
         self.settings = prefs.create_category('plugin_Ruler')
         self.settings.add_defaults(show_plumb=True, show_ends=True,
                                    rule_color='green', draw_color='cyan',
-                                   units='arcmin', angle_unit='degrees')
+                                   units='arcmin', angle_unit='degrees',
+                                   legs='pixel')
         self.settings.load(onError='silent')
 
         self.layertag = f'{self.ident}-canvas'
         self.ruletag = None
         self.w = None
         self.unittypes = ('arcmin', 'degrees', 'pixels')
+        self.legtypes = ('pixel', 'wcs')
         self.ang_units = ('degrees', 'radians')
 
         self.rulecolor = self.settings.get('rule_color', 'green')
@@ -97,6 +107,12 @@ class Ruler(GingaPlugin.LocalPlugin):
         self.ang_unit = self.settings.get('angle_unit', 'degrees')
         self.show_ends = self.settings.get('show_ends', True)
         self.show_plumb = self.settings.get('show_plumb', True)
+        self.legs = self.settings.get('legs', 'pixel')
+
+        # the coordinate system chosen for the channel (in Preferences), as
+        # the cursor readout uses, with its default
+        self.ch_settings = self.fitsimage.get_settings()
+        self.ch_settings.setdefault('wcs_coords', 'icrs')
 
         self.dc = fv.get_draw_classes()
         canvas = self.dc.DrawingCanvas()
@@ -133,6 +149,7 @@ class Ruler(GingaPlugin.LocalPlugin):
         fr = Widgets.Frame(_tr("Ruler"))
 
         captions = (("Units:", 'label', 'Units', 'combobox'),
+                    ("Legs:", 'label', 'Legs', 'combobox'),
                     ("Show ends", 'checkbutton', "Show plumb", 'checkbutton'),
                     ("Pan to src", 'button', "Pan to dst", 'button'),
                     ("Pan to ctr", 'button', "Clear", 'button'),
@@ -147,6 +164,14 @@ class Ruler(GingaPlugin.LocalPlugin):
         combobox.set_index(index)
         combobox.set_tooltip(_tr("What units to show the measurements"))
         combobox.add_callback('activated', lambda w, idx: self.set_units())
+
+        combobox = b.legs
+        for name in self.legtypes:
+            combobox.append_text(name)
+        combobox.set_index(self.legtypes.index(self.legs))
+        combobox.set_tooltip(_tr("Run the legs (plumb lines) along the pixel "
+                                 "axes or along longitude and latitude"))
+        combobox.add_callback('activated', lambda w, idx: self.set_legs())
 
         b.show_ends.add_callback('activated', self.show_ends_cb)
         b.show_ends.set_tooltip(_tr("Show end points on ruler"))
@@ -241,7 +266,38 @@ class Ruler(GingaPlugin.LocalPlugin):
         self.canvas.set_drawtype('ruler', color=self.drawcolor,
                                  units=self.units,
                                  showends=self.show_ends,
-                                 showplumb=self.show_plumb)
+                                 showplumb=self.show_plumb,
+                                 system=self.ch_settings.get('wcs_coords'),
+                                 legs=self.legs)
+
+    def _get_ruler(self):
+        """Return the ruler, or None if there is none."""
+        if self.ruletag is None:
+            return None
+        try:
+            obj = self.canvas.get_object_by_tag(self.ruletag)
+        except KeyError:
+            return None
+        return obj if obj.kind == 'ruler' else None
+
+    def set_legs(self):
+        self.legs = self.legtypes[self.w.legs.get_index()]
+        self._setup_draw()
+
+        obj = self._get_ruler()
+        if obj is not None:
+            obj.legs = self.legs
+            self.redo()
+        return True
+
+    def set_wcs_coords_cb(self, setting, system):
+        """The coordinate system chosen for the channel has changed."""
+        self._setup_draw()
+
+        obj = self._get_ruler()
+        if obj is not None:
+            obj.system = system
+            self.redo()
 
     def set_units(self):
         index = self.w.units.get_index()
@@ -335,6 +391,8 @@ class Ruler(GingaPlugin.LocalPlugin):
             p_canvas.add(self.canvas, tag=self.layertag)
 
         #self.clear()
+        self.ch_settings.get_setting('wcs_coords').add_callback(
+            'set', self.set_wcs_coords_cb)
         self._setup_draw()
         self.resume()
         self._ui_sanity_check()
@@ -354,21 +412,24 @@ class Ruler(GingaPlugin.LocalPlugin):
         except Exception:
             pass
         self.canvas.ui_set_active(False)
+        self.ch_settings.get_setting('wcs_coords').remove_callback(
+            'set', self.set_wcs_coords_cb)
         self.fv.show_status("")
 
     def redo(self):
-        obj = self.canvas.get_object_by_tag(self.ruletag)
-        if obj.kind != 'ruler':
+        obj = self._get_ruler()
+        if obj is None:
+            # (no ruler yet, e.g. when an image is loaded)
             return True
 
         # set results table
         text = obj.get_ruler_distances(self.fitsimage)
-        x1, y1 = text.b.split(',')
-        self.w.x1.set_text(x1.strip())
-        self.w.y1.set_text(y1.strip())
-        x2, y2 = text.e.split(',')
-        self.w.x2.set_text(x2.strip())
-        self.w.y2.set_text(y2.strip())
+        for end, wx, wy in ((text.b, self.w.x1, self.w.y1),
+                            (text.e, self.w.x2, self.w.y2)):
+            # (e.g. "BAD WCS" has no comma)
+            x, _, y = end.partition(',')
+            wx.set_text(x.strip())
+            wy.set_text(y.strip())
         self.w.dh.set_text(text.h)
         self.w.dx.set_text(text.x)
         self.w.dy.set_text(text.y)

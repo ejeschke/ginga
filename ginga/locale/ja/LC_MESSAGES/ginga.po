@@ -3542,6 +3542,14 @@ msgstr "B:"
 msgid "Luminosity:"
 msgstr "輝度:"
 
+#: ginga/rv/plugins/Ruler.py
+msgid "Legs:"
+msgstr "直角辺:"
+
+#: ginga/rv/plugins/Ruler.py
+msgid "Run the legs (plumb lines) along the pixel axes or along longitude and latitude"
+msgstr "直角辺（垂線）をピクセル軸に沿って、または経度と緯度に沿って引きます"
+
 #~ msgid "xlbl_drawtype"
 #~ msgstr ""
 

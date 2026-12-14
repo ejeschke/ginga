@@ -33,6 +33,11 @@ class RulerP(TwoPointMixin, CanvasObjectBase):
     Parameters are:
     x1, y1: 0-based coordinates of one end of the diagonal in the data space
     x2, y2: 0-based coordinates of the opposite end of the diagonal
+    system: the coordinate system of the coordinates of the ends, and of
+      the legs along longitude and latitude (e.g. 'icrs', 'galactic'), or
+      None (the default) for that of the image's WCS
+    legs: the directions of the legs (plumb lines): along the pixel axes
+      ('pixel', the default), or along longitude and latitude ('wcs')
     Optional parameters for linesize, color, etc.
     """
 
@@ -74,6 +79,15 @@ class RulerP(TwoPointMixin, CanvasObjectBase):
             Param(name='units', type=str, default='arcmin',
                   valid=['arcmin', 'degrees', 'pixels'],
                   description="Units for text distance (default: arcmin)"),
+            Param(name='system', type=str, default=None,
+                  valid=[None] + list(wcsmod.coord_types),
+                  description="Coordinate system of the ends and of the "
+                  "legs along longitude and latitude (None: that of the "
+                  "image)"),
+            Param(name='legs', type=str, default='pixel',
+                  valid=['pixel', 'wcs'],
+                  description="Legs along the pixel axes (pixel) or along "
+                  "longitude and latitude (wcs)"),
             Param(name='font', type=str, default='Sans Serif',
                   description="Font family for text"),
             Param(name='fontsize', type=float, default=None,
@@ -91,11 +105,13 @@ class RulerP(TwoPointMixin, CanvasObjectBase):
     def __init__(self, pt1, pt2, color='green', color2='skyblue',
                  alpha=1.0, linewidth=1, linestyle='solid',
                  showcap=True, showplumb=True, showends=False, units='arcmin',
-                 font='Sans Serif', fontsize=None, **kwdargs):
+                 font='Sans Serif', fontsize=None, system=None, legs='pixel',
+                 **kwdargs):
         self.kind = 'ruler'
         points = np.asarray([pt1, pt2], dtype=float)
         CanvasObjectBase.__init__(self, color=color, color2=color2,
                                   alpha=alpha, units=units,
+                                  system=system, legs=legs,
                                   showplumb=showplumb, showends=showends,
                                   linewidth=linewidth, showcap=showcap,
                                   linestyle=linestyle, points=points,
@@ -130,19 +146,27 @@ class RulerP(TwoPointMixin, CanvasObjectBase):
 
         text = Bunch.Bunch(dict().fromkeys(['x', 'y', 'h', 'b', 'e'],
                                            'BAD WCS'))
+        # (an object made before there were these has no attributes)
+        system = getattr(self, 'system', None)
+        legs = getattr(self, 'legs', 'pixel')
+        image = viewer.get_image()
+        res = wcs.get_ruler_distances(image, points[0], points[1],
+                                      system=system, legs=legs)
+        text.res = res
         try:
-            image = viewer.get_image()
-            res = wcs.get_ruler_distances(image, points[0], points[1])
-            text.res = res
-
             if mode == 'arcmin':
                 text.h = self.get_arcmin(res.dh_deg)
                 text.x = self.get_arcmin(res.dx_deg)
                 text.y = self.get_arcmin(res.dy_deg)
-                text.b = ("%s, %s" % (wcs.ra_deg_to_str(res.ra_org),
-                                      wcs.dec_deg_to_str(res.dec_org)))
-                text.e = ("%s, %s" % (wcs.ra_deg_to_str(res.ra_dst),
-                                      wcs.dec_deg_to_str(res.dec_dst)))
+                if wcs.is_equatorial(res.system):
+                    text.b = ("%s, %s" % (wcs.ra_deg_to_str(res.ra_org),
+                                          wcs.dec_deg_to_str(res.dec_org)))
+                    text.e = ("%s, %s" % (wcs.ra_deg_to_str(res.ra_dst),
+                                          wcs.dec_deg_to_str(res.dec_dst)))
+                else:
+                    # (e.g. galactic: longitude in degrees, not hours)
+                    text.b = ("%.6f, %+.6f" % (res.ra_org, res.dec_org))
+                    text.e = ("%.6f, %+.6f" % (res.ra_dst, res.dec_dst))
 
             elif mode == 'degrees':
                 text.h = ("%.8f" % res.dh_deg)
@@ -159,8 +183,7 @@ class RulerP(TwoPointMixin, CanvasObjectBase):
                 text.e = ("%.3f, %.3f" % (res.x2, res.y2))
 
         except Exception as e:
-            print(str(e))
-            pass
+            viewer.logger.debug("error measuring ruler: %s" % (str(e)))
 
         return text
 
@@ -227,7 +250,36 @@ class RulerP(TwoPointMixin, CanvasObjectBase):
             cr.draw_text(cx1 + 4, cy1 + xtht + 4, text.b, font=font, fill=fill)
             cr.draw_text(cx2 + 4, cy2 + xtht + 4, text.e, font=font, fill=fill)
 
-        if self.showplumb:
+        res = text.res
+        if self.showplumb and res.legs == 'wcs':
+            # the legs are along longitude and latitude: curves on the image
+            color2 = self.color2 if self.color2 else self.color
+            pline = cr.get_line(color2, alpha=self.alpha, linestyle='dash')
+            fill = cr.get_fill(color_or_black(color2), alpha=self.alpha)
+
+            # (the diagonal's middle, to put the labels on the outside)
+            mx, my = (cx1 + cx2) * 0.5, (cy1 + cy2) * 0.5
+            for leg, txt, (twd, tht) in ((res.xleg, text.x, (xtwd, xtht)),
+                                         (res.yleg, text.y, (ytwd, ytht))):
+                cpoints = [viewer.get_canvas_xy(lx, ly) for lx, ly in leg]
+                cr.draw_path(cpoints, line=pline)
+
+                # the label, just outside of the middle of the leg
+                lx, ly = cpoints[len(cpoints) // 2]
+                vx, vy = lx - mx, ly - my
+                dist = math.hypot(vx, vy) or 1.0
+                vx, vy = vx / dist, vy / dist
+                tx = lx + vx * (4 + twd * 0.5) - twd * 0.5
+                ty = ly + vy * (4 + tht * 0.5) + tht * 0.5
+                cr.draw_text(tx, ty, txt, font=font, fill=fill)
+
+            if self.showcap:
+                # only cap is at intersection of the legs
+                self.draw_caps(cr, self.cap,
+                               (viewer.get_canvas_xy(res.heel_x,
+                                                     res.heel_y), ))
+
+        elif self.showplumb:
             # plumb lines are drawn in `color` if there is no `color2`
             color2 = self.color2 if self.color2 else self.color
             pline = cr.get_line(color2, alpha=self.alpha, linestyle='dash')
@@ -246,9 +298,9 @@ class RulerP(TwoPointMixin, CanvasObjectBase):
             # draw Y plum line label
             cr.draw_text(x, yh, text.y, font=font, fill=fill)
 
-        if self.showcap and self.showplumb:
-            # only cap is at intersection of plumb lines
-            self.draw_caps(cr, self.cap, ((cx2, cy1), ))
+            if self.showcap:
+                # only cap is at intersection of plumb lines
+                self.draw_caps(cr, self.cap, ((cx2, cy1), ))
 
 
 class Ruler(RulerP):
@@ -260,13 +312,14 @@ class Ruler(RulerP):
     def __init__(self, x1, y1, x2, y2, color='green', color2='skyblue',
                  alpha=1.0, linewidth=1, linestyle='solid',
                  showcap=True, showplumb=True, showends=False, units='arcmin',
-                 font='Sans Serif', fontsize=None, **kwdargs):
+                 font='Sans Serif', fontsize=None, system=None, legs='pixel',
+                 **kwdargs):
         RulerP.__init__(self, (x1, y1), (x2, y2), color=color, color2=color2,
                         alpha=alpha, units=units,
                         showplumb=showplumb, showends=showends,
                         linewidth=linewidth, showcap=showcap,
                         linestyle=linestyle, font=font, fontsize=fontsize,
-                        **kwdargs)
+                        system=system, legs=legs, **kwdargs)
 
 
 class CompassP(OnePointOneRadiusMixin, CanvasObjectBase):

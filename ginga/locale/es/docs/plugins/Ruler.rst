@@ -46,6 +46,14 @@ Los valores de los extremos se muestran en la interfaz, pero además se pueden
 mostrar en el gráfico de la regla si se activa la casilla «Mostrar extremos».
 Se mostrarán líneas de plomada si se activa la casilla «Mostrar plomada».
 
+El desplegable «Catetos» elige las direcciones de los catetos del triángulo
+(las líneas de plomada): «pixel» los traza a lo largo de los ejes X e Y de la
+imagen, y «wcs» a lo largo de la longitud y la latitud (como curvas), de modo
+que miden, p. ej., las distancias en RA y Dec.  Las coordenadas de los extremos,
+y la longitud y la latitud de los catetos, son las del sistema de coordenadas
+elegido en «Coordenadas WCS» de las preferencias del canal (como la lectura del
+cursor).
+
 **Botones**
 
 El botón «Desplazar al origen» desplazará la imagen principal al origen de la

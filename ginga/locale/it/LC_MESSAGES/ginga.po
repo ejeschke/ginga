@@ -3708,3 +3708,11 @@ msgstr "Fermato"
 #: ginga/rv/plugins/Reproject.py
 msgid "reproject error: {}"
 msgstr "errore di riproiezione: {}"
+
+#: ginga/rv/plugins/Ruler.py
+msgid "Legs:"
+msgstr "Cateti:"
+
+#: ginga/rv/plugins/Ruler.py
+msgid "Run the legs (plumb lines) along the pixel axes or along longitude and latitude"
+msgstr "Tracciare i cateti (linee a piombo) lungo gli assi dei pixel o lungo longitudine e latitudine"

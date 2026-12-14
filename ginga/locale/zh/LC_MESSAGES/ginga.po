@@ -3695,3 +3695,11 @@ msgstr "已停止"
 #: ginga/rv/plugins/Reproject.py
 msgid "reproject error: {}"
 msgstr "重投影错误: {}"
+
+#: ginga/rv/plugins/Ruler.py
+msgid "Legs:"
+msgstr "直角边:"
+
+#: ginga/rv/plugins/Ruler.py
+msgid "Run the legs (plumb lines) along the pixel axes or along longitude and latitude"
+msgstr "沿像素轴或沿经度和纬度绘制直角边（铅垂线）"

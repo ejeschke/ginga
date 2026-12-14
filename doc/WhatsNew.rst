@@ -4,6 +4,18 @@ What's New
 
 since 7.8.0 (unreleased)
 ========================
+- The ``Ruler`` canvas object has two new parameters: ``system``, for the
+  coordinate system of the coordinates of its ends (e.g. "icrs",
+  "galactic"; the default, None, is the image's own, as before), and
+  ``legs``, to run the legs of its triangle (the plumb lines) along the
+  pixel axes ("pixel", as before) or along longitude and latitude ("wcs"),
+  e.g. to measure the offsets in RA and Dec.  The ends of a ruler on a
+  galactic (or ecliptic) image are shown in degrees rather than as RA and
+  Dec.  The ``Ruler`` plugin follows the channel's "WCS Coords" preference
+  and has a new "Legs" control, and a ruler drawn in ``Drawing`` starts
+  with the channel's coordinate system.
+- Fixed an error in the ``Ruler`` plugin when an image is loaded before a
+  ruler has been drawn.
 - A WCS compass (the ``Compass`` canvas object) has a new parameter,
   ``system``, for the coordinate system whose directions its arms show
   (e.g. "icrs", "galactic"); the default, None, is the image's own, as

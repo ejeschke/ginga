@@ -3702,3 +3702,11 @@ msgstr "Angehalten"
 #: ginga/rv/plugins/Reproject.py
 msgid "reproject error: {}"
 msgstr "Fehler bei der Reprojektion: {}"
+
+#: ginga/rv/plugins/Ruler.py
+msgid "Legs:"
+msgstr "Schenkel:"
+
+#: ginga/rv/plugins/Ruler.py
+msgid "Run the legs (plumb lines) along the pixel axes or along longitude and latitude"
+msgstr "Die Schenkel (Lotlinien) entlang der Pixelachsen oder entlang Länge und Breite führen"

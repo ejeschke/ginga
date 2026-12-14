@@ -47,6 +47,13 @@ I valori degli estremi sono mostrati nell'interfaccia, ma possono inoltre essere
 mostrati nel grafico del righello se la casella « Mostra estremi » è attivata.
 Verranno mostrate linee a piombo se la casella « Mostra piombo » è attivata.
 
+Il menu « Cateti » sceglie le direzioni dei cateti del triangolo (le linee a
+piombo): « pixel » li traccia lungo gli assi X e Y dell'immagine, e « wcs »
+lungo longitudine e latitudine (come curve), così che misurino ad es. le
+distanze in RA e Dec.  Le coordinate degli estremi, e la longitudine e la
+latitudine dei cateti, sono quelle del sistema di coordinate scelto in
+« Coordinate WCS » nelle preferenze del canale (come la lettura del cursore).
+
 **Pulsanti**
 
 Il pulsante « Sposta all'origine » sposterà l'immagine principale all'origine
