@@ -148,7 +148,7 @@ def test_key_zooms(key, code, scale):
 def test_key_names(code, key, name):
     viewer = _viewer()
     got = []
-    viewer.add_callback('key-press', lambda v, keyname: got.append(keyname))
+    viewer.add_callback('key-press', lambda v, event: got.append(event.key))
     _send(viewer, type='keydown', key=key, code=code)
     assert got == [name]
 
@@ -159,7 +159,8 @@ def test_mouse_buttons(dom_button, button):
     viewer = _viewer()
     viewer.load_data(np.zeros((40, 40), dtype=np.float32))
     got = []
-    viewer.add_callback('button-press', lambda v, btn, x, y: got.append(btn))
+    viewer.add_callback('button-press',
+                        lambda v, event: got.append(event.button))
     _send(viewer, type='mousedown', dataX=5, dataY=5, button=dom_button)
     assert got == [button]
 
