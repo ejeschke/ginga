@@ -175,32 +175,6 @@ class LineProfile(GingaPlugin.LocalPlugin):
         vbox2 = Widgets.VBox()
         vbox2.add_widget(w, stretch=0)
 
-        mode = self.canvas.get_draw_mode()
-        captions = (('Move', 'radiobutton', 'Draw', 'radiobutton',
-                     'Edit', 'radiobutton'), )
-        w, b = Widgets.build_info(captions, orientation=orientation)
-        self.w.update(b)
-
-        b.move.set_state(mode == 'move')
-        b.move.add_callback(
-            'activated', lambda w, val: self.set_mode_cb('move', val))
-        b.move.set_tooltip(_tr("Choose this to position marks"))
-        self.w.btn_move = b.move
-
-        b.draw.set_state(mode == 'draw')
-        b.draw.add_callback(
-            'activated', lambda w, val: self.set_mode_cb('draw', val))
-        b.draw.set_tooltip(_tr("Choose this to draw a new mark"))
-        self.w.btn_draw = b.draw
-
-        b.edit.set_state(mode == 'edit')
-        b.edit.add_callback(
-            'activated', lambda w, val: self.set_mode_cb('edit', val))
-        b.edit.set_tooltip(_tr("Choose this to edit a mark"))
-        self.w.btn_edit = b.edit
-
-        vbox2.add_widget(w, stretch=0)
-
         fr = Widgets.Frame(_tr("Mark controls"))
         fr.set_widget(vbox2)
         box.add_widget(fr, stretch=0)
@@ -210,6 +184,36 @@ class LineProfile(GingaPlugin.LocalPlugin):
         paned.set_sizes(self._split_sizes)
 
         top.add_widget(paned, stretch=5)
+
+        # (as in the other plugins, e.g. Cuts and Pick)
+        mode = self.canvas.get_draw_mode()
+        hbox = Widgets.HBox()
+        btn1 = Widgets.RadioButton(_tr("Move"))
+        btn1.set_state(mode == 'move')
+        btn1.add_callback(
+            'activated', lambda w, val: self.set_mode_cb('move', val))
+        btn1.set_tooltip(_tr("Choose this to position marks"))
+        self.w.btn_move = btn1
+        hbox.add_widget(btn1)
+
+        btn2 = Widgets.RadioButton(_tr("Draw"), group=btn1)
+        btn2.set_state(mode == 'draw')
+        btn2.add_callback(
+            'activated', lambda w, val: self.set_mode_cb('draw', val))
+        btn2.set_tooltip(_tr("Choose this to draw a new mark"))
+        self.w.btn_draw = btn2
+        hbox.add_widget(btn2)
+
+        btn3 = Widgets.RadioButton(_tr("Edit"), group=btn1)
+        btn3.set_state(mode == 'edit')
+        btn3.add_callback(
+            'activated', lambda w, val: self.set_mode_cb('edit', val))
+        btn3.set_tooltip(_tr("Choose this to edit a mark"))
+        self.w.btn_edit = btn3
+        hbox.add_widget(btn3)
+
+        hbox.add_widget(Widgets.Label(''), stretch=1)
+        top.add_widget(hbox, stretch=0)
 
         # A button box that is always visible at the bottom
         btns = Widgets.HBox()

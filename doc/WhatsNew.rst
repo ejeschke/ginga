@@ -4,6 +4,9 @@ What's New
 
 since 7.8.0 (unreleased)
 ========================
+- The "Move", "Draw" and "Edit" buttons of ``LineProfile`` are in a row
+  below the plot, as in the other plugins (e.g. ``Cuts`` and ``Pick``),
+  rather than spread out in the "Mark controls" (issue #509).
 - The ``Ruler`` canvas object has two new parameters: ``system``, for the
   coordinate system of the coordinates of its ends (e.g. "icrs",
   "galactic"; the default, None, is the image's own, as before), and
