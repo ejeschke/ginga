@@ -144,6 +144,8 @@ class PixTable(GingaPlugin.LocalPlugin):
         self.fontsize = self.settings.get('fontsize', 12)
         self.fontsizes = [6, 8, 9, 10, 11, 12, 14, 16, 18, 24, 28, 32]
         self.pixview = None
+        # the number of columns the pixel table has
+        self._num_cols = None
         self.summary = None
         self.columns = [dict(label='Min', key='min', type='str'),
                         dict(label='Max', key='max', type='str'),
@@ -199,6 +201,7 @@ class PixTable(GingaPlugin.LocalPlugin):
         pixview.set_row_spacing(2)
         pixview.set_column_spacing(2)
         self.pixview = pixview
+        self._num_cols = None
         fr.set_widget(pixview)
         vbox.add_widget(fr, stretch=1)
 
@@ -417,9 +420,18 @@ class PixTable(GingaPlugin.LocalPlugin):
 
     def _rebuild_table(self):
         num_cols = self.pixtbl_radius * 2 + 1
+        self._set_num_cols(num_cols)
+
+    def _set_num_cols(self, num_cols):
+        # NOTE: (re)setting the columns also resets their widths, which
+        # some widget sets (e.g. pg) show before the optimal ones are set:
+        # so only when the number of columns changes
+        if num_cols == self._num_cols:
+            return
         cols = [dict(label=f'col{i}', type='number')
                 for i in range(num_cols)]
         self.pixview.set_columns(cols)
+        self._num_cols = num_cols
 
     def plot(self, data, x1, y1, x2, y2, data_x, data_y, radius,
              maxv=9):
@@ -431,14 +443,15 @@ class PixTable(GingaPlugin.LocalPlugin):
         # update the pixtable: one displayed row per image column, so the
         # grid is the transpose of `data` -- set_data() takes the 2D array
         grid = data.T
-        cols = [dict(label=f'col{i}', type='number')
-                for i in range(grid.shape[1])]
-        self.pixview.set_columns(cols)
-        self.pixview.set_data(grid)
-        i, j = grid.shape[0] // 2, grid.shape[1] // 2
-        # bold the value under the cursor
-        self.pixview.set_cell_color(i, f'col{j}', fg='blue', bold=True)
-        self.pixview.set_optimal_column_widths()
+        # (in one batch, so that a widget set that sends the changes
+        # elsewhere, e.g. pg to a browser, shows only the result)
+        with self.pixview.batch():
+            self._set_num_cols(grid.shape[1])
+            self.pixview.set_data(grid)
+            i, j = grid.shape[0] // 2, grid.shape[1] // 2
+            # bold the value under the cursor
+            self.pixview.set_cell_color(i, f'col{j}', fg='blue', bold=True)
+            self.pixview.set_optimal_column_widths()
 
         # Report statistics
         maxval = np.nanmax(data)
@@ -455,8 +468,9 @@ class PixTable(GingaPlugin.LocalPlugin):
                      max=f"{maxval:{fmt_cell}}",
                      rms=f"{rmsval:{fmt_cell}}",
                      sum=f"{sumval:{fmt_cell}}")
-        self.summary.set_rows([val_d])
-        self.summary.set_optimal_column_widths()
+        with self.summary.batch():
+            self.summary.set_rows([val_d])
+            self.summary.set_optimal_column_widths()
 
     def close(self):
         self.fv.stop_local_plugin(self.chname, str(self))

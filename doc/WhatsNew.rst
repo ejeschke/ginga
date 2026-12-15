@@ -4,6 +4,11 @@ What's New
 
 since 7.8.0 (unreleased)
 ========================
+- ``PixTable`` sets the columns of its table of pixel values only when
+  their number changes, rather than on every move of the cursor, and
+  updates each table in one batch.  In the web (pg) widget set, setting
+  the columns resets their widths, so the columns spread out across the
+  table and shrank back with each update.
 - Fixed two errors in the web (pg) widget set: ``Crosshair`` failed to
   start ("'GingaScrolledViewerWidget' object has no attribute
   'extdata'"), as its viewer widget lacked the ginga widget interface,
