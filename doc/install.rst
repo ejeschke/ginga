@@ -144,8 +144,10 @@ supports is usable.  Performance is not as good as to one of the
 HTML5 web browser
 =================
 
-Ginga can render into an HTML5 canvas via a web server.  Support is limited
-to the viewing widget itself.  See the notes in ``examples/pg/example2_pg.py``.
+Ginga can render into an HTML5 canvas via a web server.  There is support
+for both the basic widget and the full reference viewer.  For the basic
+widget, see the notes in ``examples/pg/example2_pg.py``; to run the reference
+viewer, use ``ginga -t pg``.
 Tested browsers include Chromium (Chrome), Firefox, and Safari.
 
 .. _install_generic:
