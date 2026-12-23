@@ -20,8 +20,8 @@ Linux, Mac and Windows versions, all of these packages are available.
 
 Does Ginga work with Python 3?
 ------------------------------
-Yes, but only Python 3.7 or later. Just install with Python 3.
-Of course, you need all the supporting modules for Python 3 (NumPy, SciPy, Qt 5, etc.).
+Yes.  Ginga requires Python 3.11 or later.  See Section :ref:`ch-install`
+for the supporting packages it needs.
 
 Does Ginga work with Python 2?
 ------------------------------
@@ -41,8 +41,8 @@ HTML5 canvas.  Some other toolkits are being worked on and may be
 partially supported.
 
 The full reference viewer currently supports Qt (PyQt5, PyQt6, PySide2,
-PySide6) and Gtk (ver 3, 4).  The difference is explained here, in Section
-:ref:`ch-programming-ginga`.
+PySide6), Gtk (ver 3, 4) and web browsers (``pg``).  The difference is
+explained here, in Section :ref:`ch-programming-ginga`.
 
 ----------------
 Control Bindings
@@ -144,11 +144,11 @@ version uses very little of it any more, while ``fitsio`` is still
 tracking the current version).
 
 To force the use of a particular one add this to your "general.cfg"
-in ``$HOME/.ginga``:
+in ``$HOME/.ginga``::
 
   FITSpkg = 'package'
 
-Replace ``'package'`` with one of ``'Astropy'``, ``'fitsio'``, or ``'choose'``.
+Replace ``'package'`` with one of ``'astropy'``, ``'fitsio'``, or ``'choose'``.
 If you pick ``'choose'``, Ginga will try to pick one for you.
 
 How easy is it for Ginga to support a new file formats besides FITS?
@@ -184,10 +184,3 @@ channel that I'm viewing.
 	  Ginga apply Auto Levels when an image is loaded in that
 	  channel.  Press 'a' in the image window to force an auto cut
 	  levels and it will use the new settings.
-
-No image shows in the display, and I get an error in the terminal about
-histogram and keyword "density".
-
-.. note:: You need a newer version of NumPy.
-
-          I recommend getting NumPy v1.14 or later.
