@@ -521,6 +521,10 @@ class Catalogs(GingaPlugin.LocalPlugin):
 
         try:
             image = self.fitsimage.get_image()
+            # (an image with no WCS keywords can still have a WCS object,
+            # which gives pixel positions for coordinates)
+            if not image.has_valid_wcs() or image.wcs.coordsys == 'raw':
+                raise ValueError("the image has no WCS")
 
             if obj.kind == 'rectangle':
                 # if the object drawn is a rectangle, calculate the radius

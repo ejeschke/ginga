@@ -4,6 +4,10 @@ What's New
 
 since 7.8.0 (unreleased)
 ========================
+- ``Catalogs`` reports that the image has no WCS when a search area is
+  drawn on an image without one (issue #374).  It reported a misleading
+  error (e.g. "DEC (513.000000) is not between -90 and 90") or, for a
+  circle on a small image, took the pixel positions for coordinates.
 - A channel can limit the memory used by the images it holds in memory,
   with the new ``memoryLimitMB`` setting ("Memory Limit (MB)" in the
   ``Preferences`` plugin, in ``general.cfg`` or a channel's
