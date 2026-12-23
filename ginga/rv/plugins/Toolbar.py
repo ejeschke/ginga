@@ -59,6 +59,14 @@ class Toolbar(GingaPlugin.GlobalPlugin):
 
     def delete_channel_cb(self, fv, channel):
         self.logger.debug("delete channel %s" % (channel.name))
+        # Remove the panels of the deleted channel: otherwise one of them
+        # stays on display until another panel is raised, and a new channel
+        # with the same name would get the panel of the deleted one
+        for vname in list(channel.viewer_dict.keys()):
+            opname = self.opname_prefix + vname.replace(' ', '_')
+            wname = "{}_{}".format(channel.name, opname)
+            if self.w.get(wname, None) is not None:
+                self.stop_local_plugin(channel, opname)
         if channel is self.channel:
             self.channel = None
 
@@ -125,6 +133,9 @@ class Toolbar(GingaPlugin.GlobalPlugin):
         p_obj.build_gui(vbox)
         self.w.nb.add_widget(vbox)
         self.w[wname] = vbox
+        # NOTE: adding a widget to the stack does not show it.  This is only
+        # called for the focused channel, so show its new panel.
+        self.w.nb.set_index(self.w.nb.index_of(vbox))
         p_obj.start()
 
     def stop_local_plugin(self, channel, opname):

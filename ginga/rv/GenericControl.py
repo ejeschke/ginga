@@ -476,6 +476,10 @@ class GenericShell(GwMain.GwMain, Widgets.Application):
         self.ds.add_callback('page-move', self.page_move_cb)
 
         self.w.root = root
+        # channels may have been added before the window was built
+        cur_channel = getattr(self, 'cur_channel', None)
+        if cur_channel is not None:
+            self.set_titlebar(cur_channel.name)
 
         # initialize workspaces
         for wsname in self.ds.get_wsnames():
@@ -497,7 +501,23 @@ class GenericShell(GwMain.GwMain, Widgets.Application):
     ####################################################
 
     def set_titlebar(self, text):
-        self.w.root.set_title("{}: {}".format(self.appname.capitalize(), text))
+        """Set the title of the main window.
+
+        Parameters
+        ----------
+        text : str or None
+            Text shown after the application name, usually the name of the
+            current channel.  If `None`, only the application name is shown.
+        """
+        if self.w.root is None:
+            # Not built yet; the title is set when it is built (see
+            # build_toplevel())
+            return
+        appname = self.appname.capitalize()
+        if text is None:
+            self.w.root.set_title(appname)
+        else:
+            self.w.root.set_title("{}: {}".format(appname, text))
 
     def status_msg(self, format, *args):
         if not format:

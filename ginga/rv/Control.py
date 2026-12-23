@@ -1408,6 +1408,9 @@ class GingaShell(GenericShell):
 
             if len(self.channel_names) == 1:
                 self.cur_channel = channel
+                # NOTE: a later change_channel() to this channel sees no
+                # change of channel, so set the title here
+                self.set_titlebar(channel.name)
 
             # Prepare local plugins for this channel
             local_specs = list(filter(lambda spec: spec.get('ptype', 'global') == 'local',
@@ -1462,6 +1465,7 @@ class GingaShell(GenericShell):
                 self.change_channel(self.channel_names[idx])
             else:
                 self.cur_channel = None
+                self.set_titlebar(None)
 
         self.make_gui_callback('delete-channel', channel)
 
