@@ -4,6 +4,10 @@ What's New
 
 since 7.8.0 (unreleased)
 ========================
+- ``Catalogs`` reports that the image has no WCS when a search area is
+  drawn on an image without one (issue #374).  It reported a misleading
+  error (e.g. "DEC (513.000000) is not between -90 and 90") or, for a
+  circle on a small image, took the pixel positions for coordinates.
 - ``PixTable`` sets the columns of its table of pixel values only when
   their number changes, rather than on every move of the cursor, and
   updates each table in one batch.  In the web (pg) widget set, setting
