@@ -415,13 +415,16 @@ class CanvasObjectBase(Callback.Callbacks):
             return
 
         # mild hack to convert radii on objects that have them
+        # NOTE: the radii are measured with the offsets of the new map
+        # (e.g. tangent plane offsets for 'wcs'), not as differences of its
+        # coordinates (an RA difference is not an angle on the sky)
         if hasattr(self, 'radius'):
             # get coordinates of a point radius away from center
             # under current coordmap
             x0, y0 = frommap.offset_pt((self.x, self.y), (self.radius, 0))
             pts = frommap.to_data(((self.x, self.y), (x0, y0)))
             pts = tomap.data_to(pts)
-            self.radius = np.fabs(pts[1][0] - pts[0][0])
+            self.radius = np.hypot(*tomap.calc_offset(pts[0], pts[1]))
 
         elif hasattr(self, 'xradius'):
             # similar to above case, but there are 2 radii
@@ -429,8 +432,8 @@ class CanvasObjectBase(Callback.Callbacks):
                                                           self.yradius))
             pts = frommap.to_data(((self.x, self.y), (x0, y0)))
             pts = tomap.data_to(pts)
-            self.xradius = np.fabs(pts[1][0] - pts[0][0])
-            self.yradius = np.fabs(pts[1][1] - pts[0][1])
+            self.xradius, self.yradius = np.fabs(
+                tomap.calc_offset(pts[0], pts[1]))
 
         # mild hack to convert width on objects that have them
         if hasattr(self, 'width'):
@@ -439,7 +442,7 @@ class CanvasObjectBase(Callback.Callbacks):
             x0, y0 = frommap.offset_pt((self.x, self.y), (self.width, 0))
             pts = frommap.to_data(((self.x, self.y), (x0, y0)))
             pts = tomap.data_to(pts)
-            self.width = np.fabs(pts[1][0] - pts[0][0])
+            self.width = np.hypot(*tomap.calc_offset(pts[0], pts[1]))
 
         elif hasattr(self, 'xwidth'):
             # similar to above case, but there are 2 widths, for X and Y
@@ -447,8 +450,8 @@ class CanvasObjectBase(Callback.Callbacks):
                                                           self.ywidth))
             pts = frommap.to_data(((self.x, self.y), (x0, y0)))
             pts = tomap.data_to(pts)
-            self.xwidth = np.fabs(pts[1][0] - pts[0][0])
-            self.ywidth = np.fabs(pts[1][1] - pts[0][1])
+            self.xwidth, self.ywidth = np.fabs(
+                tomap.calc_offset(pts[0], pts[1]))
 
         data_pts = self.get_data_points()
 

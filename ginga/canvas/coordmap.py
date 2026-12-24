@@ -35,6 +35,15 @@ class BaseMapper:
         """
         raise CoordMapError("subclass should override this method")
 
+    def calc_offset(self, pt, pt2):
+        """
+        The offsets of point `pt2` from point `pt`: those for which
+        :py:meth:`offset_pt` gives `pt2` from `pt`.  Coordinates are assumed
+        to be in the space defined by this mapper; for most mappers the
+        offsets are just the differences of the coordinates.
+        """
+        return tuple(np.subtract(pt2, pt))
+
     def rotate_pt(self, pts, theta, offset=None):
         """
         Rotate a point specified by `pt` by the angle `theta` (in degrees)
@@ -245,6 +254,13 @@ class WCSMapper(BaseMapper):
         xoff, yoff = offset
         res_arr = wcs.add_offset_radec(x, y, xoff, yoff)
         return np.transpose(res_arr)
+
+    def calc_offset(self, pt, pt2):
+        # tangent plane offsets, which are angles on the sky (near `pt`),
+        # rather than differences of RA (which shrink by cos(dec)) and Dec
+        x, y = pt
+        x2, y2 = pt2
+        return wcs.calc_offset_radec(x, y, x2, y2)
 
     def rotate_pt(self, pts, theta, offset):
         # TODO: rotate in WCS space?

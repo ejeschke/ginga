@@ -4,6 +4,15 @@ What's New
 
 since 7.8.0 (unreleased)
 ========================
+- An object drawn interactively in ``wcs`` coordinates (e.g. with the
+  ``Drawing`` plugin) has the size of the drag, as in ``data``
+  coordinates: its radii were taken from the differences of RA and Dec,
+  so that it was wider in RA than the drag by 1/cos(dec) (twice as wide at
+  dec 60), while they are drawn as angles on the sky (issue #291).
+  Converting an object between ``data`` and ``wcs`` coordinates keeps its
+  size for the same reason.  The coordinate mappers have a new
+  ``calc_offset()`` method, and ``ginga.util.wcs`` a new
+  ``calc_offset_radec()`` (the inverse of ``add_offset_radec()``).
 - The developer manual has a new chapter, "Event Handling", on the
   low-level (widget), high-level (bindings) and canvas callbacks for the
   user's input, and why the high-level and canvas callbacks should be used

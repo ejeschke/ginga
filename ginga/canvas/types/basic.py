@@ -19,8 +19,9 @@ from ginga import trcalc
 from ginga.misc.ParamSet import Param
 from ginga.util import bezier
 
-from .mixins import (OnePointMixin, TwoPointMixin, OnePointOneRadiusMixin,
-                     OnePointTwoRadiusMixin, PolygonMixin)
+from .mixins import (draw_offset, OnePointMixin, TwoPointMixin,
+                     OnePointOneRadiusMixin, OnePointTwoRadiusMixin,
+                     PolygonMixin)
 
 
 #
@@ -640,7 +641,7 @@ class BoxP(OnePointTwoRadiusMixin, CanvasObjectBase):
 
     @classmethod
     def idraw(cls, canvas, cxt):
-        xradius, yradius = abs(cxt.start_x - cxt.x), abs(cxt.start_y - cxt.y)
+        xradius, yradius = np.abs(draw_offset(cxt))
         return cls((cxt.start_x, cxt.start_y), (xradius, yradius),
                    **cxt.drawparams)
 
@@ -713,7 +714,7 @@ class Box(BoxP):
 
     @classmethod
     def idraw(cls, canvas, cxt):
-        xradius, yradius = abs(cxt.start_x - cxt.x), abs(cxt.start_y - cxt.y)
+        xradius, yradius = np.abs(draw_offset(cxt))
         return cls(cxt.start_x, cxt.start_y, xradius, yradius,
                    **cxt.drawparams)
 
@@ -782,9 +783,7 @@ class SquareBoxP(OnePointOneRadiusMixin, CanvasObjectBase):
 
     @classmethod
     def idraw(cls, canvas, cxt):
-        len_x = cxt.start_x - cxt.x
-        len_y = cxt.start_y - cxt.y
-        radius = max(abs(len_x), abs(len_y))
+        radius = max(np.abs(draw_offset(cxt)))
         return cls((cxt.start_x, cxt.start_y), radius, **cxt.drawparams)
 
     def __init__(self, pt, radius, color='red',
@@ -881,9 +880,7 @@ class SquareBox(SquareBoxP):
 
     @classmethod
     def idraw(cls, canvas, cxt):
-        len_x = cxt.start_x - cxt.x
-        len_y = cxt.start_y - cxt.y
-        radius = max(abs(len_x), abs(len_y))
+        radius = max(np.abs(draw_offset(cxt)))
         return cls(cxt.start_x, cxt.start_y, radius, **cxt.drawparams)
 
     def __init__(self, x, y, radius, color='red',
@@ -953,7 +950,7 @@ class EllipseP(OnePointTwoRadiusMixin, CanvasObjectBase):
 
     @classmethod
     def idraw(cls, canvas, cxt):
-        xradius, yradius = abs(cxt.start_x - cxt.x), abs(cxt.start_y - cxt.y)
+        xradius, yradius = np.abs(draw_offset(cxt))
         return cls((cxt.start_x, cxt.start_y), (xradius, yradius),
                    **cxt.drawparams)
 
@@ -1099,7 +1096,7 @@ class Ellipse(EllipseP):
 
     @classmethod
     def idraw(cls, canvas, cxt):
-        xradius, yradius = abs(cxt.start_x - cxt.x), abs(cxt.start_y - cxt.y)
+        xradius, yradius = np.abs(draw_offset(cxt))
         return cls(cxt.start_x, cxt.start_y, xradius, yradius,
                    **cxt.drawparams)
 
@@ -1170,7 +1167,7 @@ class TriangleP(OnePointTwoRadiusMixin, CanvasObjectBase):
 
     @classmethod
     def idraw(cls, canvas, cxt):
-        xradius, yradius = abs(cxt.start_x - cxt.x), abs(cxt.start_y - cxt.y)
+        xradius, yradius = np.abs(draw_offset(cxt))
         return cls((cxt.start_x, cxt.start_y), (xradius, yradius),
                    **cxt.drawparams)
 
@@ -1257,7 +1254,7 @@ class Triangle(TriangleP):
 
     @classmethod
     def idraw(cls, canvas, cxt):
-        xradius, yradius = abs(cxt.start_x - cxt.x), abs(cxt.start_y - cxt.y)
+        xradius, yradius = np.abs(draw_offset(cxt))
         return cls(cxt.start_x, cxt.start_y, xradius, yradius,
                    **cxt.drawparams)
 
@@ -1322,8 +1319,7 @@ class CircleP(OnePointOneRadiusMixin, CanvasObjectBase):
 
     @classmethod
     def idraw(cls, canvas, cxt):
-        radius = np.sqrt(abs(cxt.start_x - cxt.x) ** 2 +
-                         abs(cxt.start_y - cxt.y) ** 2)
+        radius = np.hypot(*draw_offset(cxt))
         return cls((cxt.start_x, cxt.start_y), radius, **cxt.drawparams)
 
     def __init__(self, pt, radius, color='yellow',
@@ -1411,8 +1407,7 @@ class Circle(CircleP):
 
     @classmethod
     def idraw(cls, canvas, cxt):
-        radius = np.sqrt(abs(cxt.start_x - cxt.x) ** 2 +
-                         abs(cxt.start_y - cxt.y) ** 2)
+        radius = np.hypot(*draw_offset(cxt))
         return cls(cxt.start_x, cxt.start_y, radius, **cxt.drawparams)
 
     def __init__(self, x, y, radius, color='yellow',
@@ -1472,8 +1467,7 @@ class PointP(OnePointOneRadiusMixin, CanvasObjectBase):
 
     @classmethod
     def idraw(cls, canvas, cxt):
-        radius = max(abs(cxt.start_x - cxt.x),
-                     abs(cxt.start_y - cxt.y))
+        radius = max(np.abs(draw_offset(cxt)))
         return cls((cxt.start_x, cxt.start_y), radius, **cxt.drawparams)
 
     def __init__(self, pt, radius, style='cross', color='yellow',
@@ -1579,8 +1573,7 @@ class Point(PointP):
 
     @classmethod
     def idraw(cls, canvas, cxt):
-        radius = max(abs(cxt.start_x - cxt.x),
-                     abs(cxt.start_y - cxt.y))
+        radius = max(np.abs(draw_offset(cxt)))
         return cls(cxt.start_x, cxt.start_y, radius, **cxt.drawparams)
 
     def __init__(self, x, y, radius, style='cross', color='yellow',
@@ -1760,13 +1753,14 @@ class SquareP(RectangleP):
     def square_corners(cls, cxt):
         """The corners of a square drawn from the start of the drawing
         context `cxt` to its current position."""
-        len_x = cxt.start_x - cxt.x
-        len_y = cxt.start_y - cxt.y
-        length = max(abs(len_x), abs(len_y))
-        len_x = np.sign(len_x) * length
-        len_y = np.sign(len_y) * length
-        return ((cxt.start_x, cxt.start_y),
-                (cxt.start_x - len_x, cxt.start_y - len_y))
+        off_x, off_y = draw_offset(cxt)
+        length = max(abs(off_x), abs(off_y))
+        start = (cxt.start_x, cxt.start_y)
+        offset = (np.sign(off_x) * length, np.sign(off_y) * length)
+        crdmap = cxt.get('crdmap', None)
+        if crdmap is None:
+            return (start, tuple(np.add(start, offset)))
+        return (start, tuple(crdmap.offset_pt(start, offset)))
 
     @classmethod
     def idraw(cls, canvas, cxt):

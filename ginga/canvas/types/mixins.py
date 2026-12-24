@@ -12,6 +12,21 @@ from ginga.canvas.CanvasObject import Point, MovePoint, ScalePoint
 from ginga import trcalc
 
 
+def draw_offset(cxt):
+    """
+    The offsets (x, y) of the current position of drawing context `cxt`
+    from its start, in the coordinates of the drawing (e.g. tangent plane
+    offsets in degrees for 'wcs' coordinates, as an object's radius is):
+    for an object's ``idraw()`` to take its size from.
+    """
+    start = (cxt.start_x, cxt.start_y)
+    cur = (cxt.x, cxt.y)
+    crdmap = cxt.get('crdmap', None)
+    if crdmap is None:
+        return tuple(np.subtract(cur, start))
+    return crdmap.calc_offset(start, cur)
+
+
 #
 #   ==== MIXIN CLASSES FOR BASE OBJECTS ====
 #

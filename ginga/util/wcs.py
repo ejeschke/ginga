@@ -626,6 +626,36 @@ def add_offset_radec(ra_deg, dec_deg, delta_deg_ra, delta_deg_dec):
     return (ra2_deg, dec2_deg)
 
 
+def calc_offset_radec(ra_deg, dec_deg, ra2_deg, dec2_deg):
+    """
+    Compute the tangent plane offsets of RA/Dec position
+    (`ra2_deg`, `dec2_deg`) from RA/Dec base position (`ra_deg`,
+    `dec_deg`), in degrees: the inverse of :py:func:`add_offset_radec`
+    (the offsets are those for which it gives the position).
+
+    The offsets are those of the gnomonic (tangent plane) projection of the
+    position about the base position, so they are angles on the sky only
+    near it; a position 90 degrees or more from the base position has no
+    such offsets.
+    """
+    raz = np.radians(ra_deg)
+    decz = np.radians(dec_deg)
+    ra2 = np.radians(ra2_deg)
+    dec2 = np.radians(dec2_deg)
+
+    sdecz, cdecz = np.sin(decz), np.cos(decz)
+    sdec2, cdec2 = np.sin(dec2), np.cos(dec2)
+    dra = ra2 - raz
+    cdra = np.cos(dra)
+
+    # cosine of the angle between the positions
+    denom = sdec2 * sdecz + cdec2 * cdecz * cdra
+    x = cdec2 * np.sin(dra) / denom
+    y = (sdec2 * cdecz - cdec2 * sdecz * cdra) / denom
+
+    return (np.degrees(x), np.degrees(y))
+
+
 def get_RaDecOffsets(ra1_deg, dec1_deg, ra2_deg, dec2_deg):
     """Calculate offset."""
     delta_ra_deg = ra1_deg - ra2_deg

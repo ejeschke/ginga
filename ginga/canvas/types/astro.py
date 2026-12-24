@@ -21,8 +21,8 @@ from ginga.misc import Bunch
 from ginga.locale.localize import _tr
 from ginga.util import wcs, wcsmod
 
-from .mixins import (OnePointMixin, TwoPointMixin, OnePointOneRadiusMixin,
-                     OnePointTwoRadiusMixin)
+from .mixins import (draw_offset, OnePointMixin, TwoPointMixin,
+                     OnePointOneRadiusMixin, OnePointTwoRadiusMixin)
 from .layer import CompoundObject
 
 __all__ = ['Ruler', 'Compass', 'Crosshair', 'AnnulusMixin', 'Annulus',
@@ -381,8 +381,7 @@ class CompassP(OnePointOneRadiusMixin, CanvasObjectBase):
 
     @classmethod
     def idraw(cls, canvas, cxt):
-        radius = np.sqrt(abs(cxt.start_x - cxt.x) ** 2 +
-                         abs(cxt.start_y - cxt.y) ** 2)
+        radius = np.hypot(*draw_offset(cxt))
         return cls((cxt.start_x, cxt.start_y), radius, **cxt.drawparams)
 
     def __init__(self, pt, radius, ctype='wcs', color='skyblue',
@@ -544,8 +543,7 @@ class Compass(CompassP):
 
     @classmethod
     def idraw(cls, canvas, cxt):
-        radius = np.sqrt(abs(cxt.start_x - cxt.x) ** 2 +
-                         abs(cxt.start_y - cxt.y) ** 2)
+        radius = np.hypot(*draw_offset(cxt))
         return cls(cxt.start_x, cxt.start_y, radius, **cxt.drawparams)
 
     def __init__(self, x, y, radius, ctype='wcs', color='skyblue',
@@ -801,8 +799,7 @@ class AnnulusP(AnnulusMixin, OnePointOneRadiusMixin, CompoundObject):
 
     @classmethod
     def idraw(cls, canvas, cxt):
-        radius = np.sqrt(abs(cxt.start_x - cxt.x)**2 +
-                         abs(cxt.start_y - cxt.y)**2)
+        radius = np.hypot(*draw_offset(cxt))
         return cls((cxt.start_x, cxt.start_y), radius,
                    **cxt.drawparams)
 
@@ -912,8 +909,7 @@ class Annulus(AnnulusP):
 
     @classmethod
     def idraw(cls, canvas, cxt):
-        radius = np.sqrt(abs(cxt.start_x - cxt.x)**2 +
-                         abs(cxt.start_y - cxt.y)**2)
+        radius = np.hypot(*draw_offset(cxt))
         return cls(cxt.start_x, cxt.start_y, radius,
                    **cxt.drawparams)
 
@@ -982,7 +978,7 @@ class Annulus2RP(AnnulusMixin, OnePointTwoRadiusMixin, CompoundObject):
 
     @classmethod
     def idraw(cls, canvas, cxt):
-        xradius, yradius = abs(cxt.start_x - cxt.x), abs(cxt.start_y - cxt.y)
+        xradius, yradius = np.abs(draw_offset(cxt))
         return cls((cxt.start_x, cxt.start_y), (xradius, yradius),
                    **cxt.drawparams)
 
@@ -1137,7 +1133,7 @@ class Annulus2R(Annulus2RP):
 
     @classmethod
     def idraw(cls, canvas, cxt):
-        xradius, yradius = abs(cxt.start_x - cxt.x), abs(cxt.start_y - cxt.y)
+        xradius, yradius = np.abs(draw_offset(cxt))
         return cls(cxt.start_x, cxt.start_y, xradius, yradius,
                    **cxt.drawparams)
 
