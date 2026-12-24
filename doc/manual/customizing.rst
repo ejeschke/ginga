@@ -39,7 +39,8 @@ General Config Files
 --------------------
 There is general top-level configuration file ``general.cfg`` in the
 configuration area.  You can find an example in the examples area
-described above.
+described above.  Many of its settings can also be set for one run of the
+reference viewer with a command-line option; see :ref:`ch-commandline`.
                
 .. _sec-bindings:
 

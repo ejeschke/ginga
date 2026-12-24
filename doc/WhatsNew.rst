@@ -4,6 +4,11 @@ What's New
 
 since 7.8.0 (unreleased)
 ========================
+- Added a "Command-line Reference" chapter to the User's Manual, which
+  describes the options of the reference viewer, the settings of
+  ``general.cfg`` that they override and the files and URLs that can be
+  given; ``ginga --help`` now says that arguments that are not options are
+  files to load.
 - Command-line options of the reference viewer are no longer overridden by
   ``general.cfg``: the file was loaded again when the main window was
   created, so an option whose setting was also in the file (e.g. ``-c``,

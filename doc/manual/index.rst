@@ -27,6 +27,7 @@ A relatively complete set of standard plugins is provided for features that we e
    introduction
    concepts
    operation
+   commandline
    modes
    plugins
    customizing
