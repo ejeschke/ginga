@@ -100,6 +100,9 @@ class ImageViewBase(ViewerBase):
         # Renderer (default is to choose the best one)
         self.t_.add_defaults(renderer=None)
         self.renderer = None
+        # the renderer asked for in the settings (None for no preference),
+        # before a toolkit replaces it with its default
+        self._requested_renderer = self.t_['renderer']
 
         # Initialize RGBMap
         rgbmap.add_callback('changed', self.rgbmap_cb)
@@ -537,6 +540,56 @@ class ImageViewBase(ViewerBase):
 
         if self.t_.get('show_mode_indicator', False):
             self.show_mode_indicator(True, corner='lr')
+
+    def choose_renderer_from(self, names):
+        """Choose the first renderer in `names` that can be used, with the
+        toolkit's ``choose_renderer()``.
+
+        A warning is logged when the renderer asked for in the ``renderer``
+        setting can't be used (e.g. its package isn't installed), with the
+        reason and the renderer used instead: the viewer then works, but
+        not with the renderer asked for.
+
+        Parameters
+        ----------
+        names : list of str
+            The names of the renderers to try, in order of preference.
+
+        Returns
+        -------
+        name : str or None
+            The name of the renderer chosen, or None if none of them can be
+            used.
+
+        """
+        errors = {}
+        for name in names:
+            try:
+                self.choose_renderer(name)
+
+            except Exception as e:
+                errors[name] = e
+                self.logger.debug("Renderer '{}' not usable: {}".format(
+                    name, e))
+                continue
+
+            requested = self._requested_renderer
+            # NOTE: 'opengl' is asked for with the type of widget (e.g. the
+            # use_opengl setting), which toolkits without it ignore
+            if requested in (None, 'opengl', name):
+                self.logger.info("best renderer available is '{}'".format(
+                    name))
+            else:
+                if requested in errors:
+                    reason = errors[requested]
+                else:
+                    reason = "not available for this viewer"
+                self.logger.warning(
+                    "Renderer '{}' can't be used ({}); using '{}'".format(
+                        requested, reason, name))
+            return name
+
+        return None
 
     def set_color_map(self, cmap_name):
         """Set the color map.

@@ -244,14 +244,8 @@ class ImageViewQt(ImageView.ImageViewBase):
             self.renderer = klass(self)
 
     def choose_best_renderer(self):
-        for name in self.possible_renderers:
-            try:
-                self.choose_renderer(name)
-                self.logger.info("best renderer available is '{}'".format(name))
-                return
-            except Exception as e:
-                self.logger.debug("Renderer '{}' not usable: {}".format(name, e))
-                continue
+        if self.choose_renderer_from(self.possible_renderers) is not None:
+            return
 
         raise ImageViewQtError("No valid renderers available: {}".format(
             str(self.possible_renderers)))

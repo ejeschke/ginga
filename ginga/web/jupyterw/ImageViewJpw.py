@@ -115,13 +115,8 @@ class ImageViewJpw(ImageView.ImageViewBase):
             self.configure_window(wd, ht)
 
     def choose_best_renderer(self):
-        for name in self.possible_renderers:
-            try:
-                self.choose_renderer(name)
-                self.logger.info("best renderer available is '{}'".format(name))
-                return
-            except Exception:
-                continue
+        if self.choose_renderer_from(self.possible_renderers) is not None:
+            return
 
         raise ImageViewJpwError("No valid renderers available: {}".format(str(self.possible_renderers)))
 

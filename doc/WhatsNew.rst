@@ -4,6 +4,11 @@ What's New
 
 since 7.8.0 (unreleased)
 ========================
+- A viewer logs a warning when the renderer asked for (the ``renderer``
+  setting, e.g. ``ginga -r vulkan``) can't be used, with the reason and the
+  renderer used instead: it fell back to another renderer, saying why only
+  in debug messages.  The viewers of all toolkits choose their renderer
+  with the new ``ImageViewBase.choose_renderer_from()``.
 - The ``ColorMapPicker`` plugin has a "Restore" button, which sets the
   color map of the channel back to the one it had when the plugin was
   started (as a global plugin, the one each channel had before the plugin
