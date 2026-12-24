@@ -139,6 +139,7 @@ def test_cursor(show_wcs_errors):
     # each different error is logged once, with its traceback
     assert len(warnings) == 2
     for call, msg in zip(warnings, ['first', 'second']):
-        assert msg in call[0][0] and 'img1' in call[0][0]
+        text = call[0][0] % call[0][1:]
+        assert msg in text and 'img1' in text
         exc_info = call[1]['exc_info']
         assert str(exc_info[1]) == msg and exc_info[2] is not None

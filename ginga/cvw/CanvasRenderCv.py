@@ -108,8 +108,7 @@ class CanvasRenderer(render.StandardPipelineRenderer):
         given dimensions.
         """
         width, height = dims[:2]
-        self.logger.debug("renderer reconfigured to %dx%d" % (
-            width, height))
+        self.logger.debug("renderer reconfigured to %dx%d", width, height)
 
         # create cv surface the size of the window
         # (cv just uses numpy arrays!)

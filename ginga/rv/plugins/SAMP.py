@@ -160,7 +160,7 @@ class SAMP(GingaPlugin.GlobalPlugin):
                 self.hub.start()
 
         except Exception as e:
-            self.logger.warning("Cannot start hub: %s" % (str(e)))
+            self.logger.warning("Cannot start hub: %s", e)
 
         # Used to fetch data
         self.fetcher = catalog.ImageServer(self.logger, "SAMP Image Fetcher",
@@ -282,11 +282,11 @@ class SAMP(GingaPlugin.GlobalPlugin):
 
     def samp_placeholder(self, private_key, sender_id, msg_id, mtype, params,
                          extra):
-        self.logger.debug("key=%s sender=%s msg_id=%s mtype=%s" % (
-            private_key, sender_id, msg_id, mtype))
-        self.logger.debug("params=%s extra=%s" % (params, extra))
+        self.logger.debug("key=%s sender=%s msg_id=%s mtype=%s",
+                          private_key, sender_id, msg_id, mtype)
+        self.logger.debug("params=%s extra=%s", params, extra)
         self.logger.warning(
-            "SAMP message (%s) handler not yet implemented." % (str(msg_id)))
+            "SAMP message (%s) handler not yet implemented.", msg_id)
 
     def _load_fits(self, private_key, sender_id, msg_id, mtype, params,
                    extra):
@@ -303,7 +303,7 @@ class SAMP(GingaPlugin.GlobalPlugin):
         dowait = True
 
         # fetch the file, if necessary
-        self.logger.debug("downloading %s <-- %s" % (fitspath, url))
+        self.logger.debug("downloading %s <-- %s", fitspath, url)
         try:
             self.fetcher.fetch(url, filepath=fitspath)
 
@@ -323,7 +323,7 @@ class SAMP(GingaPlugin.GlobalPlugin):
 
     def samp_call_load_fits(self, private_key, sender_id, msg_id, mtype,
                             params, extra):
-        self.logger.info("received load fits params=%s" % (str(params)))
+        self.logger.info("received load fits params=%s", params)
         result = {}
         try:
 

@@ -13,7 +13,7 @@ from ginga import trcalc, colors
 from ginga.fonts import font_asst
 from ginga.util import pipeline
 from ginga.util.stages import render
-from ginga.misc import Bunch
+from ginga.misc import Bunch, log
 
 
 class RenderError(Exception):
@@ -318,7 +318,8 @@ class RendererBase:
 
     def __init__(self, viewer):
         self.viewer = viewer
-        self.logger = viewer.get_logger()
+        # log in the 'render' logging area (see ginga.misc.log)
+        self.logger = log.get_child(viewer.get_logger(), 'render')
         self.surface = None
 
     def get_icc_settings(self):
@@ -498,7 +499,7 @@ class RendererBase:
         with open(filepath, 'wb') as out_f:
             self.get_surface_as_rgb_format_buffer(output=out_f, format=format,
                                                   quality=quality)
-        self.logger.debug("wrote %s file '%s'" % (format, filepath))
+        self.logger.debug("wrote %s file '%s'", format, filepath)
 
     def reorder(self, dst_order, arr, src_order=None):
         """Reorder the output array to match that needed by the viewer."""

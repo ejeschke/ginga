@@ -379,7 +379,7 @@ class Desktop(Callback.Callbacks):
             self._close_if_detached_and_empty(src_ws)
 
     def page_move_cb(self, ws, src_ws, child):
-        self.logger.debug(f"page move: {child} to {ws.name}")
+        self.logger.debug("page move: %s to %s", child, ws.name)
         self._tab_moved(child, src_ws, ws)
 
     def page_detach_cb(self, ws, child):
@@ -411,7 +411,7 @@ class Desktop(Callback.Callbacks):
             self._tab_moved(child, ws, new_ws)
 
         except Exception as e:
-            self.logger.error(f"error detaching page: {e}", exc_info=True)
+            self.logger.exception("error detaching page: %s", e)
 
     def _get_unique_ws_name(self, title):
         name = f"{title} (detached)"
@@ -444,7 +444,7 @@ class Desktop(Callback.Callbacks):
         for child in list(ws.nb.get_children()):
             dst_ws = self._find_home_ws(child, ws)
             if dst_ws is None:
-                self.logger.warning(f"no workspace to return {child} to")
+                self.logger.warning("no workspace to return %s to", child)
                 continue
             title = child.extdata.get('tab_title', '')
             ws.remove_tab(child)
@@ -465,14 +465,14 @@ class Desktop(Callback.Callbacks):
         return None
 
     def switch_page_cb(self, ws, child):
-        self.logger.debug("page switch: %s" % str(child))
+        self.logger.debug("page switch: %s", child)
         bnch = self._find_tab(child)
         if bnch is not None:
             self.make_callback('page-switch', bnch.name, bnch.data)
         return False
 
     def page_close_cb(self, ws, child):
-        self.logger.debug("page close: %s" % str(child))
+        self.logger.debug("page close: %s", child)
         bnch = self._find_tab(child)
         if bnch is not None:
             self.make_callback('page-close', bnch.name, bnch.data)
@@ -925,7 +925,7 @@ class Desktop(Callback.Callbacks):
                             params[key] = ws_params[name].get(key, False)
 
             except Exception as e:
-                self.logger.warning("Error reading saved layout: %s" % (str(e)))
+                self.logger.warning("Error reading saved layout: %s", e)
                 self.logger.info("reverting to default layout")
                 layout = alt_layout
 

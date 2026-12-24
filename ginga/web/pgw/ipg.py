@@ -221,8 +221,7 @@ class EnhancedCanvasView(BasicCanvasView):
             ra_txt, dec_txt = image.pixtoradec(fits_x, fits_y,
                                                format='str', coords='fits')
         except Exception as e:
-            self.logger.warning("Bad coordinate conversion: %s" % (
-                str(e)))
+            self.logger.warning("Bad coordinate conversion: %s", e)
             ra_txt = 'BAD WCS'
             dec_txt = 'BAD WCS'
 
@@ -435,8 +434,8 @@ class WebServer:
         # keep browser-initiated viewer callbacks flowing
         self._install_pump()
 
-        self.logger.info("Open %s in a browser to view a viewer." %
-                         (self.app.get_url(),))
+        self.logger.info("Open %s in a browser to view a viewer.",
+                         self.app.get_url())
 
     def _install_pump(self):
         # Find a running event loop to attach the pump to (the Jupyter
@@ -473,8 +472,7 @@ class WebServer:
         try:
             self.app.process_events(0)
         except Exception:
-            self.logger.error("error processing viewer events",
-                              exc_info=True)
+            self.logger.exception("error processing viewer events")
         if self._pump_loop is not None and not self._pump_stop.is_set():
             self._pump_handle = self._pump_loop.call_later(
                 self._pump_interval, self._pump_once)
@@ -484,8 +482,7 @@ class WebServer:
             try:
                 self.app.process_events(self._pump_interval)
             except Exception:
-                self.logger.error("error processing viewer events",
-                                  exc_info=True)
+                self.logger.exception("error processing viewer events")
 
     def stop(self):
         # stop the callback pump
@@ -501,7 +498,7 @@ class WebServer:
         try:
             self.app.close()
         except Exception:
-            self.logger.error("error closing application", exc_info=True)
+            self.logger.exception("error closing application")
 
         self.ev_quit.set()
 

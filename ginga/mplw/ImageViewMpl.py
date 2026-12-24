@@ -199,7 +199,7 @@ class ImageViewMpl(ImageView.ImageViewBase):
             x0, x1, y0, y1 = y0, y1, x0, x1
 
         extent = (x0, x1, y1, y0)
-        self.logger.debug("extent=%s" % (str(extent)))
+        self.logger.debug("extent=%s", extent)
 
         # Calculate aspect ratio
         aspect = self.calculate_aspect(arr.shape, extent)
@@ -259,7 +259,7 @@ class ImageViewMpl(ImageView.ImageViewBase):
         #wd, ht = event.width, event.height
         wd = int(self.figure.get_figwidth() * self.figure.dpi)
         ht = int(self.figure.get_figheight() * self.figure.dpi)
-        self.logger.debug("canvas resized %dx%d" % (wd, ht))
+        self.logger.debug("canvas resized %dx%d", wd, ht)
         self.configure_window(wd, ht)
 
     def add_axes(self):
@@ -402,7 +402,7 @@ class MplEventMixin:
         # TODO: drag-drop event
 
     def transkey(self, keyname):
-        self.logger.debug("matplotlib keyname='%s'" % (keyname))
+        self.logger.debug("matplotlib keyname='%s'", keyname)
         if keyname is None:
             return keyname
         key = keyname
@@ -439,14 +439,14 @@ class MplEventMixin:
         keyname = event.key
         keyname = self.transkey(keyname)
         if keyname is not None:
-            self.logger.debug("key press event, key=%s" % (keyname))
+            self.logger.debug("key press event, key=%s", keyname)
             return self.make_ui_callback_viewer(self, 'key-press', keyname)
 
     def key_release_event(self, event):
         keyname = event.key
         keyname = self.transkey(keyname)
         if keyname is not None:
-            self.logger.debug("key release event, key=%s" % (keyname))
+            self.logger.debug("key release event, key=%s", keyname)
             return self.make_ui_callback_viewer(self, 'key-release', keyname)
 
     def button_press_event(self, event):
@@ -456,7 +456,7 @@ class MplEventMixin:
         button = 0
         if event.button in (1, 2, 3):
             button |= 0x1 << (event.button - 1)
-        self.logger.debug("button event at %dx%d, button=%x" % (x, y, button))
+        self.logger.debug("button event at %dx%d, button=%x", x, y, button)
 
         data_x, data_y = self.check_cursor_location()
 
@@ -470,7 +470,7 @@ class MplEventMixin:
         button = 0
         if event.button in (1, 2, 3):
             button |= 0x1 << (event.button - 1)
-        self.logger.debug("button release at %dx%d button=%x" % (x, y, button))
+        self.logger.debug("button release at %dx%d button=%x", x, y, button)
 
         data_x, data_y = self.check_cursor_location()
 
@@ -484,10 +484,10 @@ class MplEventMixin:
 
         if event.button in (1, 2, 3):
             button |= 0x1 << (event.button - 1)
-        self.logger.debug("motion event at %dx%d, button=%x" % (x, y, button))
+        self.logger.debug("motion event at %dx%d, button=%x", x, y, button)
 
         data_x, data_y = self.check_cursor_location()
-        self.logger.debug("motion event at DATA %dx%d" % (data_x, data_y))
+        self.logger.debug("motion event at DATA %dx%d", data_x, data_y)
 
         return self.make_ui_callback_viewer(self, 'motion', button,
                                             data_x, data_y)
@@ -506,8 +506,7 @@ class MplEventMixin:
 
         amount = abs(event.step) * 15.0
 
-        self.logger.debug("scroll deg=%f direction=%f" % (
-            amount, direction))
+        self.logger.debug("scroll deg=%f direction=%f", amount, direction)
 
         data_x, data_y = self.check_cursor_location()
 

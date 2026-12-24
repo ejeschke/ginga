@@ -4,7 +4,6 @@
 # This is open-source software licensed under a BSD license.
 # Please see the file LICENSE.txt for details.
 #
-import sys
 import inspect
 import traceback
 import logging
@@ -313,7 +312,7 @@ class Imexam(GingaPlugin.LocalPlugin):
         self.logger.debug("imexam_cb")
 
         # keyname = event.key
-        self.logger.debug("key pressed: %s" % (keyname))
+        self.logger.debug("key pressed: %s", keyname)
 
         image = self.fitsimage.get_image()
         if image is None:
@@ -350,13 +349,7 @@ class Imexam(GingaPlugin.LocalPlugin):
             self.msg_res.append_text(errmsg)
 
             # show traceback
-            try:
-                (type, value, tb) = sys.exc_info()
-                tb_str = "\n".join(traceback.format_tb(tb))
-            except Exception as e:
-                tb_str = "Traceback information unavailable."
-
-            self.msg_res.append_text(tb_str, autoscroll=True)
+            self.msg_res.append_text(traceback.format_exc(), autoscroll=True)
 
         return True
 

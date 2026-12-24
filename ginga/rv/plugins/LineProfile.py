@@ -417,7 +417,7 @@ class LineProfile(GingaPlugin.LocalPlugin):
                         'CRPIX{}'.format(i)]
                 crval_i, cdelt_i, crpix_i = self.image.get_keywords_list(*kwds)
             except KeyError as e:
-                self.logger.error("Missing FITS keyword: {}".format(str(e)))
+                self.logger.error("Missing FITS keyword: %s", e)
                 crval_i = 0
                 cdelt_i = 1
                 crpix_i = 1
@@ -481,7 +481,7 @@ class LineProfile(GingaPlugin.LocalPlugin):
         return True
 
     def add_mark(self, obj):
-        self.logger.debug("Setting mark of type {}".format(obj.kind))
+        self.logger.debug("Setting mark of type %s", obj.kind)
 
         # Adding a new mark, so use a new tag.
         if self.mark_selected == self._new_mark:

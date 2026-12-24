@@ -122,8 +122,7 @@ class Mode:
         else:
             direction = math.atan(dy / dx)
 
-        self.logger.debug("scroll amount=%f direction=%f" % (
-            amount, direction))
+        self.logger.debug("scroll amount=%f direction=%f", amount, direction)
 
         # synthesize a scroll event
         event = ScrollEvent(button=event.button, state=event.state,

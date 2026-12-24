@@ -109,12 +109,12 @@ class Operations(GingaPlugin.GlobalPlugin):
         pl_mgr.add_callback('focus-plugin', self.focus_plugin_cb)
         pl_mgr.add_callback('unfocus-plugin', self.unfocus_plugin_cb)
 
-        self.logger.debug("added channel %s" % (chname))
+        self.logger.debug("added channel %s", chname)
 
     def delete_channel_cb(self, viewer, channel):
         chname = channel.name
         self.w.channel.delete_alpha(chname)
-        self.logger.debug("deleted channel %s" % (chname))
+        self.logger.debug("deleted channel %s", chname)
 
     def start(self):
         # get the list of channels and populate our channel control
@@ -186,8 +186,8 @@ class Operations(GingaPlugin.GlobalPlugin):
     def channel_select_cb(self, widget, index):
         if index >= 0:
             chname = self.fv.get_channel_names()[index]
-            self.logger.debug("Channel changed, index=%d chname=%s" % (
-                index, chname))
+            self.logger.debug("Channel changed, index=%d chname=%s",
+                              index, chname)
             self.fv.change_channel(chname)
 
     def change_channel_cb(self, viewer, channel):

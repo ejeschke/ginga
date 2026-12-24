@@ -329,7 +329,7 @@ class Mosaic(GingaPlugin.LocalPlugin):
             if name is not None:
                 img_mosaic.set(name=name)
             imname = img_mosaic.get('name', ref_image.get('name', "NoName"))
-            self.logger.debug("mosaic name is '%s'" % (imname))
+            self.logger.debug("mosaic name is '%s'", imname)
 
             # avoid making a thumbnail of this if seed image is also that way
             nothumb = not self.settings.get('make_thumbs', False)
@@ -340,7 +340,7 @@ class Mosaic(GingaPlugin.LocalPlugin):
             img_mosaic.set(path=None)
 
             self.img_mosaic = img_mosaic
-            self.logger.info("adding mosaic image '%s' to channel" % (imname))
+            self.logger.info("adding mosaic image '%s' to channel", imname)
             self.fv.gui_call(self.fv.add_image, imname, img_mosaic,
                              chname=self.mosaic_chname)
 
@@ -395,7 +395,7 @@ class Mosaic(GingaPlugin.LocalPlugin):
     def drop_cb(self, canvas, drop_event, *args):
         # TODO: check type of drop
         paths = drop_event.contents['body']
-        self.logger.info("files dropped: %s" % str(paths))
+        self.logger.info("files dropped: %s", paths)
         new_mosaic = self.settings.get('drop_creates_new_mosaic', False)
         self.fv.gui_do(self.fv.error_wrap, self.mosaic, paths,
                        new_mosaic=new_mosaic)
@@ -430,18 +430,18 @@ class Mosaic(GingaPlugin.LocalPlugin):
                     opener.open_file(url, memmap=False)
                     try:
                         for i in range(len(opener)):
-                            self.logger.debug("ingesting hdu #%d" % (i))
+                            self.logger.debug("ingesting hdu #%d", i)
                             try:
                                 image = opener.load_idx(i)
 
                             except Exception as e:
                                 self.logger.error(
-                                    "Failed to open HDU #%d: %s" % (i, str(e)))
+                                    "Failed to open HDU #%d: %s", i, e)
                                 continue
 
                             if not isinstance(image, AstroImage):
                                 self.logger.debug(
-                                    "HDU #%d is not an image; skipping..." % (i))
+                                    "HDU #%d is not an image; skipping...", i)
                                 continue
 
                             data = image.get_data()
@@ -493,7 +493,7 @@ class Mosaic(GingaPlugin.LocalPlugin):
 
         self.update_status("mosaicing images...")
         job.load_time = time.time() - job.start_time
-        self.logger.info("num images={}".format(len(job.images)))
+        self.logger.info("num images=%s", len(job.images))
 
         if self.ev_intr.is_set():
             self.update_status("mosaicing cancelled!")
@@ -520,7 +520,7 @@ class Mosaic(GingaPlugin.LocalPlugin):
             return
 
         except Exception as e:
-            self.logger.error("error mosaicing: {}".format(e), exc_info=True)
+            self.logger.exception("error mosaicing: %s", e)
             self.update_status("error mosaicing: {}".format(e))
             self.fv.gui_do(self._redraw_mosaic)
             return
@@ -607,7 +607,7 @@ class Mosaic(GingaPlugin.LocalPlugin):
         num_threads = self.settings.get('num_threads', 4)
         groups = dp.split_n(paths, num_threads)
         job.num_groups = len(groups)
-        self.logger.info("num groups=%d" % (job.num_groups))
+        self.logger.info("num groups=%d", job.num_groups)
 
         self.update_status("Loading images...")
         for group in groups:

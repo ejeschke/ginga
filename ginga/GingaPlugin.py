@@ -4,7 +4,7 @@
 # This is open-source software licensed under a BSD license.
 # Please see the file LICENSE.txt for details.
 #
-from ginga.misc import Bunch
+from ginga.misc import Bunch, log
 from ginga.gw import Widgets
 
 __all__ = ['PluginError', 'GlobalPlugin', 'LocalPlugin',
@@ -21,8 +21,10 @@ class BasePlugin:
     def __init__(self, fv, ident=None):
         super().__init__()
         self.fv = fv
-        self.logger = fv.logger
         self.ident = ident
+        # log in the logging area of this plugin, e.g. 'plugin.pick'
+        # (see ginga.misc.log)
+        self.logger = log.get_child(fv.logger, 'plugin.' + self._log_name())
 
         # Holds GUI widgets
         self.w = Bunch.Bunch()
@@ -31,6 +33,16 @@ class BasePlugin:
         if self.ident is not None:
             return self.ident
         return super().__str__()
+
+    def _log_name(self):
+        """Return the name of this plugin's logging area under ``plugin``:
+        what ``str()`` gives for it, or, if it has no name (it was not
+        given an `ident` and does not define ``__str__``), the name of its
+        class in lower case.
+        """
+        if type(self).__str__ is BasePlugin.__str__ and self.ident is None:
+            return self.__class__.__name__.lower()
+        return str(self)
 
     # def build_gui(self, container):
     #     """
@@ -205,14 +217,14 @@ class ParentPlugin(GlobalPlugin):
         if not self.gui_up:
             return
         chname = channel.name
-        self.logger.debug("deleting channel %s" % (chname))
+        self.logger.debug("deleting channel %s", chname)
         bnch = self.plugin_dct[chname]
         del self.plugin_dct[chname]
         widget = bnch.widget
         try:
             bnch.plugin.stop()
         except Exception as e:
-            self.logger.error(f"error closing plugin: {e}")
+            self.logger.error("error closing plugin: %s", e)
         if widget is not None:
             self.w.nb.remove(widget, delete=True)
 

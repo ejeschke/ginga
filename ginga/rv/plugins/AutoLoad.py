@@ -189,7 +189,7 @@ class AutoLoad(GingaPlugin.LocalPlugin):
         if self.pause_flag:
             return
         filepath = event.src_path
-        self.logger.info(f"new file detected: {filepath}")
+        self.logger.info("new file detected: %s", filepath)
 
         if self.check_file(filepath):
             self.load_file(filepath)
@@ -202,7 +202,7 @@ class AutoLoad(GingaPlugin.LocalPlugin):
             fname = os.path.basename(filepath)
             match = self.regex_c.match(fname)
             if not match:
-                self.logger.info(f"filename {fname} did not match regex")
+                self.logger.info("filename %s did not match regex", fname)
                 return False
 
         # file did not fail any checks we set for it

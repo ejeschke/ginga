@@ -279,8 +279,7 @@ class Zoom(GingaPlugin.GlobalPlugin):
             # Amount of zoom is a relative amount
             myzoomlevel = zoomlevel + self.zoom_amount
 
-        self.logger.debug("zoomlevel=%d myzoom=%d" % (
-            zoomlevel, myzoomlevel))
+        self.logger.debug("zoomlevel=%d myzoom=%d", zoomlevel, myzoomlevel)
         self.zoomimage.zoom_to(myzoomlevel)
         return True
 
@@ -382,8 +381,8 @@ class Zoom(GingaPlugin.GlobalPlugin):
 
     def set_refresh_cb(self, w, val):
         self.refresh_interval = val / 1000.0
-        self.logger.debug("Setting refresh time to %.4f sec" % (
-            self.refresh_interval))
+        self.logger.debug("Setting refresh time to %.4f sec",
+                          self.refresh_interval)
 
     def close(self):
         self.fv.stop_global_plugin(str(self))

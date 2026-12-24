@@ -246,7 +246,7 @@ def orient_tile(data_np, matrix, alpha=None, logger=None):
     new_wd, new_ht = wd * scale_x, ht * scale_y
     if abs(new_wd - wd) >= 0.5 or abs(new_ht - ht) >= 0.5:
         if logger is not None:
-            logger.debug("scaling piece by x(%f), y(%f)" % (scale_x, scale_y))
+            logger.debug("scaling piece by x(%f), y(%f)", scale_x, scale_y)
         data_np, _ = trcalc.get_scaled_cutout_wdht(
             data_np, 0, 0, wd - 1, ht - 1, max(1, round(new_wd)),
             max(1, round(new_ht)), logger=logger)
@@ -280,7 +280,7 @@ def orient_tile(data_np, matrix, alpha=None, logger=None):
 
     if not is_small(rot_deg):
         if logger is not None:
-            logger.debug("rotating piece by %f deg" % (rot_deg))
+            logger.debug("rotating piece by %f deg", rot_deg)
         if alpha is not None:
             data_np = trcalc.add_alpha(data_np, alpha=alpha)
         # (this rotates clockwise)
@@ -450,13 +450,13 @@ def mosaic_inline(baseimage, imagelist, bg_ref=None, trim_px=None,
         # Unfortunately we lose a little precision rounding to the
         # nearest pixel--can't be helped with this approach
         x0, y0 = int(np.rint(x0)), int(np.rint(y0))
-        baseimage.logger.debug("Fitting image '%s' into mosaic at %d,%d" % (
-            name, x0, y0))
+        baseimage.logger.debug("Fitting image '%s' into mosaic at %d,%d",
+                               name, x0, y0)
 
         # This is for useful debugging info only
         my_ctr_x, my_ctr_y = trcalc.get_center(mydata)
         off_x, off_y = x0 - my_ctr_x, y0 - my_ctr_y
-        baseimage.logger.debug("centering offsets: %d,%d" % (off_x, off_y))
+        baseimage.logger.debug("centering offsets: %d,%d", off_x, off_y)
 
         # Sanity check piece placement
         xlo, xhi = x0 - ctr_x, x0 + wd - ctr_x
@@ -533,7 +533,7 @@ def mosaic_inline(baseimage, imagelist, bg_ref=None, trim_px=None,
                     rotdata[0:ht, 0:wd, ...][idx]
 
         except Exception as e:
-            baseimage.logger.error("Error fitting tile: %s" % (str(e)))
+            baseimage.logger.error("Error fitting tile: %s", e)
             raise
 
         res.append((xlo, ylo, xhi, yhi))
@@ -566,14 +566,13 @@ def mosaic(logger, itemlist, fov_deg=None):
     else:
         # Assume it is a file and load it
         filepath = itemlist[0]
-        logger.info("Reading file '%s' ..." % (filepath))
+        logger.info("Reading file '%s' ...", filepath)
         image0 = loader.load_data(filepath, logger=logger)
         name = filepath
 
     ra_deg, dec_deg, x, y = _get_reference(image0)
     (rot_deg, cdelt1, cdelt2) = wcs.get_rotation_and_scale(image0, x=x, y=y)
-    logger.debug("image0 rot=%f cdelt1=%f cdelt2=%f" % (rot_deg,
-                                                        cdelt1, cdelt2))
+    logger.debug("image0 rot=%f cdelt1=%f cdelt2=%f", rot_deg, cdelt1, cdelt2)
 
     px_scale = math.fabs(cdelt1)
     expand = False
@@ -586,9 +585,9 @@ def mosaic(logger, itemlist, fov_deg=None):
                                        fov_deg, px_scale, rot_deg,
                                        cdbase=cdbase,
                                        logger=logger)
-    logger.debug("Processing '%s' ..." % (name))
+    logger.debug("Processing '%s' ...", name)
     tup = mosaic_inline(img_mosaic, [image0], allow_expand=expand)
-    logger.debug("placement %s" % (str(tup)))
+    logger.debug("placement %s", tup)
 
     count = 1
     for item in itemlist[1:]:
@@ -597,14 +596,14 @@ def mosaic(logger, itemlist, fov_deg=None):
         else:
             # Create and load the image
             filepath = item
-            logger.info("Reading file '%s' ..." % (filepath))
+            logger.info("Reading file '%s' ...", filepath)
             image = io_fits.load_file(filepath, logger=logger)
 
         name = image.get('name', 'image%d' % (count))
 
-        logger.debug("Inlining '%s' ..." % (name))
+        logger.debug("Inlining '%s' ...", name)
         tup = mosaic_inline(img_mosaic, [image])
-        logger.debug("placement %s" % (str(tup)))
+        logger.debug("placement %s", tup)
         count += 1
 
     logger.info("Done.")
@@ -703,11 +702,11 @@ class ImageMosaicer(Callback.Callbacks):
             self.logger.warning(
                 "the X and Y axes of the reference image are skewed by "
                 "%.3f deg; tiles may be misplaced by up to %.1f pixels at "
-                "their edges (the 'warp' method corrects for this)" % (
-                    skew, math.radians(skew / 2) *
-                    math.hypot(*ref_image.get_size()) / 2))
-        self.logger.debug("ref_image rot=%f cdelt1=%f cdelt2=%f" % (rot_deg,
-                                                                    cdelt1, cdelt2))
+                "their edges (the 'warp' method corrects for this)",
+                skew,
+                math.radians(skew / 2) * math.hypot(*ref_image.get_size()) / 2)
+        self.logger.debug("ref_image rot=%f cdelt1=%f cdelt2=%f",
+                          rot_deg, cdelt1, cdelt2)
 
         # Prepare pixel scale for each axis
         px_scale = (math.fabs(cdelt1), math.fabs(cdelt2))
@@ -873,8 +872,8 @@ class ImageMosaicer(Callback.Callbacks):
         xlo = tile['xlo'] + int(round(crpix1 - crpix_ref[0]))
         ylo = tile['ylo'] + int(round(crpix2 - crpix_ref[1]))
         xhi, yhi = xlo + wd, ylo + ht
-        self.logger.debug("Fitting image '%s' into mosaic at %d,%d" % (
-            name, xlo, ylo))
+        self.logger.debug("Fitting image '%s' into mosaic at %d,%d",
+                          name, xlo, ylo)
 
         nx1_off, ny1_off = self._expand(xlo, ylo, xhi, yhi)
         xlo, xhi = xlo + nx1_off, xhi + nx1_off
@@ -910,7 +909,7 @@ class ImageMosaicer(Callback.Callbacks):
                 covered |= tile_cov
 
         except Exception as e:
-            self.logger.error("Error fitting tile: %s" % (str(e)))
+            self.logger.error("Error fitting tile: %s", e)
             raise
 
         return (xlo, ylo, xhi, yhi)
@@ -957,7 +956,7 @@ class ImageMosaicer(Callback.Callbacks):
                             "increase max_expand_pct (%.2f) to allow" %
                             (expand_pct * 100, self.t_['max_expand_pct']))
 
-        self.logger.debug("expanding mosaic to %dx%d" % (new_wd, new_ht))
+        self.logger.debug("expanding mosaic to %dx%d", new_wd, new_ht)
         mydata = self.baseimage._get_data()
         new_data = np.full((new_ht, new_wd) + mydata.shape[2:], self.fill,
                            dtype=mydata.dtype)
@@ -999,8 +998,7 @@ class ImageMosaicer(Callback.Callbacks):
                 sky = image.wcs.datapt_to_wcspt(corners)
                 pts.append(self.baseimage.wcs.wcspt_to_datapt(sky))
             except Exception as e:
-                self.logger.debug("can't get footprint of tile: %s" % (
-                    str(e)))
+                self.logger.debug("can't get footprint of tile: %s", e)
         if len(pts) == 0:
             return None
         pts = np.concatenate(pts)
@@ -1080,7 +1078,7 @@ class ImageMosaicer(Callback.Callbacks):
             self.prepare_mosaic(ref_image)
 
         num_threads = max(1, int(self.t_.get('num_threads', 1)))
-        self.logger.info("fitting tiles ({} threads)...".format(num_threads))
+        self.logger.info("fitting tiles (%s threads)...", num_threads)
 
         # Tiles are transformed (the slow part) in a pool of threads and
         # placed, in order, in this one; a few more are kept in progress
@@ -1112,8 +1110,8 @@ class ImageMosaicer(Callback.Callbacks):
         self.make_callback('progress', 'finishing', 0.0)
 
         self.process_elapsed = time.time() - t1
-        self.logger.info("mosaic done. process=%.4f (sec)" % (
-            self.process_elapsed))
+        self.logger.info("mosaic done. process=%.4f (sec)",
+                         self.process_elapsed)
 
         self.make_callback('finished', self.process_elapsed)
 
@@ -1256,8 +1254,8 @@ class CanvasMosaicer(Callback.Callbacks):
             x0, y0 = ref_wcs.radectopix(
                 *image.pixtoradec(px, py, coords='data'), coords='data')
 
-            self.logger.debug("Fitting image '%s' into mosaic at %f,%f" % (
-                name, x0, y0))
+            self.logger.debug("Fitting image '%s' into mosaic at %f,%f",
+                              name, x0, y0)
 
             # update limits
             xlo, xhi = x0 - ctr_x, x0 + ctr_x
@@ -1277,8 +1275,8 @@ class CanvasMosaicer(Callback.Callbacks):
             new_image = AstroImage.AstroImage(data_np=dst, metadata=metadata)
 
             # x, y at which to plot image
-            self.logger.debug("Fitting image '%s' into mosaic at %f,%f" % (
-                name, xlo, ylo))
+            self.logger.debug("Fitting image '%s' into mosaic at %f,%f",
+                              name, xlo, ylo)
 
             new_ht, new_wd = dst.shape[:2]
             xhi, yhi = xlo + new_wd, ylo + new_ht
@@ -1401,7 +1399,7 @@ class CanvasMosaicer(Callback.Callbacks):
             self.image_list.append((name, tag, ctr_ra, ctr_dec))
 
         num_threads = self.t_.get('num_threads', 1)
-        self.logger.info("fitting tiles ({} threads)...".format(num_threads))
+        self.logger.info("fitting tiles (%s threads)...", num_threads)
 
         # names and tags are assigned here, in order
         items = [(image,) + self._get_name_tag(image) for image in images]
@@ -1467,8 +1465,8 @@ class CanvasMosaicer(Callback.Callbacks):
             canvas.update_canvas(whence=0)
 
         self.process_elapsed += time.time() - t1
-        self.logger.info("collage done. process=%.4f (sec)" % (
-            self.process_elapsed))
+        self.logger.info("collage done. process=%.4f (sec)",
+                         self.process_elapsed)
 
         self.make_callback('finished', self.process_elapsed)
 

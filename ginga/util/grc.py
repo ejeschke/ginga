@@ -261,7 +261,7 @@ class RemoteServer:
             args = unmarshall(p_args)
             kwdargs = unmarshall(p_kwdargs)
 
-            self.logger.debug("calling method '%s'" % (method_name))
+            self.logger.debug("calling method '%s'", method_name)
             res = method(*args, **kwdargs)
 
             self.logger.debug("marshalling return val")

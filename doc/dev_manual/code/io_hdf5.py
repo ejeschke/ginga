@@ -110,7 +110,7 @@ class HDF5FileHandler(io_base.BaseIOHandler):
 
         self._path = info.filepath
 
-        self.logger.debug("Loading file '%s' ..." % (self._path))
+        self.logger.debug("Loading file '%s' ...", self._path)
         self._f = h5py.File(self._path, 'r', **kwargs)
         return self
 
@@ -145,7 +145,7 @@ class HDF5FileHandler(io_base.BaseIOHandler):
                 loader_cont_fn(dst_obj)
 
             except Exception as e:
-                self.logger.error("Error loading index '%s': %s" % (idx, str(e)))
+                self.logger.error("Error loading index '%s': %s", idx, e)
 
     def find_first_good_idx(self):
 

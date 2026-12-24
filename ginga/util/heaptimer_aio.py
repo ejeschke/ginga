@@ -138,7 +138,7 @@ class TimerHeap:
                 expired.expire = None
                 expired.run()
         except Exception as ex:
-            self.logger.error("Unexpected Exception: %s" % str(ex))
+            self.logger.error("Unexpected Exception: %s", ex)
         finally:
             # rtimer is never set while expiring is True
             assert self.rtimer is None

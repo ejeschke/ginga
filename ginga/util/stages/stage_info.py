@@ -20,7 +20,7 @@ def get_stage_catalog(logger):
             mod = importlib.import_module('ginga.util.stages.' + modname)
 
         except ImportError as e:
-            logger.error("Couldn't import '{}': {}".format(modname, e))
+            logger.error("Couldn't import '%s': %s", modname, e)
             continue
 
         for attr_name in dir(mod):

@@ -104,7 +104,7 @@ def main(options, args):
     if hasattr(app, 'get_url'):
         base_url = app.get_url()
         if base_url is not None:
-            logger.info(f"view application at: {base_url}")
+            logger.info("view application at: %s", base_url)
             print(f"visit {base_url} to view the application")
 
     try:

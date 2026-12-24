@@ -308,8 +308,6 @@ current pick area without disturbing it.
 
 """
 import threading
-import sys
-import traceback
 import time
 from collections import OrderedDict
 
@@ -415,8 +413,8 @@ class Pick(GingaPlugin.LocalPlugin):
         if self.peak_alg not in self.peak_algs:
             if self.peak_alg is not None:
                 self.logger.warning("peak finding method '%s' is not "
-                                    "available; using '%s'" % (
-                                        self.peak_alg, self.peak_algs[0]))
+                                    "available; using '%s'",
+                                    self.peak_alg, self.peak_algs[0])
             self.peak_alg = self.peak_algs[0]
         self.copy_attrs = ['transforms', 'cutlevels']
         if (self.settings.get('pick_cmap_name', None) is None and
@@ -1287,8 +1285,7 @@ class Pick(GingaPlugin.LocalPlugin):
                     x, y, data, num_contours=self.num_contours)
 
         except Exception as e:
-            self.logger.error("Error making contour plot: %s" % (
-                str(e)))
+            self.logger.error("Error making contour plot: %s", e)
 
     def clear_contours(self):
         if self.contour_image is not None:
@@ -1316,8 +1313,7 @@ class Pick(GingaPlugin.LocalPlugin):
                                           fwhm_method=fwhm_method)
 
         except Exception as e:
-            self.logger.error("Error making fwhm plot: %s" % (
-                str(e)))
+            self.logger.error("Error making fwhm plot: %s", e)
 
     def clear_fwhm(self):
         self.fwhm_plot.clear()
@@ -1330,8 +1326,7 @@ class Pick(GingaPlugin.LocalPlugin):
             self.radial_plot.plot_radial(x, y, radius, image)
 
         except Exception as e:
-            self.logger.error("Error making radial plot: %s" % (
-                str(e)))
+            self.logger.error("Error making radial plot: %s", e)
 
     def clear_radial(self):
         self.radial_plot.clear()
@@ -1350,11 +1345,11 @@ class Pick(GingaPlugin.LocalPlugin):
         try:
             data = image.cutout_data(x1, y1, x2, y2, astype=float)
         except Exception as e:
-            self.logger.debug("Error cutting out EE box: %s" % (str(e)))
+            self.logger.debug("Error cutting out EE box: %s", e)
             return (None, None)
         if not np.all(np.isfinite(data)):
             self.logger.debug("EE box (radius=%.2f) at %.2f,%.2f is not "
-                              "all on the image" % (r, qs.objx, qs.objy))
+                              "all on the image", r, qs.objx, qs.objy)
             return (None, None)
         return self.iqcalc.get_ee_fns(data, qs.objx - x1, qs.objy - y1,
                                       qs.background, r)
@@ -1364,8 +1359,8 @@ class Pick(GingaPlugin.LocalPlugin):
         if qs.encircled_energy_fn is None and qs.ensquared_energy_fn is None:
             self.clear_ee()
             self.logger.info("No EE plot: the EE box (radius=%.2f) around "
-                             "the object is not all on the image" % (
-                                 self.ee_total_radius))
+                             "the object is not all on the image",
+                             self.ee_total_radius)
             return
         try:
             self.ee_plot.plot_ee(
@@ -1374,7 +1369,7 @@ class Pick(GingaPlugin.LocalPlugin):
                 sampling_radius=self.ee_sampling_radius,
                 total_radius=self.ee_total_radius)
         except Exception as e:
-            self.logger.error("Error making EE plot: %s" % (str(e)))
+            self.logger.error("Error making EE plot: %s", e)
 
     def clear_ee(self):
         self.ee_plot.clear()
@@ -1460,9 +1455,9 @@ class Pick(GingaPlugin.LocalPlugin):
                 raise Exception(errmsg)
 
             # Extract image in pick window
-            self.logger.debug("bbox %f,%f %f,%f" % (x1, y1, x2, y2))
+            self.logger.debug("bbox %f,%f %f,%f", x1, y1, x2, y2)
             x1, y1, x2, y2, data = self.cutdetail(image, shape)
-            self.logger.debug("cut box %d,%d %d,%d" % (x1, y1, x2, y2))
+            self.logger.debug("cut box %d,%d %d,%d", x1, y1, x2, y2)
 
             # calculate center of pick image
             ht, wd = data.shape[:2]
@@ -1483,8 +1478,7 @@ class Pick(GingaPlugin.LocalPlugin):
                               x1, y1, wd, ht, pickobj)
 
         except Exception as e:
-            self.logger.error("Error calculating quality metrics: %s" % (
-                str(e)))
+            self.logger.error("Error calculating quality metrics: %s", e)
             return True
 
     def search(self, serialnum, data, x1, y1, wd, ht, pickobj):
@@ -1581,7 +1575,7 @@ class Pick(GingaPlugin.LocalPlugin):
 
             except Exception as e:
                 self.logger.warning(
-                    "Couldn't calculate sky coordinates: %s" % (str(e)))
+                    "Couldn't calculate sky coordinates: %s", e)
                 ra_deg, dec_deg = 0.0, 0.0
                 ra_txt = dec_txt = 'BAD WCS'
 
@@ -1595,7 +1589,7 @@ class Pick(GingaPlugin.LocalPlugin):
                                                 qs.fwhm_y, cdelt2)
             except Exception as e:
                 self.logger.warning(
-                    "Couldn't calculate star size: %s" % (str(e)))
+                    "Couldn't calculate star size: %s", e)
                 starsize = 0.0
 
             rpt_x = x + self.pixel_coords_offset
@@ -1610,7 +1604,8 @@ class Pick(GingaPlugin.LocalPlugin):
                 if qs.ensquared_energy_fn is not None:
                     ee_sq = qs.ensquared_energy_fn(self.ee_sampling_radius)
             except Exception as e:
-                self.logger.warning("Couldn't calculate EE at %.2f: %s" % (self.ee_sampling_radius, str(e)))
+                self.logger.warning("Couldn't calculate EE at %.2f: %s",
+                                    self.ee_sampling_radius, e)
 
             # make a report in the form of a dictionary
             d.setvals(x=rpt_x, y=rpt_y,
@@ -1635,7 +1630,7 @@ class Pick(GingaPlugin.LocalPlugin):
                                             time.gmtime()),
                       )
         except Exception as e:
-            self.logger.error("Error making report: %s" % (str(e)))
+            self.logger.error("Error making report: %s", e)
 
         return d
 
@@ -1752,14 +1747,8 @@ class Pick(GingaPlugin.LocalPlugin):
         except Exception as e:
             errmsg = "Error calculating quality metrics: %s" % (
                 str(e))
-            self.logger.error(errmsg)
+            self.logger.exception(errmsg)
             self.fv.show_error(errmsg, raisetab=False)
-            try:
-                (type, value, tb) = sys.exc_info()
-                tb_str = "\n".join(traceback.format_tb(tb))
-            except Exception as e:
-                tb_str = "Traceback information unavailable."
-            self.logger.error(tb_str)
             #self.update_status("Error")
             for key in ('sky_level', 'background', 'brightness',
                         'star_size', 'fwhm_x', 'fwhm_y',
@@ -1907,7 +1896,7 @@ class Pick(GingaPlugin.LocalPlugin):
 
     def zoomset(self, setting, zoomlevel, fitsimage):
         scalefactor = fitsimage.get_scale()
-        self.logger.debug("scalefactor = %.2f" % (scalefactor))
+        self.logger.debug("scalefactor = %.2f", scalefactor)
         text = self.fv.scale2text(scalefactor)
         self.wdetail.zoom.set_text(text)
 
@@ -1965,7 +1954,7 @@ class Pick(GingaPlugin.LocalPlugin):
             self.rpt_wrt_time = time.time()
 
         except Exception as e:
-            self.logger.error("Error writing to pick log: %s" % (str(e)))
+            self.logger.error("Error writing to pick log: %s", e)
 
     def write_pick_log_cb(self, w):
         path = self.w.report_log.get_text().strip()

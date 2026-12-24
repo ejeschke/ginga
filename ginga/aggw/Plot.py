@@ -18,7 +18,7 @@ class PlotWidget(Widgets.WidgetBase):
         self.plot = plot
 
     def configure_window(self, wd, ht):
-        self.logger.debug("canvas resized to %dx%d" % (wd, ht))
+        self.logger.debug("canvas resized to %dx%d", wd, ht)
         fig = self.plot.get_figure()
         fig.set_size_inches(float(wd) / fig.dpi, float(ht) / fig.dpi)
 

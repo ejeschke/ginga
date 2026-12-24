@@ -83,7 +83,7 @@ class ImageViewPg(ImageView.ImageViewBase):
         """Call this method with the widget that will be used
         for the display.
         """
-        self.logger.debug("set widget canvas_w=%s" % canvas_w)
+        self.logger.debug("set widget canvas_w=%s", canvas_w)
         self.pgcanvas = canvas_w
         canvas_w.add_callback('map', self.canvas_map_cb)
         canvas_w.add_callback('resize', self.canvas_resize_cb)
@@ -128,7 +128,7 @@ class ImageViewPg(ImageView.ImageViewBase):
         for name in self.possible_renderers:
             try:
                 self.choose_renderer(name)
-                self.logger.info("best renderer available is '{}'".format(name))
+                self.logger.info("best renderer available is '%s'", name)
                 return
             except Exception:
                 # uncomment to troubleshoot
@@ -139,7 +139,7 @@ class ImageViewPg(ImageView.ImageViewBase):
         raise ImageViewPgError("No valid renderers available: {}".format(str(self.possible_renderers)))
 
     def update_widget(self):
-        self.logger.debug("update_widget pgcanvas=%s" % self.pgcanvas)
+        self.logger.debug("update_widget pgcanvas=%s", self.pgcanvas)
         if self.pgcanvas is None:
             return
 
@@ -149,8 +149,8 @@ class ImageViewPg(ImageView.ImageViewBase):
 
             buf = self.renderer.get_surface_as_rgb_format_bytes(
                 format=format, quality=90)
-            self.logger.debug("got '%s' RGB image buffer, len=%d" % (
-                format, len(buf)))
+            self.logger.debug("got '%s' RGB image buffer, len=%d",
+                              format, len(buf))
 
             # Now using an image by default
             # data_uri = PgHelp.get_image_src_from_buffer(buf, imgtype=format)
@@ -158,7 +158,7 @@ class ImageViewPg(ImageView.ImageViewBase):
             self.pgcanvas.set_binary_image(buf, format)
 
         except Exception as e:
-            self.logger.error("Couldn't update canvas: %s" % (str(e)))
+            self.logger.error("Couldn't update canvas: %s", e)
 
     def reschedule_redraw(self, time_sec):
         if self.pgcanvas is not None:
@@ -199,7 +199,7 @@ class ImageViewPg(ImageView.ImageViewBase):
 
     def canvas_map_cb(self, canvas_w, event):
         wd, ht = event['width'], event['height']
-        self.logger.debug(f"window mapped to {wd}x{ht}")
+        self.logger.debug("window mapped to %sx%s", wd, ht)
         self.configure_window(wd, ht)
         return self.make_callback('map')
 
@@ -211,7 +211,7 @@ class ImageViewPg(ImageView.ImageViewBase):
     def delayed_resize_cb(self):
         with self._timer_resize_lock:
             wd, ht = self._delayed_size
-            self.logger.debug("canvas resized to %dx%d" % (wd, ht))
+            self.logger.debug("canvas resized to %dx%d", wd, ht)
             self.configure_window(wd, ht)
             self.redraw(whence=0)
 
@@ -353,11 +353,11 @@ class PgEventMixin:
 
     def set_cursor(self, name):
         if self.pgcanvas is not None:
-            self.logger.debug(f"set cursor {name}")
+            self.logger.debug("set cursor %s", name)
             self.pgcanvas.set_cursor(name)
 
     def transkey(self, key_js, keycode):
-        self.logger.debug("key in js '%s'" % (key_js))
+        self.logger.debug("key in js '%s'", key_js)
         if key_js in self._keytbl:
             key = self._keytbl[key_js]
         elif keycode in self._keytbl2:
@@ -365,14 +365,14 @@ class PgEventMixin:
         else:
             key = key_js
 
-        self.logger.debug("key name in ginga '%s'" % (key))
+        self.logger.debug("key name in ginga '%s'", key)
         return key
 
     def get_key_table(self):
         return self._keytbl
 
     def focus_event(self, event, has_focus):
-        self.logger.debug("focus event: focus=%s" % (has_focus))
+        self.logger.debug("focus event: focus=%s", has_focus)
         return self.make_callback('focus', has_focus)
 
     def enter_notify_event(self, event):
@@ -391,30 +391,30 @@ class PgEventMixin:
         # key name.  We use a special keymap to just handle the few
         # characters for which we have special names
         keyname = event['key']
-        self.logger.debug("key press event, keyname=%s" % (keyname))
+        self.logger.debug("key press event, keyname=%s", keyname)
         if keyname in self._keytbl3:
             keyname = self._keytbl3[keyname]
-        self.logger.debug("making key-press cb, key=%s" % (keyname))
+        self.logger.debug("making key-press cb, key=%s", keyname)
         return self.make_ui_callback_viewer(self, 'key-press', keyname)
 
     def key_down_event(self, event):
         # For key down events, javascript only validly reports a key code.
         # We look up the code to determine the key name
         keycode = event['keycode']
-        self.logger.debug("key down event, key='%s', keycode=%s" % (event['key'],
-                                                                    keycode))
+        self.logger.debug("key down event, key='%s', keycode=%s",
+                          event['key'], keycode)
         keyname = self.transkey(event['key'], keycode)
-        self.logger.debug("keyname=%s" % (keyname))
+        self.logger.debug("keyname=%s", keyname)
 
-        self.logger.debug("making key-press cb, key=%s" % (keyname))
+        self.logger.debug("making key-press cb, key=%s", keyname)
         return self.make_ui_callback_viewer(self, 'key-press', keyname)
 
     def key_up_event(self, event):
         keycode = event['keycode']
-        self.logger.debug("key release event, keycode=%s" % (keycode))
+        self.logger.debug("key release event, keycode=%s", keycode)
         keyname = self.transkey(event['key'], keycode)
 
-        self.logger.debug("making key-release cb, key=%s" % (keyname))
+        self.logger.debug("making key-release cb, key=%s", keyname)
         return self.make_ui_callback_viewer(self, 'key-release', keyname)
 
     def button_press_event(self, event):
@@ -423,7 +423,7 @@ class PgEventMixin:
         button = 0
         button |= 0x1 << event['button_trigger'] - 1
         self._button = button
-        self.logger.debug("button event at %dx%d, button=%x" % (x, y, button))
+        self.logger.debug("button event at %dx%d, button=%x", x, y, button)
 
         data_x, data_y = self.check_cursor_location()
         return self.make_ui_callback_viewer(self, 'button-press', button,
@@ -435,7 +435,7 @@ class PgEventMixin:
         button = 0
         button |= 0x1 << event['button_trigger'] - 1
         self._button = 0
-        self.logger.debug("button release at %dx%d button=%x" % (x, y, button))
+        self.logger.debug("button release at %dx%d button=%x", x, y, button)
 
         data_x, data_y = self.check_cursor_location()
         return self.make_ui_callback_viewer(self, 'button-release', button,
@@ -447,7 +447,7 @@ class PgEventMixin:
         x, y = event['x'], event['y']
         self.last_win_x, self.last_win_y = x, y
 
-        self.logger.debug("motion event at %dx%d, button=%x" % (x, y, button))
+        self.logger.debug("motion event at %dx%d, button=%x", x, y, button)
 
         data_x, data_y = self.check_cursor_location()
 
@@ -492,8 +492,7 @@ class PgEventMixin:
             return True
         direction = math.degrees(math.atan2(clicks_y, clicks_x)) - 90.0
         direction = math.fmod(direction + 360.0, 360.0)
-        self.logger.debug("scroll deg=%f direction=%f" % (
-            num_degrees, direction))
+        self.logger.debug("scroll deg=%f direction=%f", num_degrees, direction)
 
         return self.make_ui_callback_viewer(self, 'scroll', direction,
                                             num_degrees, data_x, data_y)
@@ -512,8 +511,7 @@ class PgEventMixin:
             event.get('state'), 'move')
         scale = event.get('scale', 1.0)
         rot = event.get('rotation', 0.0)
-        self.logger.debug("pinch state=%s scale=%f rot=%f" % (
-            state, scale, rot))
+        self.logger.debug("pinch state=%s scale=%f rot=%f", state, scale, rot)
         return self.make_ui_callback_viewer(self, 'pinch', state, rot, scale)
 
     def drop_progress_event(self, event):

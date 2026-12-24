@@ -18,6 +18,8 @@ class Plotable(ViewerObjectBase):
     .. note:: This module is NOT thread-safe!
 
     """
+    log_area = 'data.plot'
+
     # class variables for WCS can be set
     wcsClass = None
     ioClass = None

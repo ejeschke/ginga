@@ -204,8 +204,7 @@ class Contents(GingaPlugin.GlobalPlugin):
         channel = self.fv.get_channel(chname)
         bnch = channel.get_image_info(imname)
         path = bnch['path']
-        self.logger.debug("chname=%s name=%s path=%s" % (
-            chname, imname, path))
+        self.logger.debug("chname=%s name=%s path=%s", chname, imname, path)
 
         self.fv.switch_name(chname, imname, path=path,
                             image_future=bnch.image_future)
@@ -229,8 +228,7 @@ class Contents(GingaPlugin.GlobalPlugin):
             return
         path = bnch.path
         imname = bnch.name
-        self.logger.debug("chname=%s name=%s path=%s" % (
-            chname, imname, path))
+        self.logger.debug("chname=%s name=%s path=%s", chname, imname, path)
 
         self.fv.switch_name(chname, imname, path=path,
                             image_future=bnch.image_future)
@@ -277,7 +275,7 @@ class Contents(GingaPlugin.GlobalPlugin):
         n_rows = sum(map(len, self.name_dict.values()))
         if n_rows < self.settings.get('max_rows_for_col_resize', 100):
             self.treeview.set_optimal_column_widths()
-            self.logger.debug("Resized columns for {0} row(s)".format(n_rows))
+            self.logger.debug("Resized columns for %s row(s)", n_rows)
 
     def is_in_contents(self, chname, imname):
         if chname not in self.name_dict:
@@ -291,7 +289,7 @@ class Contents(GingaPlugin.GlobalPlugin):
 
     def add_image_cb(self, viewer, chname, image, image_info):
         name = image_info.name
-        self.logger.debug("name=%s" % (name))
+        self.logger.debug("name=%s", name)
 
         if image is not None:
             channel = self.fv.get_channel(chname)
@@ -327,7 +325,7 @@ class Contents(GingaPlugin.GlobalPlugin):
             ## self.treeview.add_tree(tree_dict)
             self.recreate_toc()
 
-        self.logger.debug("%s added to Contents" % (name))
+        self.logger.debug("%s added to Contents", name)
 
     def add_image_info_cb(self, viewer, channel, image_info):
         """Almost the same as add_image_cb(), except that the image
@@ -338,7 +336,7 @@ class Contents(GingaPlugin.GlobalPlugin):
 
         chname = channel.name
         name = image_info.name
-        self.logger.debug("name=%s" % (name))
+        self.logger.debug("name=%s", name)
 
         # Updates of any extant information
         try:
@@ -371,7 +369,7 @@ class Contents(GingaPlugin.GlobalPlugin):
 
         if self.gui_up:
             self.recreate_toc()
-        self.logger.debug("%s removed from Contents" % (name))
+        self.logger.debug("%s removed from Contents", name)
 
     def remove_image_info_cb(self, viewer, channel, image_info):
         """Almost the same as remove_image_cb().
@@ -452,7 +450,7 @@ class Contents(GingaPlugin.GlobalPlugin):
             self.treeview.highlight_path(hl_path, tf, font_color=fc)
         except Exception as e:
             self.logger.info('Error changing highlight on treeview path '
-                             '({0}): {1}'.format(hl_path, str(e)))
+                             '(%s): %s', hl_path, e)
 
     def update_highlights(self, old_highlight_set, new_highlight_set):
         """Unhighlight the entries represented by ``old_highlight_set``

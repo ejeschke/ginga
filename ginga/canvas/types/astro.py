@@ -185,7 +185,7 @@ class RulerP(TwoPointMixin, CanvasObjectBase):
                 text.e = ("%.3f, %.3f" % (res.x2, res.y2))
 
         except Exception as e:
-            viewer.logger.debug("error measuring ruler: %s" % (str(e)))
+            viewer.logger.debug("error measuring ruler: %s", e)
 
         return text
 
@@ -1307,7 +1307,7 @@ class WCSAxes(CompoundObject):
             lon, lat = wcs.sky_coords(image, np.vstack((boundary, [ctr])),
                                       system=system)
         except Exception as e:
-            self.logger.warning('WCSAxes failed: {}'.format(str(e)))
+            self.logger.warning('WCSAxes failed: %s', e)
             return self._message(viewer, _tr("BAD WCS"))
         on_sky = np.isfinite(lon) & np.isfinite(lat)
         if not np.any(on_sky):
@@ -1430,7 +1430,7 @@ class WCSAxes(CompoundObject):
                                   guess=guess)
         except Exception as e:
             # (None: the WCS failed for this line)
-            self.logger.warning('WCSAxes failed: {}'.format(str(e)))
+            self.logger.warning('WCSAxes failed: %s', e)
             return None
 
         (x1, y1), (x2, y2) = viewer.get_limits()
@@ -1445,8 +1445,8 @@ class WCSAxes(CompoundObject):
 
         if len(runs) == 0:
             self.logger.debug(
-                'All WCSAxes coords ({}) out of bound in {}x{} '
-                'image'.format(lbl, image.width, image.height))
+                'All WCSAxes coords (%s) out of bound in %sx%s image',
+                lbl, image.width, image.height)
             return []
 
         path_objs = []

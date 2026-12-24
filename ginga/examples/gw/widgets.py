@@ -74,7 +74,8 @@ def show_example(cbox, top, logger):
             fontbox.append_text(name)
         fontbox.add_callback('activated', lambda r, val: label.set_font(r.get_text()))
         fontbox.add_callback('activated',
-                             lambda w, val: logger.info("chose '{}'".format(w.get_text())))
+                             lambda w, val: logger.info("chose '%s'",
+                                                        w.get_text()))
         # ...FOR HALIGN...
         alignbox = Widgets.ComboBox()
         _vbox.add_widget(alignbox, stretch=0)
@@ -82,7 +83,8 @@ def show_example(cbox, top, logger):
             alignbox.append_text(name)
         alignbox.add_callback('activated', lambda r, val: label.set_halign(r.get_text().lower()))
         alignbox.add_callback('activated',
-                              lambda w, val: logger.info("chose '{}'".format(w.get_text())))
+                              lambda w, val: logger.info("chose '%s'",
+                                                         w.get_text()))
         label.set_halign('Left')
         vbox.add_widget(_vbox)
 
@@ -102,7 +104,7 @@ def show_example(cbox, top, logger):
         w = Widgets.TextEntry("Hello, World!")
         w.set_font("Times New Roman")
         w.add_callback('activated',
-                       lambda w: logger.info("said '{}'".format(w.get_text())))
+                       lambda w: logger.info("said '%s'", w.get_text()))
         w.add_callback('activated', lambda r: w.set_text(r.get_text()))
         _vbox.add_widget(w, stretch=1)
         # Allow user to select different font
@@ -133,7 +135,7 @@ def show_example(cbox, top, logger):
         w.set_length(35)
         w.set_font("Georgia")
         w.add_callback('activated',
-                       lambda w: logger.info("said '{}'".format(w.get_text())))
+                       lambda w: logger.info("said '%s'", w.get_text()))
         _vbox.add_widget(w, stretch=1)
         vbox.add_widget(_vbox, stretch=1)
 
@@ -170,7 +172,8 @@ def show_example(cbox, top, logger):
         w = Widgets.CheckBox("Check me")
         w.set_state(True)
         w.add_callback('activated',
-                       lambda w, val: logger.info("value changed to '{}'".format(w.get_state())))
+                       lambda w, val: logger.info("value changed to '%s'",
+                                                  w.get_state()))
         vbox.add_widget(w, stretch=1)
 
     elif wname == 'dial':
@@ -178,14 +181,16 @@ def show_example(cbox, top, logger):
         w.set_limits(-20, 20, incr_value=0.5)
         w.set_decimals(2)
         w.add_callback('value-changed',
-                       lambda w, val: logger.info("value changed to {}".format(w.get_value())))
+                       lambda w, val: logger.info("value changed to %s",
+                                                  w.get_value()))
         vbox.add_widget(w)
 
     elif wname == 'togglebutton':
         w = Widgets.ToggleButton("Toggle me")
         w.set_state(True)
         w.add_callback('activated',
-                       lambda w, val: logger.info("value changed to '{}'".format(w.get_state())))
+                       lambda w, val: logger.info("value changed to '%s'",
+                                                  w.get_state()))
         vbox.add_widget(w, stretch=1)
 
     elif wname == 'radiobutton':
@@ -208,7 +213,7 @@ def show_example(cbox, top, logger):
         for name in ["Larry", "Curly", "Moe"]:
             w.append_text(name)
         w.add_callback('activated',
-                       lambda w, val: logger.info("chose '{}'".format(w.get_text())))
+                       lambda w, val: logger.info("chose '%s'", w.get_text()))
         vbox.add_widget(w, stretch=0)
         # Test insert_alpha
         hbox1 = Widgets.HBox()
@@ -237,7 +242,7 @@ def show_example(cbox, top, logger):
         w.set_value(5.5)
         # Displaying changing value
         w.add_callback('value-changed',
-                       lambda w, val: logger.info("chose {}".format(val)))
+                       lambda w, val: logger.info("chose %s", val))
         vbox.add_widget(w)
         value_label = Widgets.Label("Value: {}".format(w.get_value()))
         w.add_callback('value-changed', lambda r, val: value_label.set_text("Value: {}".format(val)))
@@ -258,7 +263,7 @@ def show_example(cbox, top, logger):
         w.set_value(4)
         w.set_tracking(False)
         w.add_callback('value-changed',
-                       lambda w, val: logger.info("chose {}".format(val)))
+                       lambda w, val: logger.info("chose %s", val))
         _vbox.add_widget(w)
         # Display current value
         value_label = Widgets.Label("Value: {}".format(w.get_value()))
@@ -294,7 +299,8 @@ def show_example(cbox, top, logger):
         _vbox.add_widget(_ent, stretch=0)
         _ent.add_callback('activated', lambda r: w.set_value(float(r.get_text())))
         w.set_value(0.40)
-        w.add_callback('activated', lambda w, val: logger.info("value is %.2f" % val))
+        w.add_callback('activated',
+                       lambda w, val: logger.info("value is %.2f", val))
         vbox.add_widget(_vbox)
 
     elif wname == 'progressbar':
@@ -579,7 +585,7 @@ def show_example(cbox, top, logger):
                                   parent=top, modal=True)
 
             def _close(w, rsp):
-                logger.info(f"user chose {rsp}")
+                logger.info("user chose %s", rsp)
                 w.hide()
 
             dia1.resize(400, 300)
@@ -603,7 +609,7 @@ def show_example(cbox, top, logger):
 
     else:
         # default to label
-        logger.error("Don't understand kind of widget '%s'" % (wname))
+        logger.error("Don't understand kind of widget '%s'", wname)
         w = Widgets.Label("Hello World label")
         vbox.add_widget(w, stretch=1)
 
@@ -635,7 +641,7 @@ def main(options, args):
     app = Widgets.Application(logger=logger, **kwargs)
     base_url = app.get_url()
     if base_url is not None:
-        logger.info(f"view application at: {base_url}")
+        logger.info("view application at: %s", base_url)
         print(f"visit {base_url} to view the application")
     app.add_callback('shutdown', quit)
 
