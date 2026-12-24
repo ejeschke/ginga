@@ -7,7 +7,8 @@ since 7.8.0 (unreleased)
 - A channel can limit the memory used by the images it holds in memory,
   with the new ``memoryLimitMB`` setting ("Memory Limit (MB)" in the
   ``Preferences`` plugin, in ``general.cfg`` or a channel's
-  configuration file; 0, the default, means no limit): the oldest images
+  configuration file, or the ``--memlimit`` command-line option; 0, the
+  default, means no limit): the oldest images
   are dropped when they use more, as for ``numImages``, but never the
   newest one.  Only memory that Ginga holds is counted, not data read
   directly from a FITS file (memory-mapped), which is not dropped for

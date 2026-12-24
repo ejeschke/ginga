@@ -7,6 +7,7 @@
 """This module handles the main reference viewer."""
 
 # stdlib imports
+import argparse
 import glob
 import sys
 import os
@@ -371,6 +372,10 @@ class ReferenceViewer:
         add_argument("-g", "--geometry", dest="geometry",
                      default=None, metavar="GEOM",
                      help="X geometry for initial size and placement")
+        add_argument("--memlimit", dest="memlimit", metavar="MB",
+                     type=_non_negative_float, default=None,
+                     help="Keep at most MB megabytes of images in memory "
+                     "per channel (0 = no limit)")
         add_argument("--minthreads", dest="minthreads", type=int,
                      default=None, metavar="NUM",
                      help="Start minimum of NUM threads in thread pool")
@@ -1042,6 +1047,9 @@ class ReferenceViewer:
         if hasattr(options, 'bufsize') and options.bufsize is not None:
             settings.set(numImages=options.bufsize)
 
+        if hasattr(options, 'memlimit') and options.memlimit is not None:
+            settings.set(memoryLimitMB=options.memlimit)
+
         # restore the window to approximate
         if getattr(options, 'norestore', False):
             settings.set(ignore_saved_layout=True)
@@ -1077,6 +1085,18 @@ class ReferenceViewer:
 
         # run the app event loop
         self.run()
+
+
+def _non_negative_float(text):
+    """Convert command-line argument `text` to a float that is not
+    negative, for `argparse`."""
+    try:
+        value = float(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError("not a number: %r" % (text))
+    if value < 0:
+        raise argparse.ArgumentTypeError("must not be negative: %r" % (text))
+    return value
 
 
 def _default_showwarning(message, category, filename, lineno, file=None,

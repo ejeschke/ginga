@@ -112,6 +112,15 @@ Channels and images
    preferences of a channel can set a different number for it.
    Setting: ``numImages``.
 
+.. option:: --memlimit MB
+
+   Keep at most ``MB`` megabytes of images in memory in each channel; when
+   they use more, the oldest are dropped from memory, but never the newest
+   one (default: 0, no limit).  Data read directly from a FITS file
+   (memory-mapped) is not counted.  Both this and :option:`--bufsize`
+   apply, and the preferences of a channel can set a different limit for
+   it.  Setting: ``memoryLimitMB``.
+
 ========
 Plugins
 ========

@@ -91,6 +91,7 @@ def process_args(self, args):
     results = dict(channels=shell.get_channel_names(),
                    banner=len(banner) > 0,
                    bufsize=channel.datasrc.get_bufsize(),
+                   max_bytes=channel.datasrc.get_max_bytes(),
                    separate_channels=self.settings.get('separate_channels'))
     with open(os.environ['CLITEST_OUT'], 'w') as f:
         json.dump(results, f)
@@ -139,6 +140,7 @@ def test_options_override_general_cfg(tmp_path):
         "channels = 'FromCfg'\n"
         "showBanner = True\n"
         "numImages = 7\n"
+        "memoryLimitMB = 30\n"
         "separate_channels = True\n")
 
     # options that are not given leave the settings of general.cfg alone
@@ -146,11 +148,13 @@ def test_options_override_general_cfg(tmp_path):
     assert results['channels'] == ['FromCfg']
     assert results['banner'] is True
     assert results['bufsize'] == 7
+    assert results['max_bytes'] == 30 * 1024 * 1024
     assert results['separate_channels'] is True
 
     # options that are given override them
     results = _run_viewer(tmp_path, ['-c', 'FromCmdLine', '--nosplash',
-                                     '--bufsize', '3'])
+                                     '--bufsize', '3', '--memlimit', '2.5'])
     assert results['channels'] == ['FromCmdLine']
     assert results['banner'] is False
     assert results['bufsize'] == 3
+    assert results['max_bytes'] == int(2.5 * 1024 * 1024)
