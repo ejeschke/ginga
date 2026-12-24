@@ -10,9 +10,11 @@ arguments and handlers given to it were silently dropped.
 import io
 import logging
 import warnings
+from argparse import ArgumentParser
 
 import pytest
 
+from ginga.misc import log
 from ginga.misc.log import NullLogger, get_logger
 
 
@@ -240,3 +242,18 @@ def test_captured_warnings_reach_the_viewers_log_not_stderr(capsys):
         assert 'axes sizes collapsed to zero' in records[0]
     finally:
         logging.captureWarnings(False)
+
+
+def test_log_file_size_and_backups_from_options(tmp_path):
+    argprs = ArgumentParser()
+    log.addlogopts(argprs)
+    logfile = str(tmp_path / 'ginga.log')
+    for args, maxsize, backups in [
+            ([], log.log_maxsize, log.log_backups),
+            (['--logsize', '1000', '--logbackups', '2'], 1000, 2)]:
+        options = argprs.parse_args(['--log', logfile] + args)
+        logger = get_logger(options=options)
+        handler = logger.handlers[0]
+        assert handler.maxBytes == maxsize
+        assert handler.backupCount == backups
+        handler.close()

@@ -186,9 +186,12 @@ def get_logger(name='ginga', level=None, null=False,
         if ((options is not None) and (getattr(options, 'rmlog', False)) and
                 os.path.exists(log_file)):
             os.remove(log_file)
-        # TODO: get maxsize and backup from options, if present
+        maxsize = getattr(options, 'logsize', None)
+        maxsize = log_maxsize if maxsize is None else maxsize
+        backups = getattr(options, 'logbackups', None)
+        backups = log_backups if backups is None else backups
         fileHdlr = logging.handlers.RotatingFileHandler(
-            log_file, maxBytes=log_maxsize, backupCount=log_backups)
+            log_file, maxBytes=maxsize, backupCount=backups)
         fileHdlr.setLevel(level)
         fileHdlr.setFormatter(fmt)
         logger.addHandler(fileHdlr)
@@ -229,7 +232,7 @@ def addlogopts(parser):
                  help="Use a null logger")
     add_argument("--logsize", dest="logsize", metavar="NUMBYTES",
                  type=int, default=log_maxsize,
-                 help="Set maximum logging level to NUMBYTES")
+                 help="Set maximum size of the log file to NUMBYTES")
     add_argument("--logbackups", dest="logbackups", metavar="NUM",
                  type=int, default=log_backups,
                  help="Set maximum number of backups to NUM")

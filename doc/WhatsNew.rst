@@ -4,6 +4,18 @@ What's New
 
 since 7.8.0 (unreleased)
 ========================
+- Command-line options of the reference viewer are no longer overridden by
+  ``general.cfg``: the file was loaded again when the main window was
+  created, so an option whose setting was also in the file (e.g. ``-c``,
+  ``-g``, ``-r``, ``--modules``, ``--plugins``, ``--nosplash``) had no
+  effect.  Conversely, ``--norestore``, ``--sep`` and ``--nosplash`` no
+  longer reset their settings in ``general.cfg`` when they are not given.
+- ``--nosplash`` suppresses the startup banner; it used to show it.
+  ``--bufsize`` sets the number of images kept in memory per channel
+  (``numImages``), and ``--logsize`` and ``--logbackups`` set the size and
+  number of the log files; these options had no effect.
+- An unknown toolkit name given with ``-t`` (or ``widgetSet``) is reported
+  as an error, rather than ignored.
 - ``PixTable`` sets the columns of its table of pixel values only when
   their number changes, rather than on every move of the cursor, and
   updates each table in one batch.  In the web (pg) widget set, setting

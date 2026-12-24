@@ -47,17 +47,17 @@ def use(name):
         family = name
 
     elif name.startswith('tk'):
+        if name != 'tk':
+            raise ToolKitError("ToolKit '%s' not supported!" % (name))
         family = 'tk'
-        assert name in ('tk', ), \
-            ToolKitError("ToolKit '%s' not supported!" % (name))
 
     elif name.startswith('pg'):
+        if name != 'pg':
+            raise ToolKitError("ToolKit '%s' not supported!" % (name))
         family = 'pg'
-        assert name in ('pg', ), \
-            ToolKitError("ToolKit '%s' not supported!" % (name))
 
     else:
-        ToolKitError("ToolKit '%s' not supported!" % (name))
+        raise ToolKitError("ToolKit '%s' not supported!" % (name))
 
     toolkit = name
 

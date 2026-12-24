@@ -42,7 +42,11 @@ class GenericShell(GwMain.GwMain, Widgets.Application):
                               title="Ginga",
                               confirm_shutdown=True,
                               save_layout=False)
-        settings.load(onError='silent')
+        # NOTE: the reference viewer has usually loaded these settings
+        # already and overridden some of them from the command line, so
+        # don't load them again, which would undo those overrides
+        if not settings.loaded:
+            settings.load(onError='silent')
         # this will set self.logger and self.settings
         Widgets.Application.__init__(self, logger=logger, settings=settings,
                                      ws_sock=ws_sock)

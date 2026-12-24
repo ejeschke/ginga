@@ -356,8 +356,8 @@ class ReferenceViewer:
         add_argument("--basedir", dest="basedir", metavar="NAME",
                      help="Specify Ginga configuration area")
         add_argument("--bufsize", dest="bufsize", metavar="NUM",
-                     type=int, default=10,
-                     help="Buffer length to NUM")
+                     type=int, default=None,
+                     help="Keep up to NUM images in memory per channel")
         add_argument('-c', "--channels", dest="channels",
                      help="Specify list of channels to create")
         add_argument("--disable-plugins", dest="disable_plugins",
@@ -396,7 +396,7 @@ class ReferenceViewer:
                      help="Specify additional plugins to load")
         add_argument("--rcport", dest="rc_port", type=int,
                      default=None, metavar="NUM",
-                     help="Use PORT for Ginga Remote Control plugin")
+                     help="Use port NUM for Ginga Remote Control plugin")
         add_argument("-r", "--renderer", dest="renderer", metavar="NAME",
                      default=None,
                      help="Specify renderer to use (default: choose best)")
@@ -492,7 +492,11 @@ class ReferenceViewer:
                 print("UI toolkit choose error: %s" % str(e))
                 sys.exit(1)
         else:
-            ginga_toolkit.use(toolkit)
+            try:
+                ginga_toolkit.use(toolkit)
+            except ginga_toolkit.ToolKitError as e:
+                print("UI toolkit error: %s" % str(e))
+                sys.exit(1)
 
         tkname = ginga_toolkit.get_family()
         self.logger.info("Chosen toolkit (%s) family is '%s'" % (
@@ -1032,9 +1036,15 @@ class ReferenceViewer:
         if hasattr(options, 'renderer') and options.renderer:
             settings.set(renderer=options.renderer)
 
+        # NOTE: the flags below only override the settings when they are
+        # given; otherwise the settings from general.cfg are kept
+
+        if hasattr(options, 'bufsize') and options.bufsize is not None:
+            settings.set(numImages=options.bufsize)
+
         # restore the window to approximate
-        if hasattr(options, 'norestore'):
-            settings.set(ignore_saved_layout=options.norestore)
+        if getattr(options, 'norestore', False):
+            settings.set(ignore_saved_layout=True)
 
         # did user specify a particular geometry?
         if hasattr(options, 'geometry') and options.geometry is not None:
@@ -1053,11 +1063,11 @@ class ReferenceViewer:
         if hasattr(options, 'channels') and options.channels is not None:
             settings.set(channels=options.channels)
 
-        if hasattr(options, 'nosplash'):
-            settings.set(showBanner=options.nosplash)
+        if getattr(options, 'nosplash', False):
+            settings.set(showBanner=False)
 
-        if hasattr(options, 'separate_channels'):
-            settings.set(separate_channels=options.separate_channels)
+        if getattr(options, 'separate_channels', False):
+            settings.set(separate_channels=True)
 
         # --------------------------------------------------------
         self.setup()
@@ -1096,7 +1106,12 @@ def reference_viewer(sys_argv):
     # Parse command line options with argparse module
     from argparse import ArgumentParser
 
-    argprs = ArgumentParser(description="Run the Ginga reference viewer.")
+    argprs = ArgumentParser(
+        usage="%(prog)s [options] [file ...]",
+        description="Run the Ginga reference viewer.",
+        epilog="Arguments that are not options are files or URLs to load, "
+        "e.g. image.fits or \"image.fits[1]\" (an extension).  See "
+        "\"Command-line Reference\" in the Ginga documentation.")
     viewer.add_default_options(argprs)
     argprs.add_argument('-V', '--version', action='version',
                         version='%(prog)s {}'.format(version.version))

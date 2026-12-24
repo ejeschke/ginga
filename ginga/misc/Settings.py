@@ -74,6 +74,8 @@ class SettingGroup:
         self.name = name
         self.logger = logger
         self.preffile = preffile
+        # True once the settings have been read from `preffile`
+        self.loaded = False
 
         # TODO: add group change callback?
         self.group = Bunch.Bunch()
@@ -219,13 +221,27 @@ class SettingGroup:
             self.group[key].clear_callback('set')
 
     def load(self, onError='raise', buf=None):
+        """Load settings from the preferences file, or from a buffer.
+
+        Parameters
+        ----------
+        onError : str
+            What to do if the settings cannot be loaded: 'raise' raises a
+            `SettingError`, 'warn' logs a warning and 'silent' does nothing.
+        buf : str or None
+            If given, the settings are read from this text instead of from
+            the preferences file.
+        """
         try:
-            if buf is None:
+            from_file = buf is None
+            if from_file:
                 with open(self.preffile, 'r') as in_f:
                     buf = in_f.read()
             d = dict(list(eval_assignments(make_assignments(strip_comments(
                      buf.split('\n'))))))
             self.set_dict(d)
+            if from_file:
+                self.loaded = True
 
         except Exception as e:
             errmsg = "Error loading settings file (%s): %s" % (

@@ -88,7 +88,11 @@ class GingaShell(GenericShell):
                               download_folder=None,
                               save_layout=False,
                               channel_prefix="Image")
-        settings.load(onError='silent')
+        # NOTE: the reference viewer has usually loaded these settings
+        # already and overridden some of them from the command line, so
+        # don't load them again, which would undo those overrides
+        if not settings.loaded:
+            settings.load(onError='silent')
 
         GenericShell.__init__(self, logger, thread_pool, module_manager,
                               preferences, ev_quit=ev_quit, ws_sock=ws_sock)
