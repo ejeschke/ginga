@@ -4,6 +4,8 @@ What's New
 
 since 7.8.0 (unreleased)
 ========================
+- The ``qt5`` extra excludes PyQt5 5.15.12, which crashes (or fails to
+  find its platform plugins) when any Qt application starts.
 - ``Catalogs`` reports that the image has no WCS when a search area is
   drawn on an image without one (issue #374).  It reported a misleading
   error (e.g. "DEC (513.000000) is not between -90 and 90") or, for a
