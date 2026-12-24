@@ -10830,6 +10830,7 @@ def add_matplotlib_cmaps(fail_on_import_error=True):
 # ColorMap.get_colors -- resolution-independent, so it does not band at high
 # color depths.  Each entry is (red, green, blue), each a list of
 # ``(pos, value)`` control points with pos, value in 0..1.
+# JS9 is distributed under the MIT license; see licenses/JS9_LICENSE.txt .
 _ds9_segmented = {
     # name: (red, green, blue), each a list of (pos, value) control points
     'gray': ([(0, 0), (1, 1)], [(0, 0), (1, 1)], [(0, 0), (1, 1)]),
