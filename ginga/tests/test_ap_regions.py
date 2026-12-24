@@ -47,7 +47,7 @@ class Test_R2G:
                                    visual=regions.RegionVisual(symbol='*'))
         o = r2g(r)
         assert isinstance(o, dc.Point) and o.style == 'square' and \
-            o.coord == 'wcs'
+            o.coord == 'sky'
 
     def test_text_pix1(self):
         r = regions.TextPixelRegion(center=regions.PixCoord(x=42, y=43),
@@ -64,7 +64,7 @@ class Test_R2G:
                                   text='Bar',
                                   visual=regions.RegionVisual(textangle='-50'))
         o = r2g(r)
-        assert isinstance(o, dc.Text) and o.text == 'Bar' and o.coord == 'wcs'
+        assert isinstance(o, dc.Text) and o.text == 'Bar' and o.coord == 'sky'
         assert np.all(np.isclose((o.x, o.y, o.rot_deg),
                                  (r.center.ra.deg, r.center.dec.deg,
                                   float(r.visual['textangle']))))
@@ -83,7 +83,7 @@ class Test_R2G:
                                   end=SkyCoord(12.5, 9.3, unit='deg',
                                                frame='fk5'))
         o = r2g(r)
-        assert isinstance(o, dc.Line) and o.coord == 'wcs'
+        assert isinstance(o, dc.Line) and o.coord == 'sky'
         assert np.all(np.isclose((o.x1, o.y1, o.x2, o.y2),
                                  (r.start.ra.deg, r.start.dec.deg,
                                   r.end.ra.deg, r.end.dec.deg)))
@@ -104,7 +104,7 @@ class Test_R2G:
                                        width=0.2 * u.deg, height=0.4 * u.deg,
                                        angle=5 * u.deg)
         o = r2g(r)
-        assert isinstance(o, dc.Box) and o.coord == 'wcs'
+        assert isinstance(o, dc.Box) and o.coord == 'sky'
         assert np.all(np.isclose((o.x, o.y, o.xradius, o.yradius, o.rot_deg),
                                  (r.center.ra.deg, r.center.dec.deg,
                                   r.width.value * 0.5,
@@ -123,7 +123,7 @@ class Test_R2G:
                                                     frame='fk5'),
                                     radius=0.5 * u.deg)
         o = r2g(r)
-        assert isinstance(o, dc.Circle) and o.coord == 'wcs'
+        assert isinstance(o, dc.Circle) and o.coord == 'sky'
         assert np.all(np.isclose((o.x, o.y, o.radius),
                                  (r.center.ra.deg, r.center.dec.deg,
                                   r.radius.value)))
@@ -149,7 +149,7 @@ class Test_R2G:
                                      height=0.4 * u.deg, width=0.2 * u.deg,
                                      angle=5 * u.deg)
         o = r2g(r)
-        assert isinstance(o, dc.Ellipse) and o.coord == 'wcs'
+        assert isinstance(o, dc.Ellipse) and o.coord == 'sky'
         assert np.all(np.isclose((o.x, o.y, o.xradius, o.yradius, o.rot_deg),
                                  (r.center.ra.deg, r.center.dec.deg,
                                   r.width.value * 0.5, r.height.value * 0.5,
@@ -165,7 +165,7 @@ class Test_R2G:
         r = regions.PolygonSkyRegion(vertices=SkyCoord([1, 2, 2], [1, 1, 2],
                                                        unit='deg', frame='fk5'))
         o = r2g(r)
-        assert isinstance(o, dc.Polygon) and o.coord == 'wcs'
+        assert isinstance(o, dc.Polygon) and o.coord == 'sky'
         vertices = np.array((r.vertices.ra.deg, r.vertices.dec.deg)).T
         assert np.all(np.isclose(o.points, vertices))
 
@@ -183,7 +183,7 @@ class Test_R2G:
                                            inner_radius=0.2 * u.deg,
                                            outer_radius=0.22 * u.deg)
         o = r2g(r)
-        assert isinstance(o, dc.Annulus) and o.coord == 'wcs'
+        assert isinstance(o, dc.Annulus) and o.coord == 'sky'
         assert np.all(np.isclose((o.x, o.y, o.radius, o.radius + o.width),
                                  (r.center.ra.deg, r.center.dec.deg,
                                   r.inner_radius.value, r.outer_radius.value)))
@@ -214,7 +214,7 @@ class Test_R2G:
                                             angle=5 * u.deg)
         o = r2g(r)
         assert isinstance(o, dc.Annulus2R) and o.atype == 'ellipse' \
-            and o.coord == 'wcs'
+            and o.coord == 'sky'
         assert np.all(np.isclose((o.x, o.y, o.xradius, o.yradius,
                                   o.xradius + o.xwidth,
                                   o.yradius + o.ywidth, o.rot_deg),
@@ -250,7 +250,7 @@ class Test_R2G:
                                               outer_height=0.6 * u.deg,
                                               angle=5 * u.deg)
         o = r2g(r)
-        assert isinstance(o, dc.Annulus2R) and o.atype == 'box' and o.coord == 'wcs'
+        assert isinstance(o, dc.Annulus2R) and o.atype == 'box' and o.coord == 'sky'
         assert np.all(np.isclose((o.x, o.y, o.xradius, o.yradius, o.xradius + o.xwidth,
                                   o.yradius + o.ywidth, o.rot_deg),
                                  (r.center.ra.deg, r.center.dec.deg,

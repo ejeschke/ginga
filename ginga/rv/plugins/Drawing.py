@@ -28,10 +28,13 @@ different image dimensions, you need to repeat the steps multiple times.
 Shapes drawn on the canvas can be loaded and/or saved in astropy-regions
 (compatible with DS9 regions) format.  To use that you need to have
 installed the astropy-regions package.  Simply draw objects on the canvas,
-with coords as "data" (pixel) or "wcs".  Note that not all Ginga canvas
-objects can be converted to regions shapes and some attributes may not
-be saved, may be ignored or may cause errors trying to load the regions
-shapes in other software.
+with coords as "data" (pixel), "wcs" or "sky".  Regions in sky coordinates
+are loaded in "sky" coordinates, in the frame of the region (e.g. ICRS,
+FK5 or Galactic), so they are placed correctly on an image whose WCS is in
+another frame; objects in "sky" coordinates are saved in ICRS.  Note
+that not all Ginga canvas objects can be converted to regions shapes and
+some attributes may not be saved, may be ignored or may cause errors
+trying to load the regions shapes in other software.
 """
 from datetime import datetime, timezone
 
@@ -360,7 +363,10 @@ class Drawing(GingaPlugin.LocalPlugin):
         self.draw_params.widgets_to_params()
         if hasattr(obj, 'coord'):
             tomap = self.fitsimage.get_coordmap(obj.coord)
-            if obj.crdmap != tomap:
+            # NOTE: compare the kinds of mapper: an object in 'sky'
+            # coordinates in a frame other than ICRS has its own mapper,
+            # which is not the viewer's (ICRS) one
+            if type(obj.crdmap) is not type(tomap):
                 self.logger.debug(
                     "coordmap has changed to '%s'--"
                     "converting mapper" % (str(tomap)))

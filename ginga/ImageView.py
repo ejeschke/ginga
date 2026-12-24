@@ -295,6 +295,9 @@ class ImageViewBase(ViewerBase):
             None: coordmap.DataMapper(self),
             'offset': coordmap.OffsetMapper(self, None),
             'wcs': coordmap.WCSMapper(self),
+            # sky coordinates in ICRS (objects in other frames have their
+            # own mappers)
+            'sky': coordmap.SkyMapper(self),
         }
 
         # cursors
@@ -3237,6 +3240,7 @@ class ImageViewBase(ViewerBase):
                                trcat.RotationFlipTransform(self) +
                                trcat.CartesianNativeTransform(self)),
             'wcs_to_data': trcat.WCSDataTransform(self),
+            'sky_to_data': trcat.SkyDataTransform(self),
             'wcs_to_native': (trcat.WCSDataTransform(self) +
                               trcat.DataCartesianTransform(self) +
                               trcat.ScaleTransform(self) +

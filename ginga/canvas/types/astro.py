@@ -21,8 +21,9 @@ from ginga.misc import Bunch
 from ginga.locale.localize import _tr
 from ginga.util import wcs, wcsmod
 
-from .mixins import (draw_offset, OnePointMixin, TwoPointMixin,
-                     OnePointOneRadiusMixin, OnePointTwoRadiusMixin)
+from .mixins import (draw_offset, sky_points, float_points, angle_value,
+                     OnePointMixin, TwoPointMixin, OnePointOneRadiusMixin,
+                     OnePointTwoRadiusMixin)
 from .layer import CompoundObject
 
 __all__ = ['Ruler', 'Compass', 'Crosshair', 'AnnulusMixin', 'Annulus',
@@ -110,7 +111,7 @@ class RulerP(TwoPointMixin, CanvasObjectBase):
                  font='Sans Serif', fontsize=None, system=None, legs='pixel',
                  **kwdargs):
         self.kind = 'ruler'
-        points = np.asarray([pt1, pt2], dtype=float)
+        points = float_points([pt1, pt2], kwdargs)
         CanvasObjectBase.__init__(self, color=color, color2=color2,
                                   alpha=alpha, units=units,
                                   system=system, legs=legs,
@@ -389,7 +390,8 @@ class CompassP(OnePointOneRadiusMixin, CanvasObjectBase):
                  alpha=1.0, linestyle='solid', showcap=True, system=None,
                  **kwdargs):
         self.kind = 'compass'
-        points = np.asarray([pt], dtype=float)
+        points = float_points([pt], kwdargs)
+        radius = angle_value(radius, kwdargs)
         CanvasObjectBase.__init__(self, ctype=ctype, color=color, alpha=alpha,
                                   system=system,
                                   linewidth=linewidth, showcap=showcap,
@@ -614,7 +616,7 @@ class CrosshairP(OnePointMixin, CanvasObjectBase):
                  fontsize=10.0, font='Sans Serif', fontscale=True,
                  format='xy', **kwdargs):
         self.kind = 'crosshair'
-        points = np.asarray([pt], dtype=float)
+        points = float_points([pt], kwdargs)
         CanvasObjectBase.__init__(self, color=color, alpha=alpha,
                                   linewidth=linewidth, linestyle=linestyle,
                                   text=text, textcolor=textcolor,
@@ -630,16 +632,54 @@ class CrosshairP(OnePointMixin, CanvasObjectBase):
         p0 = self.crdmap.to_data((self.x, self.y))
         return self.within_radius(viewer, pt, p0, self.cap_radius)
 
-    def draw(self, viewer):
-        draw_pts = viewer.get_draw_bbox()
-        pts = np.asarray(self.crdmap.data_to(draw_pts))
-        xs = pts.T[0]
-        x1, x2 = xs.min(), xs.max()
-        ys = pts.T[1]
-        y1, y2 = ys.min(), ys.max()
+    def get_line_points(self, viewer):
+        """
+        Get the ends of the lines of the crosshair, in data coordinates: a
+        line through its point along each of the X and Y axes of its
+        coordinates (e.g. along the RA and Dec at the point, in 'wcs' or
+        'sky' coordinates), across the area of the viewer that is drawn.
 
-        pts = self.get_data_points(points=[(x1, self.y), (x2, self.y),
-                                           (self.x, y1), (self.x, y2)])
+        Returns
+        -------
+        pts : `~numpy.ndarray`
+            The ends of the X line and of the Y line.
+        """
+        pt = (self.x, self.y)
+        x0, y0 = np.asarray(self.crdmap.to_data(pt), dtype=float)[:2]
+
+        # the directions of the axes of the object's coordinates at its
+        # point, from a step of about a data pixel in them
+        # NOTE: lines along the axes, rather than between the extremes of
+        # the coordinates in the window, also go through the point when the
+        # coordinates are curved or wrap around (e.g. RA through 0)
+        try:
+            step = self.crdmap.data_to((x0 + 1.0, y0 + 1.0))
+            step = np.hypot(*self.crdmap.calc_offset(pt, step))
+            dirs = []
+            for off in ((step, 0.0), (0.0, step)):
+                pt2 = self.crdmap.to_data(self.crdmap.offset_pt(pt, off))
+                dirs.append(np.subtract(pt2[:2], (x0, y0)))
+
+        except Exception:
+            dirs = []
+
+        # the lines reach beyond the farthest corner of the area drawn
+        corners = np.asarray(viewer.get_draw_bbox(), dtype=float)
+        length = np.max(np.hypot(corners[:, 0] - x0, corners[:, 1] - y0))
+
+        pts = []
+        for i, axis in enumerate(((1.0, 0.0), (0.0, 1.0))):
+            d = dirs[i] if len(dirs) == 2 else np.asarray(axis)
+            norm = np.hypot(*d)
+            if not np.isfinite(norm) or norm == 0:
+                # (e.g. coordinates without offsets, or off the WCS)
+                d, norm = np.asarray(axis), 1.0
+            d = np.multiply(d, length / norm)
+            pts.extend([(x0 - d[0], y0 - d[1]), (x0 + d[0], y0 + d[1])])
+        return np.asarray(pts)
+
+    def draw(self, viewer):
+        pts = self.get_line_points(viewer)
         cpoints = self.get_cpoints(viewer, points=pts)
         hx1, hy1 = cpoints[0]
         hx2, hy2 = cpoints[1]
@@ -654,8 +694,9 @@ class CrosshairP(OnePointMixin, CanvasObjectBase):
 
             else:
                 image = viewer.get_vip()
-                # NOTE: x, y are assumed to be in data coordinates
-                info = image.info_xy(self.x, self.y, viewer.get_settings())
+                # (the readout is of the data point, in any coordinates)
+                data_x, data_y = self.crdmap.to_data((self.x, self.y))[:2]
+                info = image.info_xy(data_x, data_y, viewer.get_settings())
                 if self.format == 'coords':
                     if 'ra_lbl' not in info:
                         text = 'No WCS'
@@ -807,6 +848,9 @@ class AnnulusP(AnnulusMixin, OnePointOneRadiusMixin, CompoundObject):
                  atype='circle', color='yellow',
                  linewidth=1, linestyle='solid', alpha=1.0,
                  **kwdargs):
+        pt = sky_points([pt], kwdargs)[0]
+        radius = angle_value(radius, kwdargs)
+        width = angle_value(width, kwdargs)
         if width is None:
             # default width is 15% of radius
             width = 0.15 * radius
@@ -816,18 +860,19 @@ class AnnulusP(AnnulusMixin, OnePointOneRadiusMixin, CompoundObject):
             raise ValueError('Outer boundary < inner boundary')
 
         coord = kwdargs.get('coord', None)
+        sky_frame = kwdargs.get('sky_frame', None)
 
         klass = get_canvas_type(atype)
         obj1 = klass(pt[0], pt[1], radius, color=color,
                      linewidth=linewidth,
                      linestyle=linestyle, alpha=alpha,
-                     coord=coord)
+                     coord=coord, sky_frame=sky_frame)
         obj1.editable = False
 
         obj2 = klass(pt[0], pt[1], oradius, color=color,
                      linewidth=linewidth,
                      linestyle=linestyle, alpha=alpha,
-                     coord=coord)
+                     coord=coord, sky_frame=sky_frame)
         obj2.editable = False
 
         points = np.asarray([pt], dtype=float)
@@ -890,7 +935,8 @@ class AnnulusP(AnnulusMixin, OnePointOneRadiusMixin, CompoundObject):
 
         d = dict(points=self.points, radius=self.radius, color=self.color,
                  linewidth=self.linewidth, linestyle=self.linestyle,
-                 alpha=self.alpha, coord=self.coord, crdmap=self.crdmap)
+                 alpha=self.alpha, coord=self.coord, crdmap=self.crdmap,
+                 sky_frame=self.sky_frame)
 
         # update inner object
         self.objects[0].__dict__.update(d)
@@ -986,7 +1032,12 @@ class Annulus2RP(AnnulusMixin, OnePointTwoRadiusMixin, CompoundObject):
                  ywidth=None, atype='ellipse', color='yellow',
                  linewidth=1, linestyle='solid', alpha=1.0,
                  rot_deg=0.0, **kwdargs):
+        pt = sky_points([pt], kwdargs)[0]
+        radii = [angle_value(radius, kwdargs) for radius in radii]
         xradius, yradius = radii
+        xwidth = angle_value(xwidth, kwdargs)
+        ywidth = angle_value(ywidth, kwdargs)
+        rot_deg = angle_value(rot_deg, kwdargs)
         if xwidth is None:
             # default X width is 15% of X radius
             xwidth = 0.15 * xradius
@@ -1000,18 +1051,19 @@ class Annulus2RP(AnnulusMixin, OnePointTwoRadiusMixin, CompoundObject):
             raise ValueError('Outer boundary < inner boundary')
 
         coord = kwdargs.get('coord', None)
+        sky_frame = kwdargs.get('sky_frame', None)
 
         klass = get_canvas_type(atype)
         obj1 = klass(pt[0], pt[1], radii[0], radii[1], color=color,
                      linewidth=linewidth,
                      linestyle=linestyle, alpha=alpha,
-                     coord=coord, rot_deg=rot_deg)
+                     coord=coord, sky_frame=sky_frame, rot_deg=rot_deg)
         obj1.editable = False
 
         obj2 = klass(pt[0], pt[1], oxradius, oyradius, color=color,
                      linewidth=linewidth,
                      linestyle=linestyle, alpha=alpha,
-                     coord=coord, rot_deg=rot_deg)
+                     coord=coord, sky_frame=sky_frame, rot_deg=rot_deg)
         obj2.editable = False
 
         points = np.asarray([pt], dtype=float)
@@ -1113,7 +1165,8 @@ class Annulus2RP(AnnulusMixin, OnePointTwoRadiusMixin, CompoundObject):
                  yradius=self.yradius, color=self.color,
                  linewidth=self.linewidth, linestyle=self.linestyle,
                  alpha=self.alpha, rot_deg=self.rot_deg,
-                 coord=self.coord, crdmap=self.crdmap)
+                 coord=self.coord, crdmap=self.crdmap,
+                 sky_frame=self.sky_frame)
 
         # update inner object
         self.objects[0].__dict__.update(d)

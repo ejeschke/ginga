@@ -8,8 +8,211 @@ import math
 import numpy as np
 from copy import deepcopy
 
+from astropy import units
+
 from ginga.canvas.CanvasObject import Point, MovePoint, ScalePoint
 from ginga import trcalc
+from ginga.util.wcsmod import common as wcs_common
+
+
+def sky_points(pts, kwdargs):
+    """
+    Convert the points of an object in 'sky' or 'wcs' coordinates given as
+    astropy sky coordinates or angles to the numbers that the object holds.
+
+    NOTE: astropy values are only looked for in an object in 'sky' or 'wcs'
+    coordinates, so that making an object in other coordinates from numbers
+    takes no checks of its points.
+
+    Parameters
+    ----------
+    pts : sequence or `~astropy.coordinates.SkyCoord`
+        The points of the object: a sequence with a point for each, or an
+        array `~astropy.coordinates.SkyCoord` with a coordinate for each.
+        In 'sky' coordinates, a point can be a scalar
+        `~astropy.coordinates.SkyCoord` (or a frame with coordinates); in
+        'sky' and 'wcs' coordinates, a pair of astropy angles (e.g. an
+        `~astropy.coordinates.Angle` or a `~astropy.units.Quantity` with
+        angular units for each of the longitude and latitude).  The points
+        are all of one kind, or all numbers.
+
+    kwdargs : dict
+        The keyword arguments of the object.  For points given as sky
+        coordinates, its 'sky_frame' is set to their frame, unless one is
+        given, in which case they are transformed to it.  Angles are in the
+        frame given by 'sky_frame' ('sky' coordinates; ICRS by default) or
+        that of the WCS of the image ('wcs' coordinates).
+
+    Returns
+    -------
+    pts : sequence or `~numpy.ndarray`
+        `pts` as given, if they are numbers or the object is not in 'sky' or
+        'wcs' coordinates, or an array of (lon, lat) in degrees, one row for
+        each point.
+
+    Raises
+    ------
+    ValueError
+        If points of different kinds are given, sky coordinates are given
+        for an object in 'wcs' coordinates, or a point has an angle and a
+        number or a value that is not an angle.
+
+    """
+    coord = kwdargs.get('coord', None)
+    if coord not in ('sky', 'wcs'):
+        return pts
+
+    if wcs_common.is_sky_coord(pts):
+        kind, coords = 'sky', [pts]
+    else:
+        if isinstance(pts, np.ndarray):
+            # (numbers)
+            return pts
+        pts = list(pts)
+        kinds = set(_point_kind(pt) for pt in pts)
+        if len(kinds) == 0 or kinds == {'number'}:
+            return pts
+        if len(kinds) > 1:
+            raise ValueError("Points can't mix astropy sky coordinates, "
+                             "angles and numbers")
+        kind, coords = kinds.pop(), pts
+
+    if kind == 'angle':
+        return np.asarray([_angle_point(pt) for pt in pts], dtype=float)
+
+    if coord != 'sky':
+        raise ValueError("Points given as astropy sky coordinates are in "
+                         "coord='sky' (coord='wcs' is in the frame of the "
+                         "WCS of the image)")
+
+    frame = kwdargs.get('sky_frame', None)
+    frame = wcs_common.get_sky_frame(coords[0] if frame is None else frame)
+    lon, lat = [], []
+    for c in coords:
+        c_lon, c_lat = wcs_common.skycoord_to_lonlat(c, frame)
+        lon.append(np.atleast_1d(c_lon))
+        lat.append(np.atleast_1d(c_lat))
+    lon, lat = np.concatenate(lon), np.concatenate(lat)
+
+    kwdargs['sky_frame'] = frame
+    return np.column_stack((lon, lat))
+
+
+def float_points(pts, kwdargs):
+    """
+    Get the points of an object as an array of floats, from numbers, or from
+    astropy sky coordinates or angles for an object in 'sky' or 'wcs'
+    coordinates (see :func:`sky_points`).
+
+    Parameters
+    ----------
+    pts : sequence or `~astropy.coordinates.SkyCoord`
+        The points of the object.
+
+    kwdargs : dict
+        The keyword arguments of the object.
+
+    Returns
+    -------
+    pts : `~numpy.ndarray`
+        The points, one row for each.
+
+    Raises
+    ------
+    ValueError
+        If astropy values are given for an object that is not in 'sky' or
+        'wcs' coordinates (or see :func:`sky_points`).
+
+    """
+    pts = sky_points(pts, kwdargs)
+    try:
+        return np.asarray(pts, dtype=float)
+
+    except (TypeError, ValueError) as e:
+        # NOTE: astropy values are only looked for here, when the points
+        # are not numbers
+        if _has_astropy_values(pts):
+            raise ValueError(
+                "Points given as astropy sky coordinates or angles are for "
+                "an object in coord='sky' (or coord='wcs', for angles in the "
+                "frame of the WCS of the image), not coord=%r" % (
+                    kwdargs.get('coord', None))) from e
+        raise
+
+
+def _point_kind(pt):
+    """The kind of point `pt`: 'sky' (sky coordinates), 'angle' (a pair of
+    angles, as far as can be told from its first values) or 'number'."""
+    if wcs_common.is_sky_coord(pt):
+        return 'sky'
+    if (isinstance(pt, (tuple, list)) and
+            any(isinstance(val, units.Quantity) for val in pt[:2])):
+        return 'angle'
+    return 'number'
+
+
+def _angle_point(pt):
+    """Point `pt`, whose longitude and latitude are astropy angles, with
+    them in degrees (and any other values as they are)."""
+    if not all(isinstance(val, units.Quantity) for val in pt[:2]):
+        raise ValueError("Both coordinates of a point given as astropy "
+                         "angles must be angles: %r" % (pt,))
+    return [_to_degrees(val) for val in pt[:2]] + list(pt[2:])
+
+
+def _to_degrees(val):
+    """Astropy angle `val` in degrees."""
+    try:
+        return val.to_value(units.deg)
+
+    except units.UnitConversionError as e:
+        raise ValueError("Not an angle: %s (%s)" % (val, e)) from e
+
+
+def _has_astropy_values(pts):
+    """Whether points `pts` include astropy sky coordinates or angles."""
+    if wcs_common.is_sky_coord(pts):
+        return True
+    try:
+        return any(_point_kind(pt) != 'number' for pt in pts)
+
+    except TypeError:
+        return False
+
+
+def angle_value(val, kwdargs):
+    """
+    Convert a size or an angle of an object in 'sky' or 'wcs' coordinates
+    given as an astropy angle to degrees.
+
+    NOTE: astropy values are only looked for in an object in 'sky' or 'wcs'
+    coordinates, whose sizes are angles on the sky (see :func:`sky_points`).
+
+    Parameters
+    ----------
+    val : float or `~astropy.units.Quantity`
+        The value: a number, or an astropy angle (e.g. an
+        `~astropy.coordinates.Angle`, or ``5 * u.arcsec``).
+
+    kwdargs : dict
+        The keyword arguments of the object.
+
+    Returns
+    -------
+    val : float
+        The value, in degrees if it is an astropy angle.
+
+    Raises
+    ------
+    ValueError
+        If `val` is a quantity that is not an angle.
+
+    """
+    if kwdargs.get('coord', None) not in ('sky', 'wcs'):
+        return val
+    if isinstance(val, units.Quantity):
+        return _to_degrees(val)
+    return val
 
 
 def draw_offset(cxt):

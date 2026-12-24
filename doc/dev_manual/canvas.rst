@@ -133,12 +133,19 @@ The objects that can label their dimensions (``rectangle``, ``square``,
 
 * ``coord``: the coordinates the object's points are given in: ``'data'``
   (the coordinates of the image; pixel coordinates, from 0), ``'wcs'``
-  (world coordinates, in degrees), ``'cartesian'`` (pixels of the window,
+  (world coordinates, in degrees, in the frame of the WCS of the image),
+  ``'sky'`` (sky coordinates, in degrees, in a fixed frame; see
+  :ref:`canvas-sky-coordinates`), ``'cartesian'`` (pixels of the window,
   measured from its center, with Y increasing upward), ``'window'`` (pixels
   of the window, from its upper left) or ``'percentage'`` (fractions of
   the width and height of the window, from its upper left).  The default,
   ``None``, uses the coordinates of the canvas the object is added to,
   which are normally ``'data'``.  Every object takes ``coord``.
+* ``sky_frame``: the astropy frame of the object's points in ``'sky'``
+  coordinates, e.g. ``'icrs'``, ``'galactic'`` or
+  ``FK4(equinox='B1950')``; default ``None``, which is ICRS, unless the
+  points are given as astropy sky coordinates, whose frame is used (see
+  :ref:`canvas-sky-coordinates`).
 * ``showcap``: whether to show a "cap" (a small round marker) on each of
   the object's points; default ``False`` (``True`` for ``compass`` and
   ``ruler``).  Every object takes ``showcap`` but ``annulus``,
@@ -751,6 +758,130 @@ The band is always filled; ``fillcolor`` defaults to ``'aquamarine'``,
    :figclass: h
 
    A ``yrange`` object.
+
+.. _canvas-sky-coordinates:
+
+Sky Coordinates
+===============
+An object in ``'sky'`` coordinates (``coord='sky'``) has its points in
+a fixed astropy coordinate frame (ICRS by default), and is drawn where they
+are on any image with a celestial WCS, whatever the frame of the WCS is:
+an ICRS position on an image whose WCS is in Galactic or FK4 coordinates is
+transformed to that frame.  The points of such an object can be given as
+astropy sky coordinates: a :class:`~astropy.coordinates.SkyCoord` (or a
+coordinate frame with coordinates, such as ``ICRS(ra, dec)``) in any frame,
+whose frame the object takes.  They can also be given as pairs of astropy
+angles (an :class:`~astropy.coordinates.Angle`, a
+:class:`~astropy.coordinates.Longitude` or
+:class:`~astropy.coordinates.Latitude`, or a
+:class:`~astropy.units.Quantity` with angular units, e.g.
+``150.01 * u.deg``, for each of the longitude and latitude), or as numbers
+in degrees.  Sizes (radii and widths) and rotations can be given as astropy
+angles too, e.g. ``Angle('5 arcsec')`` or ``5 * u.arcsec``.
+
+A ``SkyCoord`` is a single value for both coordinates of a point, so it is
+for the objects that take each point as a single argument: the ``P``
+classes of the objects with a center or a pair of points (e.g.
+``CircleP`` or ``LineP`` in ``ginga.canvas.types.basic``, and ``AnnulusP``
+or ``RulerP`` in ``ginga.canvas.types.astro``), and the objects that take a
+list of points (``polygon``, ``path`` and the others defined by a series
+of points), which also take an array ``SkyCoord`` with a coordinate for
+each point::
+
+    from astropy import units as u
+    from astropy.coordinates import SkyCoord, Angle
+
+    import ginga.canvas.types.basic as B
+    import ginga.canvas.types.astro as A
+    from ginga.canvas.CanvasObject import get_canvas_types
+
+    dc = get_canvas_types()
+    canvas = viewer.get_canvas()
+
+    star = SkyCoord('10h00m02.4s +30d00m18s', frame='icrs')
+    canvas.add(B.CircleP(star, Angle('5 arcsec'), color='cyan',
+                         coord='sky'))
+    canvas.add(B.LineP(star, SkyCoord(150.02, 30.01, unit='deg'),
+                       color='yellow', coord='sky'))
+    canvas.add(A.AnnulusP(star.galactic, 10 * u.arcsec,
+                          width=3 * u.arcsec, coord='sky'))
+
+    # vertices in FK5
+    verts = SkyCoord([150.0, 150.03, 150.02], [30.0, 30.0, 30.02],
+                     unit='deg', frame='fk5')
+    canvas.add(dc.Polygon(verts, color='green', coord='sky'))
+
+Pairs of angles can be given to any object, including those that take
+separate X and Y arguments.  Angles carry no frame, so they are in the
+frame given by ``sky_frame`` (ICRS by default)::
+
+    canvas.add(dc.Circle(Angle('10h00m02.4s'), Angle('30d00m18s'),
+                         Angle('5 arcsec'), coord='sky'))
+    # (l, b) in Galactic coordinates
+    canvas.add(dc.Point(198.14 * u.deg, 52.47 * u.deg, 2 * u.arcsec,
+                        coord='sky', sky_frame='galactic'))
+    canvas.add(dc.Polygon([(150.0 * u.deg, 30.0 * u.deg),
+                           (Angle('10h00m07.2s'), 30.0 * u.deg),
+                           (150.02 * u.deg, Angle('30d01m12s'))],
+                          coord='sky'))
+
+Angles can also be given to an object in ``'wcs'`` coordinates, in which
+they are in the frame of the WCS of the image (see the note below), but a
+``SkyCoord`` can't: its frame would be ignored.
+
+The image objects (``ImageP`` and ``NormImageP`` in
+``ginga.canvas.types.image``, and ``image`` and ``normimage``) place their
+lower left corner in ``'sky'`` or ``'wcs'`` coordinates the same way, but
+the image is drawn along the axes of the data, with each of its pixels
+``scale_x`` by ``scale_y`` data pixels: it is not reprojected onto the WCS,
+so any WCS of its own is not used::
+
+    from ginga.canvas.types.image import NormImageP
+
+    canvas.add(NormImageP(star, cutout, scale_x=2, scale_y=2, coord='sky'))
+
+An object keeps the frame of its points (of the first one, if they are in
+different frames: the others are transformed to it), with its attributes
+such as the equinox, or the frame given by its ``sky_frame`` parameter, to
+which the points are transformed.  Its points are kept as longitudes and
+latitudes in degrees in that frame (e.g. ``obj.x`` and ``obj.y`` of a
+circle are its RA and Dec, or its Galactic longitude and latitude), and its
+sizes in degrees: they are angles on the sky, as for an object in
+``'wcs'`` coordinates.
+
+The :meth:`~ginga.canvas.CanvasObject.CanvasObjectBase.get_skycoords`
+method of an object gives its points as a ``SkyCoord``: for an object in
+``'sky'`` coordinates, they are exactly its points, in its frame or the
+one asked for; for an object in other coordinates, they are the sky
+coordinates of its points on the image in the viewer.
+
+Astropy values are only looked for in the points and sizes of an object in
+``'sky'`` or ``'wcs'`` coordinates, so that making an object in other
+coordinates from numbers (as most are) takes no checks of its values, which
+can take longer than making the object does when it has many points.  So
+``coord='sky'`` (or ``'wcs'``) must be given with astropy values: an
+object that is not in these coordinates and is given astropy values for
+its points raises a :class:`ValueError` (but ``polygon``, ``path`` and the
+others that keep the list of points they are given raise an error only
+when they are drawn, and astropy sizes are not converted).  The points of
+an object are all of one kind (sky coordinates, pairs of angles or
+numbers), and the other errors in them raise a :class:`ValueError` too.
+
+.. note:: ``'wcs'`` and ``'sky'`` coordinates are both in degrees, but
+   ``'wcs'`` coordinates are in the frame of the WCS of the image that is
+   in the viewer, which is whatever the header of the image gives, so an
+   object in ``'wcs'`` coordinates is somewhere else on an image whose WCS
+   is in another frame.  ``'sky'`` coordinates are in the object's own
+   frame.  The regions read by the ``Drawing`` plugin and
+   :func:`~ginga.util.ap_region.astropy_region_to_ginga_canvas_object`
+   are in ``'sky'`` coordinates in the frame of the region.
+
+Sky coordinates need the astropy WCS package (``astropy``, the default),
+which has the coordinate frames.  Drawing an object whose frame is not
+the frame of the WCS of the image transforms its points to that frame
+each time it is drawn, which takes astropy several hundred microseconds;
+an object in the frame of the WCS takes about as long to draw as one in
+``'wcs'`` coordinates.
 
 3D Canvas Objects
 =================

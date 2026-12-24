@@ -7,11 +7,14 @@
 import re
 
 import numpy as np
+from astropy import coordinates, units
 
 from ginga.misc import Bunch
 
 __all__ = ['WCSError', 'BaseWCS', 'register_wcs', 'choose_coord_units',
-           'get_coord_system_name', 'get_astropy_frame', 'fits_header']
+           'get_coord_system_name', 'get_astropy_frame', 'get_sky_frame',
+           'is_sky_coord', 'skycoord_to_lonlat', 'lonlat_to_skycoord',
+           'fits_header']
 
 # Holds custom WCSes that are registered
 custom_wcs = Bunch.caselessDict()
@@ -255,6 +258,132 @@ class BaseWCS:
 
         return np.asarray([self.radectopix(pt[0], pt[1], coords=coords)
                            for pt in wcspt])
+
+    def lonlat_to_datapt(self, lon, lat, frame, coords='data',
+                         naxispath=None):
+        """
+        Convert sky coordinates given as longitudes and latitudes in a frame
+        to data points.
+
+        This is what :meth:`skycoord_to_datapt` does, without astropy
+        coordinate objects, which take much longer to make than a
+        conversion of a few points does when no transform between frames
+        is needed.
+
+        Parameters
+        ----------
+        lon, lat : float or array-like
+            The longitudes and latitudes, in degrees.
+
+        frame : `~astropy.coordinates.BaseCoordinateFrame`
+            Their frame (with no coordinates): they are transformed to the
+            frame of the WCS as needed.
+
+        coords : 'data' or None, optional, default to 'data'
+            Expresses whether the data coordinate is indexed from zero.
+
+        naxispath : list-like or None, optional, defaults to None
+            A sequence defining the pixel indexes > 2D, if any.
+
+        Returns
+        -------
+        datapt : array-like
+            Pixel coordinates in the format of
+            ``[[x0, y0], [x1, y1], ..., [xn, yn]]``.
+
+        """
+        raise WCSError("Sky coordinates need the astropy WCS package "
+                       "(this WCS is '%s')" % (
+                           getattr(self, 'kind', type(self).__name__)))
+
+    def datapt_to_lonlat(self, datapt, frame, coords='data',
+                         naxispath=None):
+        """
+        Convert data points to sky coordinates given as longitudes and
+        latitudes in a frame (see :meth:`lonlat_to_datapt`).
+
+        Parameters
+        ----------
+        datapt : array-like
+            Pixel coordinates in the format of
+            ``[[x0, y0, ...], [x1, y1, ...], ..., [xn, yn, ...]]``.
+
+        frame : `~astropy.coordinates.BaseCoordinateFrame`
+            The frame of the sky coordinates (with no coordinates).
+
+        coords : 'data' or None, optional, default to 'data'
+            Expresses whether the data coordinate is indexed from zero.
+
+        naxispath : list-like or None, optional, defaults to None
+            A sequence defining the pixel indexes > 2D, if any.
+
+        Returns
+        -------
+        lon, lat : `~numpy.ndarray`
+            The longitudes (from 0 to 360) and latitudes, in degrees.
+
+        """
+        raise WCSError("Sky coordinates need the astropy WCS package "
+                       "(this WCS is '%s')" % (
+                           getattr(self, 'kind', type(self).__name__)))
+
+    def skycoord_to_datapt(self, coord, coords='data', naxispath=None):
+        """
+        Convert sky coordinates to data points.
+
+        Parameters
+        ----------
+        coord : `~astropy.coordinates.SkyCoord` or `~astropy.coordinates.BaseCoordinateFrame`
+            The sky coordinates (a frame must have data), in any frame: they
+            are transformed to the frame of the WCS as needed.
+
+        coords : 'data' or None, optional, default to 'data'
+            Expresses whether the data coordinate is indexed from zero.
+
+        naxispath : list-like or None, optional, defaults to None
+            A sequence defining the pixel indexes > 2D, if any.
+
+        Returns
+        -------
+        datapt : array-like
+            Pixel coordinates in the format of
+            ``[[x0, y0], [x1, y1], ..., [xn, yn]]``.
+
+        """
+        raise WCSError("Sky coordinates need the astropy WCS package "
+                       "(this WCS is '%s')" % (
+                           getattr(self, 'kind', type(self).__name__)))
+
+    def datapt_to_skycoord(self, datapt, frame=None, coords='data',
+                           naxispath=None):
+        """
+        Convert data points to sky coordinates.
+
+        Parameters
+        ----------
+        datapt : array-like
+            Pixel coordinates in the format of
+            ``[[x0, y0, ...], [x1, y1, ...], ..., [xn, yn, ...]]``.
+
+        frame : str, frame, `~astropy.coordinates.SkyCoord` or None, optional
+            The frame of the sky coordinates (see :func:`get_sky_frame`), or
+            None (the default) for the frame of the WCS.
+
+        coords : 'data' or None, optional, default to 'data'
+            Expresses whether the data coordinate is indexed from zero.
+
+        naxispath : list-like or None, optional, defaults to None
+            A sequence defining the pixel indexes > 2D, if any.
+
+        Returns
+        -------
+        coord : `~astropy.coordinates.SkyCoord`
+            The sky coordinates of the points.
+
+        """
+        raise WCSError("Sky coordinates need the astropy WCS package "
+                       "(this WCS is '%s')" % (
+                           getattr(self, 'kind', type(self).__name__)))
 
     def datapt_to_system(self, datapt, system=None, coords='data',
                          naxispath=None):
@@ -666,6 +795,102 @@ def get_astropy_frame(to_class):
     if cname not in astropy_coord_frames:
         astropy_coord_frames[cname] = to_class()
     return astropy_coord_frames[cname]
+
+
+def get_sky_frame(frame=None):
+    """
+    Get the astropy coordinate frame (without coordinates) named or given by
+    `frame`.
+
+    Parameters
+    ----------
+    frame : str, frame, frame class, `~astropy.coordinates.SkyCoord` or None
+        The name of a frame (e.g. 'icrs', 'fk5', 'galactic'), a frame or a
+        frame class, sky coordinates (whose frame, with its attributes such
+        as the equinox, is the one used), or None for ICRS.
+
+    Returns
+    -------
+    frame : `~astropy.coordinates.BaseCoordinateFrame`
+        The frame, with no coordinates.
+
+    """
+    if frame is None:
+        return coordinates.ICRS()
+    if isinstance(frame, str):
+        frame_class = coordinates.frame_transform_graph.lookup_name(
+            frame.lower())
+        if frame_class is None:
+            raise ValueError("Unknown coordinate frame '%s'" % (frame))
+        return frame_class()
+    if isinstance(frame, type) and issubclass(frame,
+                                              coordinates.BaseCoordinateFrame):
+        return frame()
+    if isinstance(frame, coordinates.SkyCoord):
+        frame = frame.frame
+    if isinstance(frame, coordinates.BaseCoordinateFrame):
+        return frame.replicate_without_data() if frame.has_data else frame
+    raise TypeError("Not a coordinate frame: %r" % (frame,))
+
+
+def is_sky_coord(obj):
+    """
+    Whether `obj` holds astropy sky coordinates: a
+    `~astropy.coordinates.SkyCoord`, or a frame with coordinates.
+    """
+    if isinstance(obj, coordinates.SkyCoord):
+        return True
+    return isinstance(obj, coordinates.BaseCoordinateFrame) and obj.has_data
+
+
+def skycoord_to_lonlat(coord, frame):
+    """
+    Get the longitudes and latitudes of the sky coordinates `coord` in
+    `frame`, in degrees.
+
+    Parameters
+    ----------
+    coord : `~astropy.coordinates.SkyCoord` or `~astropy.coordinates.BaseCoordinateFrame`
+        The sky coordinates (a scalar or an array), in any frame.
+
+    frame : `~astropy.coordinates.BaseCoordinateFrame`
+        The frame of the result: `coord` is transformed to it if its frame
+        is not equivalent.
+
+    Returns
+    -------
+    lon, lat : float or `~numpy.ndarray`
+        The longitudes and latitudes, in degrees.
+
+    """
+    if not coord.is_equivalent_frame(frame):
+        coord = coord.transform_to(frame)
+    rep = coord.represent_as(coordinates.UnitSphericalRepresentation)
+    return rep.lon.to_value(units.deg), rep.lat.to_value(units.deg)
+
+
+def lonlat_to_skycoord(lon, lat, frame):
+    """
+    Make sky coordinates in `frame` from longitudes and latitudes in degrees.
+
+    Parameters
+    ----------
+    lon, lat : float or array-like
+        The longitudes and latitudes, in degrees.
+
+    frame : `~astropy.coordinates.BaseCoordinateFrame`
+        The frame of the coordinates.
+
+    Returns
+    -------
+    coord : `~astropy.coordinates.SkyCoord`
+        The sky coordinates.
+
+    """
+    rep = coordinates.UnitSphericalRepresentation(
+        np.asarray(lon, dtype=float) * units.deg,
+        np.asarray(lat, dtype=float) * units.deg)
+    return coordinates.SkyCoord(frame.realize_frame(rep))
 
 
 def fits_header(header):

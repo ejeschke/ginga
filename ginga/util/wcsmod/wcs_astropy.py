@@ -40,6 +40,9 @@ class AstropyWCS(common.BaseWCS):
         # NOTE: self.wcs can also be set directly (see ginga.util.io.io_asdf)
         self._axis_info = None
         self._axis_info_wcs = None
+        # whether frames are equivalent to the frame of the WCS (see
+        # _get_sky_frame())
+        self._frame_equiv = {}
 
     def load_header(self, header, fobj=None):
         try:
@@ -297,6 +300,107 @@ class AstropyWCS(common.BaseWCS):
         except Exception as e:
             self.logger.debug(
                 "Error calculating wcspt_to_datapt: %s" % (str(e)))
+            raise common.WCSError(e)
+
+    def _get_sky_frame(self, frame):
+        """Get the frame of the sky coordinates of the WCS, and whether
+        `frame` is equivalent to it (so that sky coordinates in `frame` need
+        no transform).
+        """
+        wcs_frame = self._get_axis_info()[0]
+        if wcs_frame is None:
+            raise common.WCSError("No known sky coordinates in WCS")
+        # NOTE: frames are immutable, and checking them for equivalence
+        # takes much longer than the rest of a conversion of a few points
+        key = (id(frame), id(wcs_frame))
+        res = self._frame_equiv.get(key, None)
+        if res is None or res[0] is not frame or res[1] is not wcs_frame:
+            res = (frame, wcs_frame, frame.is_equivalent_frame(wcs_frame))
+            if len(self._frame_equiv) >= 256:
+                # (each canvas object in 'sky' coordinates can have a frame
+                # of its own)
+                self._frame_equiv.clear()
+            self._frame_equiv[key] = res
+        return wcs_frame, res[2]
+
+    def lonlat_to_datapt(self, lon, lat, frame, coords='data',
+                         naxispath=None):
+        wcs_frame, same = self._get_sky_frame(frame)
+        _, lon_axis, lat_axis, _ = self._get_axis_info()
+
+        try:
+            lon = np.atleast_1d(np.asarray(lon, dtype=float))
+            lat = np.atleast_1d(np.asarray(lat, dtype=float))
+            if not same:
+                coord = frame.realize_frame(
+                    coordinates.UnitSphericalRepresentation(
+                        lon * units.deg, lat * units.deg))
+                lon, lat = common.skycoord_to_lonlat(coord, wcs_frame)
+
+            if self._get_low_level_wcs().world_n_dim == 2:
+                wcspt = np.empty((len(lon), 2))
+            else:
+                # the world coordinates of the other axes (e.g. spectral)
+                # are those of the image plane given by naxispath
+                wcspt = self._pix_to_world([(0., 0.)], coords,
+                                           naxispath=naxispath)[0]
+                wcspt = np.tile(wcspt, (len(lon), 1))
+            wcspt[:, lon_axis] = lon
+            wcspt[:, lat_axis] = lat
+            return self._world_to_pix(wcspt, coords)
+
+        except Exception as e:
+            self.logger.debug(
+                "Error calculating lonlat_to_datapt: %s" % (str(e)))
+            raise common.WCSError(e)
+
+    def datapt_to_lonlat(self, datapt, frame, coords='data',
+                         naxispath=None):
+        wcs_frame, same = self._get_sky_frame(frame)
+        _, lon_axis, lat_axis, _ = self._get_axis_info()
+
+        try:
+            wcspt = self._pix_to_world(datapt, coords, naxispath=naxispath)
+            lon, lat = wcspt[:, lon_axis], wcspt[:, lat_axis]
+            if same:
+                return np.mod(lon, 360.), lat
+            coord = wcs_frame.realize_frame(
+                coordinates.UnitSphericalRepresentation(
+                    lon * units.deg, lat * units.deg))
+            return common.skycoord_to_lonlat(coord, frame)
+
+        except Exception as e:
+            self.logger.debug(
+                "Error calculating datapt_to_lonlat: %s" % (str(e)))
+            raise common.WCSError(e)
+
+    def skycoord_to_datapt(self, coord, coords='data', naxispath=None):
+        wcs_frame, _ = self._get_sky_frame(common.get_sky_frame(coord))
+        try:
+            lon, lat = common.skycoord_to_lonlat(coord, wcs_frame)
+
+        except Exception as e:
+            self.logger.debug(
+                "Error calculating skycoord_to_datapt: %s" % (str(e)))
+            raise common.WCSError(e)
+
+        return self.lonlat_to_datapt(lon, lat, wcs_frame, coords=coords,
+                                     naxispath=naxispath)
+
+    def datapt_to_skycoord(self, datapt, frame=None, coords='data',
+                           naxispath=None):
+        wcs_frame = self._get_axis_info()[0]
+        if wcs_frame is None:
+            raise common.WCSError("No known sky coordinates in WCS")
+        frame = wcs_frame if frame is None else common.get_sky_frame(frame)
+        lon, lat = self.datapt_to_lonlat(datapt, frame, coords=coords,
+                                         naxispath=naxispath)
+        try:
+            return common.lonlat_to_skycoord(lon, lat, frame)
+
+        except Exception as e:
+            self.logger.debug(
+                "Error calculating datapt_to_skycoord: %s" % (str(e)))
             raise common.WCSError(e)
 
     def datapt_to_system(self, datapt, system=None, coords='data',

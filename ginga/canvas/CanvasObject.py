@@ -10,6 +10,7 @@ import copy
 
 from ginga.misc import Callback, Bunch
 from ginga import trcalc, colors
+from ginga.util.wcsmod import common as wcs_common
 
 from . import coordmap
 
@@ -18,7 +19,7 @@ __all__ = ['CanvasObjectBase', 'get_canvas_type', 'get_canvas_types',
 
 colors_plus_none = [None] + colors.get_colors()
 
-coord_names = ['data', 'wcs', 'cartesian', 'percentage', 'window']
+coord_names = ['data', 'wcs', 'sky', 'cartesian', 'percentage', 'window']
 
 
 def color_or_black(color):
@@ -68,6 +69,8 @@ class CanvasObjectBase(Callback.Callbacks):
         self.editable = True
         self.pickable = False
         self.coord = None
+        # the astropy frame of 'sky' coordinates (None for ICRS)
+        self.sky_frame = None
         self.ref_obj = None
         self.__dict__.update(kwdargs)
         self.data = None
@@ -100,6 +103,11 @@ class CanvasObjectBase(Callback.Callbacks):
                 #<-- named coordinate scheme
                 if self.coord == 'offset':
                     self.crdmap = coordmap.OffsetMapper(viewer, self.ref_obj)
+                elif self.coord == 'sky' and self.sky_frame is not None:
+                    # sky coordinates in a frame of their own
+                    self.crdmap = coordmap.SkyMapper(viewer,
+                                                     frame=self.sky_frame)
+                    self.sky_frame = self.crdmap.frame
                 else:
                     self.crdmap = viewer.get_coordmap(self.coord)
 
@@ -305,6 +313,47 @@ class CanvasObjectBase(Callback.Callbacks):
         points = self.crdmap.to_data(points)
         return points
 
+    def get_skycoords(self, frame=None):
+        """
+        Get the points of the object (e.g. the center of a circle, or the
+        ends of a line) as astropy sky coordinates.
+
+        Parameters
+        ----------
+        frame : str, frame, `~astropy.coordinates.SkyCoord` or None
+            The frame of the sky coordinates (see
+            :func:`~ginga.util.wcsmod.common.get_sky_frame`), or None: the
+            object's frame for an object in 'sky' coordinates, otherwise
+            the frame of the WCS of the image in the viewer.
+
+        Returns
+        -------
+        coord : `~astropy.coordinates.SkyCoord`
+            An array of sky coordinates, one for each point.
+
+        """
+        if self.coord == 'sky':
+            # (exactly the coordinates of the object; no image is needed)
+            own_frame = wcs_common.get_sky_frame(self.sky_frame)
+            points = np.asarray(self.points, dtype=float)
+            coord = wcs_common.lonlat_to_skycoord(points[:, 0], points[:, 1],
+                                                  own_frame)
+            if frame is not None:
+                frame = wcs_common.get_sky_frame(frame)
+                if not coord.is_equivalent_frame(frame):
+                    coord = coord.transform_to(frame)
+            return coord
+
+        if self.viewer is None:
+            raise CanvasObjectError("The object is not on a viewer, so its "
+                                    "sky coordinates are not known")
+        image = self.viewer.get_image()
+        if image is None or image.wcs is None:
+            raise CanvasObjectError("No image with a WCS in the viewer")
+        data_pts = np.asarray(self.get_data_points(), dtype=float)[:, :2]
+        return image.wcs.datapt_to_skycoord(data_pts, frame=frame,
+                                            naxispath=image.naxispath)
+
     def set_data_points(self, points):
         """
         Input `points` must be in data coordinates, will be converted
@@ -457,6 +506,8 @@ class CanvasObjectBase(Callback.Callbacks):
 
         # set our map to the new map
         self.crdmap = tomap
+        if isinstance(tomap, coordmap.SkyMapper):
+            self.sky_frame = tomap.frame
 
         self.set_data_points(data_pts)
 

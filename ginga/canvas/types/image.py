@@ -15,14 +15,24 @@ from ginga.canvas.CanvasObject import (CanvasObjectBase, _bool, _color,
 from ginga.misc.ParamSet import Param
 from ginga.misc import Bunch
 
-from .mixins import OnePointMixin
+from .mixins import OnePointMixin, float_points
 
 
 class ImageP(OnePointMixin, CanvasObjectBase):
     """Draws an image on a Ginga canvas.
+
     Parameters are:
-    x, y: 0-based coordinates of one corner in the data space
+    pt: the coordinates of the lower left corner, in the coordinates of the
+        object (`coord`; 0-based data coordinates by default).  In 'sky'
+        coordinates it can be given as an astropy sky coordinate (e.g. a
+        SkyCoord), and in 'sky' and 'wcs' coordinates as a pair of astropy
+        angles (see "Sky Coordinates" in the canvas chapter of the
+        developer's manual).
     image: the image, which must be an RGBImage object
+
+    Only the corner is placed in the object's coordinates: the image is
+    drawn along the axes of the data, with each of its pixels `scale_x` by
+    `scale_y` data pixels (it is not reprojected onto a WCS).
     """
 
     @classmethod
@@ -72,7 +82,7 @@ class ImageP(OnePointMixin, CanvasObjectBase):
                  showcap=False, flipy=False, optimize=True,
                  **kwdargs):
         self.kind = 'image'
-        points = np.asarray([pt], dtype=float)
+        points = float_points([pt], kwdargs)
         CanvasObjectBase.__init__(self, points=points, image=image, alpha=alpha,
                                   scale_x=scale_x, scale_y=scale_y,
                                   interpolation=interpolation,
@@ -269,11 +279,17 @@ class Image(ImageP):
 
 
 class NormImageP(ImageP):
-    """Draws an image on a Ginga canvas.
+    """Draws an image on a Ginga canvas, mapping its values to colors (as
+    the viewer does its image).
 
     Parameters are:
-    x, y: 0-based coordinates of one corner in the data space
-    image: the image, which must be an RGBImage object
+    pt: the coordinates of the lower left corner, in the coordinates of the
+        object (see :class:`ImageP`)
+    image: the image, e.g. an AstroImage object
+
+    Only the corner is placed in the object's coordinates: the image is
+    drawn along the axes of the data, with each of its pixels `scale_x` by
+    `scale_y` data pixels (it is not reprojected onto a WCS).
     """
 
     @classmethod

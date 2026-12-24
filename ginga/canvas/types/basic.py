@@ -19,9 +19,9 @@ from ginga import trcalc
 from ginga.misc.ParamSet import Param
 from ginga.util import bezier
 
-from .mixins import (draw_offset, OnePointMixin, TwoPointMixin,
-                     OnePointOneRadiusMixin, OnePointTwoRadiusMixin,
-                     PolygonMixin)
+from .mixins import (draw_offset, sky_points, float_points, angle_value,
+                     OnePointMixin, TwoPointMixin, OnePointOneRadiusMixin,
+                     OnePointTwoRadiusMixin, PolygonMixin)
 
 
 #
@@ -127,7 +127,8 @@ class TextP(OnePointMixin, CanvasObjectBase):
                  bordercolor='black', borderpadding=4,
                  borderlinewidth=0, borderalpha=0.0, showcap=False, **kwdargs):
         self.kind = 'text'
-        points = np.asarray([pt], dtype=float)
+        points = float_points([pt], kwdargs)
+        rot_deg = angle_value(rot_deg, kwdargs)
         super(TextP, self).__init__(points=points, color=color, alpha=alpha,
                                     fillcolor=fillcolor, fillalpha=fillalpha,
                                     fill=fill, font=font, fontsize=fontsize,
@@ -363,6 +364,8 @@ class Polygon(PolygonMixin, CanvasObjectBase):
                  fillalpha=1.0, **kwdargs):
         self.kind = 'polygon'
 
+        points = sky_points(points, kwdargs)
+
         CanvasObjectBase.__init__(self, points=points, color=color,
                                   linewidth=linewidth, showcap=showcap,
                                   linestyle=linestyle, alpha=alpha,
@@ -426,6 +429,8 @@ class Path(PolygonMixin, CanvasObjectBase):
                  linewidth=1, linestyle='solid', showcap=False,
                  alpha=1.0, **kwdargs):
         self.kind = 'path'
+
+        points = sky_points(points, kwdargs)
 
         CanvasObjectBase.__init__(self, points=points, color=color,
                                   linewidth=linewidth, showcap=showcap,
@@ -650,7 +655,10 @@ class BoxP(OnePointTwoRadiusMixin, CanvasObjectBase):
                  fill=False, fillcolor=None, alpha=1.0, fillalpha=1.0,
                  rot_deg=0.0, **kwdargs):
         xradius, yradius = radii[:2]
-        points = np.asarray([pt], dtype=float)
+        points = float_points([pt], kwdargs)
+        xradius = angle_value(xradius, kwdargs)
+        yradius = angle_value(yradius, kwdargs)
+        rot_deg = angle_value(rot_deg, kwdargs)
         CanvasObjectBase.__init__(self, points=points, color=color,
                                   linewidth=linewidth, showcap=showcap,
                                   linestyle=linestyle,
@@ -790,7 +798,9 @@ class SquareBoxP(OnePointOneRadiusMixin, CanvasObjectBase):
                  linewidth=1, linestyle='solid', showcap=False,
                  fill=False, fillcolor=None, alpha=1.0, fillalpha=1.0,
                  rot_deg=0.0, **kwdargs):
-        points = np.asarray([pt], dtype=float)
+        points = float_points([pt], kwdargs)
+        radius = angle_value(radius, kwdargs)
+        rot_deg = angle_value(rot_deg, kwdargs)
         CanvasObjectBase.__init__(self, points=points, color=color,
                                   linewidth=linewidth, showcap=showcap,
                                   linestyle=linestyle,
@@ -959,7 +969,10 @@ class EllipseP(OnePointTwoRadiusMixin, CanvasObjectBase):
                  fill=False, fillcolor=None, alpha=1.0, fillalpha=1.0,
                  rot_deg=0.0, **kwdargs):
         xradius, yradius = radii
-        points = np.asarray([pt], dtype=float)
+        points = float_points([pt], kwdargs)
+        xradius = angle_value(xradius, kwdargs)
+        yradius = angle_value(yradius, kwdargs)
+        rot_deg = angle_value(rot_deg, kwdargs)
         CanvasObjectBase.__init__(self, points=points, color=color,
                                   linewidth=linewidth, showcap=showcap,
                                   linestyle=linestyle,
@@ -1177,7 +1190,10 @@ class TriangleP(OnePointTwoRadiusMixin, CanvasObjectBase):
                  rot_deg=0.0, **kwdargs):
         self.kind = 'triangle'
         xradius, yradius = radii[:2]
-        points = np.asarray([pt], dtype=float)
+        points = float_points([pt], kwdargs)
+        xradius = angle_value(xradius, kwdargs)
+        yradius = angle_value(yradius, kwdargs)
+        rot_deg = angle_value(rot_deg, kwdargs)
         CanvasObjectBase.__init__(self, points=points, color=color,
                                   linewidth=linewidth, showcap=showcap,
                                   linestyle=linestyle, alpha=alpha,
@@ -1326,7 +1342,8 @@ class CircleP(OnePointOneRadiusMixin, CanvasObjectBase):
                  linewidth=1, linestyle='solid', showcap=False,
                  fill=False, fillcolor=None, alpha=1.0, fillalpha=1.0,
                  **kwdargs):
-        points = np.asarray([pt], dtype=float)
+        points = float_points([pt], kwdargs)
+        radius = angle_value(radius, kwdargs)
         CanvasObjectBase.__init__(self, points=points, color=color,
                                   linewidth=linewidth, showcap=showcap,
                                   linestyle=linestyle,
@@ -1474,7 +1491,8 @@ class PointP(OnePointOneRadiusMixin, CanvasObjectBase):
                  linewidth=1, linestyle='solid', alpha=1.0, showcap=False,
                  **kwdargs):
         self.kind = 'point'
-        points = np.asarray([pt], dtype=float)
+        points = float_points([pt], kwdargs)
+        radius = angle_value(radius, kwdargs)
         CanvasObjectBase.__init__(self, points=points, color=color,
                                   linewidth=linewidth, alpha=alpha,
                                   linestyle=linestyle, radius=radius,
@@ -1648,7 +1666,7 @@ class RectangleP(TwoPointMixin, CanvasObjectBase):
                  drawdims=False, font='Sans Serif', fillalpha=1.0,
                  **kwdargs):
         self.kind = 'rectangle'
-        points = np.asarray([pt1, pt2], dtype=float)
+        points = float_points([pt1, pt2], kwdargs)
 
         CanvasObjectBase.__init__(self, points=points, color=color,
                                   linewidth=linewidth, showcap=showcap,
@@ -1851,7 +1869,7 @@ class LineP(TwoPointMixin, CanvasObjectBase):
                  linewidth=1, linestyle='solid', alpha=1.0,
                  arrow=None, showcap=False, **kwdargs):
         self.kind = 'line'
-        points = np.asarray([pt1, pt2], dtype=float)
+        points = float_points([pt1, pt2], kwdargs)
         CanvasObjectBase.__init__(self, points=points, color=color, alpha=alpha,
                                   linewidth=linewidth, showcap=showcap,
                                   linestyle=linestyle, arrow=arrow,
@@ -1989,7 +2007,7 @@ class RightTriangleP(TwoPointMixin, CanvasObjectBase):
                  fill=False, fillcolor=None, alpha=1.0, fillalpha=1.0,
                  **kwdargs):
         self.kind = 'righttriangle'
-        points = np.asarray([pt1, pt2], dtype=float)
+        points = float_points([pt1, pt2], kwdargs)
         CanvasObjectBase.__init__(self, points=points, color=color, alpha=alpha,
                                   linewidth=linewidth, showcap=showcap,
                                   linestyle=linestyle,

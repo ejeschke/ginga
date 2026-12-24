@@ -7,10 +7,12 @@
 import numpy as np
 
 from ginga import trcalc
+from ginga.canvas import transform
 from ginga.util import wcs
 
 __all__ = ['NativeMapper', 'WindowMapper', 'PercentageMapper',
-           'CartesianMapper', 'DataMapper', 'OffsetMapper', 'WCSMapper']
+           'CartesianMapper', 'DataMapper', 'OffsetMapper', 'WCSMapper',
+           'SkyMapper']
 
 
 class CoordMapError(Exception):
@@ -274,6 +276,34 @@ class WCSMapper(BaseMapper):
                                     xoff=xoff, yoff=yoff)
 
         return self.data_to(data_rot.T)
+
+
+class SkyMapper(WCSMapper):
+    """A coordinate mapper that maps sky coordinates in a fixed astropy
+    frame to the viewer.
+
+    The coordinates are (longitude, latitude) in degrees in `frame` (see
+    :func:`~ginga.util.wcsmod.common.get_sky_frame`; ICRS by default),
+    whatever the frame of the WCS of the image is.  Offsets and radii are
+    angles on the sky (tangent plane offsets in degrees), as for
+    :class:`WCSMapper`.
+    """
+
+    def __init__(self, viewer, frame=None):
+        super().__init__(viewer)
+        self.tform = transform.SkyDataTransform(viewer, frame=frame)
+        self.frame = self.tform.frame
+
+    def _get_transform(self, viewer):
+        if viewer is None or viewer is self.viewer:
+            return self.tform
+        return transform.SkyDataTransform(viewer, frame=self.frame)
+
+    def to_data(self, sky_pts, viewer=None):
+        return self._get_transform(viewer).to_(sky_pts)
+
+    def data_to(self, data_pts, viewer=None):
+        return self._get_transform(viewer).from_(data_pts)
 
 
 # END

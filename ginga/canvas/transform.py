@@ -8,6 +8,7 @@ import numpy as np
 
 from ginga import trcalc
 from ginga.misc import Bunch
+from ginga.util.wcsmod import common
 
 __all__ = ['TransformError', 'BaseTransform', 'ComposedTransform',
            'InvertedTransform', 'PassThruTransform',
@@ -15,7 +16,8 @@ __all__ = ['TransformError', 'BaseTransform', 'ComposedTransform',
            'CartesianNativeTransform', 'AsIntegerTransform',
            'RotationTransform', 'ScaleTransform',
            'DataCartesianTransform', 'OffsetDataTransform',
-           'WCSDataTransform', 'ScaleOffsetTransform', 'get_catalog'
+           'WCSDataTransform', 'SkyDataTransform', 'ScaleOffsetTransform',
+           'get_catalog'
            ]
 
 
@@ -657,6 +659,70 @@ class WCSDataTransform(BaseTransform):
         naxispath = image.naxispath
 
         res = wcs.datapt_to_wcspt(data_pts, naxispath=naxispath)
+        if unpack:
+            return res[0]
+        return res
+
+
+class SkyDataTransform(BaseTransform):
+    """
+    A transform from sky coordinates in a fixed astropy frame to the data
+    coordinates of the primary image loaded in a viewer.
+
+    The sky coordinates are pairs of longitude and latitude in degrees in
+    `frame`, e.g. (RA, Dec) in ICRS (the default) or (l, b) in Galactic,
+    whatever the frame of the WCS of the image is: they are transformed
+    from one to the other as needed.
+
+    """
+
+    def __init__(self, viewer, frame=None):
+        super().__init__()
+        self.viewer = viewer
+        self.frame = common.get_sky_frame(frame)
+
+    def _get_image(self):
+        image = self.viewer.get_image()
+        if image is None:
+            raise TransformError("No image, no WCS")
+        if image.wcs is None:
+            raise TransformError("No valid WCS found in image")
+        return image
+
+    def to_(self, sky_pts):
+        sky_pts = np.asarray(sky_pts, dtype=float)
+
+        # hack to work around passing singleton pt vs. array of pts
+        unpack = False
+        if len(sky_pts.shape) < 2:
+            # passed a single coordinate
+            sky_pts = np.asarray([sky_pts])
+            unpack = True
+
+        image = self._get_image()
+        res = image.wcs.lonlat_to_datapt(sky_pts[:, 0], sky_pts[:, 1],
+                                         self.frame,
+                                         naxispath=image.naxispath)
+        # (any Z coordinates are kept)
+        res = np.hstack((res, sky_pts[:, 2:]))
+        if unpack:
+            return res[0]
+        return res
+
+    def from_(self, data_pts):
+        data_pts = np.asarray(data_pts, dtype=float)
+
+        # hack to work around passing singleton pt vs. array of pts
+        unpack = False
+        if len(data_pts.shape) < 2:
+            # passed a single coordinate
+            data_pts = np.asarray([data_pts])
+            unpack = True
+
+        image = self._get_image()
+        lon, lat = image.wcs.datapt_to_lonlat(data_pts[:, :2], self.frame,
+                                              naxispath=image.naxispath)
+        res = np.column_stack((lon, lat, data_pts[:, 2:]))
         if unpack:
             return res[0]
         return res

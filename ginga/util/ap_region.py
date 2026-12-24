@@ -14,6 +14,7 @@ from astropy import units as u
 from astropy.coordinates import SkyCoord
 
 from ginga.canvas.CanvasObject import get_canvas_types
+from ginga.util.wcsmod import common as wcs_common
 
 HAVE_REGIONS = False
 try:
@@ -33,6 +34,31 @@ pt_regions = {v: k for k, v in pt_ginga.items()}
 # mappings of arrow styles
 arr_ginga = {'0 0': 'none', '1 0': 'start', '0 1': 'end', '1 1': 'both'}
 arr_regions = {v: k for k, v in arr_ginga.items()}
+
+
+def _sky_lonlat(coord, frame=None):
+    """
+    The longitude and latitude in degrees of sky coordinates `coord` in
+    `frame` (by default their own frame), and the keyword arguments of a
+    canvas object in those 'sky' coordinates.
+    """
+    frame = wcs_common.get_sky_frame(coord if frame is None else frame)
+    lon, lat = wcs_common.skycoord_to_lonlat(coord, frame)
+    return lon, lat, dict(coord='sky', sky_frame=frame)
+
+
+def _skycoord(obj, x, y, frame):
+    """
+    The sky coordinates in `frame` of the coordinates `x`, `y` of canvas
+    object `obj` in 'wcs' or 'sky' coordinates.
+
+    NOTE: 'wcs' coordinates are taken to be in `frame`.
+    """
+    if obj.coord == 'sky':
+        coord = wcs_common.lonlat_to_skycoord(
+            x, y, wcs_common.get_sky_frame(obj.sky_frame))
+        return coord.transform_to(wcs_common.get_sky_frame(frame))
+    return SkyCoord(x, y, unit='deg', frame=frame)
 
 
 def astropy_region_to_ginga_canvas_object(r, logger=None):
@@ -62,18 +88,19 @@ def astropy_region_to_ginga_canvas_object(r, logger=None):
         obj = dc.Circle(r.center.x, r.center.y, r.radius)
 
     elif isinstance(r, (regions.CircleSkyRegion,)):
-        obj = dc.Circle(r.center.ra.deg, r.center.dec.deg,
-                        r.radius.to(u.deg).value, coord='wcs')
+        lon, lat, sky = _sky_lonlat(r.center)
+        obj = dc.Circle(lon, lat, r.radius.to(u.deg).value, **sky)
 
     elif isinstance(r, (regions.EllipsePixelRegion,)):
         obj = dc.Ellipse(r.center.x, r.center.y, r.width * 0.5, r.height * 0.5,
                          rot_deg=r.angle.to(u.deg).value)
 
     elif isinstance(r, (regions.EllipseSkyRegion,)):
-        obj = dc.Ellipse(r.center.ra.deg, r.center.dec.deg,
+        lon, lat, sky = _sky_lonlat(r.center)
+        obj = dc.Ellipse(lon, lat,
                          (r.width * 0.5).to(u.deg).value,
                          (r.height * 0.5).to(u.deg).value,
-                         rot_deg=r.angle.to(u.deg).value, coord='wcs')
+                         rot_deg=r.angle.to(u.deg).value, **sky)
 
     # NOTE: need to check for Text before Point, because Text seems to be
     # a subclass of Point in regions
@@ -86,10 +113,11 @@ def astropy_region_to_ginga_canvas_object(r, logger=None):
     elif isinstance(r, (regions.TextSkyRegion,)):
         # NOTE: font needed here, but will be overridden later if specified
         # in the region's visuals
-        obj = dc.Text(r.center.ra.deg, r.center.dec.deg, text=r.text,
+        lon, lat, sky = _sky_lonlat(r.center)
+        obj = dc.Text(lon, lat, text=r.text,
                       font='sans',
                       rot_deg=float(r.visual.get('textangle', 0.0)),
-                      coord='wcs')
+                      **sky)
 
     elif isinstance(r, (regions.PointPixelRegion,)):
         # what is a reasonable default radius?
@@ -109,16 +137,17 @@ def astropy_region_to_ginga_canvas_object(r, logger=None):
         # see comment for PointPixelRegion
         style = r.visual.get('symbol', '*')
         style = pt_ginga.get(style, 'diamond')
-        obj = dc.Point(r.center.ra.deg, r.center.dec.deg, radius, style=style,
-                       coord='wcs')
+        lon, lat, sky = _sky_lonlat(r.center)
+        obj = dc.Point(lon, lat, radius, style=style, **sky)
 
     elif isinstance(r, (regions.LinePixelRegion,)):
         obj = dc.Line(r.start.x, r.start.y, r.end.x, r.end.y)
         obj.arrow = arr_ginga[r.meta.get('line', '0 0')]
 
     elif isinstance(r, (regions.LineSkyRegion,)):
-        obj = dc.Line(r.start.ra.deg, r.start.dec.deg,
-                      r.end.ra.deg, r.end.dec.deg, coord='wcs')
+        lon1, lat1, sky = _sky_lonlat(r.start)
+        lon2, lat2, sky = _sky_lonlat(r.end, frame=sky['sky_frame'])
+        obj = dc.Line(lon1, lat1, lon2, lat2, **sky)
         obj.arrow = arr_ginga[r.meta.get('line', '0 0')]
 
     elif isinstance(r, (regions.RectanglePixelRegion,)):
@@ -126,18 +155,19 @@ def astropy_region_to_ginga_canvas_object(r, logger=None):
                      rot_deg=r.angle.to(u.deg).value)
 
     elif isinstance(r, (regions.RectangleSkyRegion,)):
-        obj = dc.Box(r.center.ra.deg, r.center.dec.deg,
+        lon, lat, sky = _sky_lonlat(r.center)
+        obj = dc.Box(lon, lat,
                      (r.width * 0.5).to(u.deg).value,
                      (r.height * 0.5).to(u.deg).value,
-                     rot_deg=r.angle.to(u.deg).value, coord='wcs')
+                     rot_deg=r.angle.to(u.deg).value, **sky)
 
     elif isinstance(r, (regions.PolygonPixelRegion,)):
         points = np.array(r.vertices.xy).T
         obj = dc.Polygon(points)
 
     elif isinstance(r, (regions.PolygonSkyRegion,)):
-        points = np.array((r.vertices.ra.deg, r.vertices.dec.deg)).T
-        obj = dc.Polygon(points, coord='wcs')
+        lon, lat, sky = _sky_lonlat(r.vertices)
+        obj = dc.Polygon(np.array((lon, lat)).T, **sky)
 
     elif isinstance(r, (regions.CircleAnnulusPixelRegion,)):
         rin = r.inner_radius
@@ -150,8 +180,9 @@ def astropy_region_to_ginga_canvas_object(r, logger=None):
         rin = r.inner_radius.to(u.deg).value
         rout = r.outer_radius.to(u.deg).value
         wd = rout - rin
-        obj = dc.Annulus(r.center.ra.deg, r.center.dec.deg, rin, width=wd,
-                         atype='circle', coord='wcs')
+        lon, lat, sky = _sky_lonlat(r.center)
+        obj = dc.Annulus(lon, lat, rin, width=wd,
+                         atype='circle', **sky)
 
     elif isinstance(r, (regions.EllipseAnnulusPixelRegion,)):
         xwd = (r.outer_width - r.inner_width) * 0.5
@@ -165,12 +196,13 @@ def astropy_region_to_ginga_canvas_object(r, logger=None):
     elif isinstance(r, (regions.EllipseAnnulusSkyRegion,)):
         xwd = ((r.outer_width - r.inner_width) * 0.5).to(u.deg).value
         ywd = ((r.outer_height - r.inner_height) * 0.5).to(u.deg).value
-        obj = dc.Annulus2R(r.center.ra.deg, r.center.dec.deg,
+        lon, lat, sky = _sky_lonlat(r.center)
+        obj = dc.Annulus2R(lon, lat,
                            (r.inner_width * 0.5).to(u.deg).value,
                            (r.inner_height * 0.5).to(u.deg).value,
                            xwidth=xwd, ywidth=ywd,
                            atype='ellipse',
-                           rot_deg=r.angle.to(u.deg).value, coord='wcs')
+                           rot_deg=r.angle.to(u.deg).value, **sky)
 
     elif isinstance(r, (regions.RectangleAnnulusPixelRegion,)):
         xwd = (r.outer_width - r.inner_width) * 0.5
@@ -184,12 +216,13 @@ def astropy_region_to_ginga_canvas_object(r, logger=None):
     elif isinstance(r, (regions.RectangleAnnulusSkyRegion,)):
         xwd = ((r.outer_width - r.inner_width) * 0.5).to(u.deg).value
         ywd = ((r.outer_height - r.inner_height) * 0.5).to(u.deg).value
-        obj = dc.Annulus2R(r.center.ra.deg, r.center.dec.deg,
+        lon, lat, sky = _sky_lonlat(r.center)
+        obj = dc.Annulus2R(lon, lat,
                            (r.inner_width * 0.5).to(u.deg).value,
                            (r.inner_height * 0.5).to(u.deg).value,
                            xwidth=xwd, ywidth=ywd,
                            atype='box',
-                           rot_deg=r.angle.to(u.deg).value, coord='wcs')
+                           rot_deg=r.angle.to(u.deg).value, **sky)
 
     else:
         errmsg = "Don't know how to convert this object of type: {}".format(str(type(r)))
@@ -287,8 +320,8 @@ def ginga_canvas_object_to_astropy_region(obj, frame='icrs', logger=None):
             center = regions.PixCoord(x=obj.x, y=obj.y)
             r = regions.CirclePixelRegion(center=center,
                                           radius=obj.radius)
-        elif obj.coord == 'wcs':
-            center = SkyCoord(obj.x, obj.y, unit='deg', frame=frame)
+        elif obj.coord in ('wcs', 'sky'):
+            center = _skycoord(obj, obj.x, obj.y, frame)
             r = regions.CircleSkyRegion(center=center,
                                         radius=obj.radius * u.deg)
 
@@ -299,8 +332,8 @@ def ginga_canvas_object_to_astropy_region(obj, frame='icrs', logger=None):
                                            width=obj.xradius * 2,
                                            height=obj.yradius * 2,
                                            angle=obj.rot_deg * u.deg)
-        elif obj.coord == 'wcs':
-            center = SkyCoord(obj.x, obj.y, unit='deg', frame=frame)
+        elif obj.coord in ('wcs', 'sky'):
+            center = _skycoord(obj, obj.x, obj.y, frame)
             r = regions.EllipseSkyRegion(center=center,
                                          width=obj.xradius * 2 * u.deg,
                                          height=obj.yradius * 2 * u.deg,
@@ -311,8 +344,8 @@ def ginga_canvas_object_to_astropy_region(obj, frame='icrs', logger=None):
             center = regions.PixCoord(x=obj.x, y=obj.y)
             r = regions.TextPixelRegion(center=center, text=obj.text)
             r.visual['textangle'] = str(obj.rot_deg)
-        elif obj.coord == 'wcs':
-            center = SkyCoord(obj.x, obj.y, unit='deg', frame=frame)
+        elif obj.coord in ('wcs', 'sky'):
+            center = _skycoord(obj, obj.x, obj.y, frame)
             r = regions.TextSkyRegion(center=center, text=obj.text)
             r.visual['textangle'] = str(obj.rot_deg)
 
@@ -321,8 +354,8 @@ def ginga_canvas_object_to_astropy_region(obj, frame='icrs', logger=None):
         if obj.coord in ('data', None):
             center = regions.PixCoord(x=obj.x, y=obj.y)
             r = regions.PointPixelRegion(center=center)
-        elif obj.coord == 'wcs':
-            center = SkyCoord(obj.x, obj.y, unit='deg', frame=frame)
+        elif obj.coord in ('wcs', 'sky'):
+            center = _skycoord(obj, obj.x, obj.y, frame)
             r = regions.PointSkyRegion(center=center)
         r.visual['symbol'] = style
 
@@ -331,9 +364,9 @@ def ginga_canvas_object_to_astropy_region(obj, frame='icrs', logger=None):
             start = regions.PixCoord(x=obj.x1, y=obj.y1)
             end = regions.PixCoord(x=obj.x2, y=obj.y2)
             r = regions.LinePixelRegion(start=start, end=end)
-        elif obj.coord == 'wcs':
-            start = SkyCoord(obj.x1, obj.y1, unit='deg', frame=frame)
-            end = SkyCoord(obj.x2, obj.y2, unit='deg', frame=frame)
+        elif obj.coord in ('wcs', 'sky'):
+            start = _skycoord(obj, obj.x1, obj.y1, frame)
+            end = _skycoord(obj, obj.x2, obj.y2, frame)
             r = regions.LineSkyRegion(start=start, end=end)
         r.meta['line'] = arr_regions.get(obj.arrow, '0 0')
 
@@ -344,8 +377,8 @@ def ginga_canvas_object_to_astropy_region(obj, frame='icrs', logger=None):
                                              width=obj.xradius * 2,
                                              height=obj.yradius * 2,
                                              angle=obj.rot_deg * u.deg)
-        elif obj.coord == 'wcs':
-            center = SkyCoord(obj.x, obj.y, unit='deg', frame=frame)
+        elif obj.coord in ('wcs', 'sky'):
+            center = _skycoord(obj, obj.x, obj.y, frame)
             r = regions.RectangleSkyRegion(center=center,
                                            width=obj.xradius * 2 * u.deg,
                                            height=obj.yradius * 2 * u.deg,
@@ -356,8 +389,8 @@ def ginga_canvas_object_to_astropy_region(obj, frame='icrs', logger=None):
         if obj.coord in ('data', None):
             vertices = regions.PixCoord(x=x, y=y)
             r = regions.PolygonPixelRegion(vertices=vertices)
-        elif obj.coord == 'wcs':
-            vertices = SkyCoord(x, y, unit='deg', frame=frame)
+        elif obj.coord in ('wcs', 'sky'):
+            vertices = _skycoord(obj, x, y, frame)
             r = regions.PolygonSkyRegion(vertices=vertices)
 
     elif isinstance(obj, (dc.Annulus,)) and obj.atype == 'circle':
@@ -368,10 +401,10 @@ def ginga_canvas_object_to_astropy_region(obj, frame='icrs', logger=None):
             r = regions.CircleAnnulusPixelRegion(center=center,
                                                  inner_radius=rin,
                                                  outer_radius=rout)
-        elif obj.coord == 'wcs':
+        elif obj.coord in ('wcs', 'sky'):
             rin = obj.radius * u.deg
             rout = rin + obj.width * u.deg
-            center = SkyCoord(obj.x, obj.y, unit='deg', frame=frame)
+            center = _skycoord(obj, obj.x, obj.y, frame)
             r = regions.CircleAnnulusSkyRegion(center=center,
                                                inner_radius=rin,
                                                outer_radius=rout)
@@ -385,8 +418,8 @@ def ginga_canvas_object_to_astropy_region(obj, frame='icrs', logger=None):
                                                   outer_width=obj.xradius * 2 + obj.xwidth * 2,
                                                   outer_height=obj.yradius * 2 + obj.ywidth * 2,
                                                   angle=obj.rot_deg * u.deg)
-        elif obj.coord == 'wcs':
-            center = SkyCoord(obj.x, obj.y, unit='deg', frame=frame)
+        elif obj.coord in ('wcs', 'sky'):
+            center = _skycoord(obj, obj.x, obj.y, frame)
             r = regions.EllipseAnnulusSkyRegion(center=center,
                                                 inner_width=obj.xradius * 2 * u.deg,
                                                 inner_height=obj.yradius * 2 * u.deg,
@@ -403,8 +436,8 @@ def ginga_canvas_object_to_astropy_region(obj, frame='icrs', logger=None):
                                                     outer_width=obj.xradius * 2 + obj.xwidth * 2,
                                                     outer_height=obj.yradius * 2 + obj.ywidth * 2,
                                                     angle=obj.rot_deg * u.deg)
-        elif obj.coord == 'wcs':
-            center = SkyCoord(obj.x, obj.y, unit='deg', frame=frame)
+        elif obj.coord in ('wcs', 'sky'):
+            center = _skycoord(obj, obj.x, obj.y, frame)
             r = regions.RectangleAnnulusSkyRegion(center=center,
                                                   inner_width=obj.xradius * 2 * u.deg,
                                                   inner_height=obj.yradius * 2 * u.deg,

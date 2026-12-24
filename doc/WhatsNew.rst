@@ -4,6 +4,50 @@ What's New
 
 since 7.8.0 (unreleased)
 ========================
+- Canvas objects can be placed in the new ``'sky'`` coordinates
+  (``coord='sky'``), in a fixed astropy frame (``sky_frame``; ICRS by
+  default), and are drawn where their points are whatever the frame of the
+  WCS of the image is.  Their points can be given as astropy sky
+  coordinates: the ``P`` classes of the objects with a center or a pair of
+  points (e.g. ``CircleP``, ``LineP``, ``AnnulusP``) and the objects
+  defined by a series of points (e.g. ``Polygon``, ``Path``) take a
+  ``SkyCoord`` (or a frame with coordinates) in any frame for each point,
+  whose frame (with its equinox, etc.) the object takes, and the latter an
+  array ``SkyCoord`` for all of them.  Any object takes pairs of astropy
+  angles (e.g. ``Angle``, ``Longitude`` and ``Latitude``, or
+  ``150.01 * u.deg``) for its points, in ``'sky'`` coordinates or in
+  ``'wcs'`` coordinates (in the frame of the image), and astropy angles for
+  its sizes and rotation.  Astropy values are only looked for in objects in
+  ``'sky'`` or ``'wcs'`` coordinates, so that making other objects from
+  numbers takes no checks of them.  The image objects (``ImageP`` and
+  ``NormImageP``) place their corner in these coordinates too, with their
+  size in data pixels (they are not reprojected).  Objects have a new
+  ``get_skycoords()`` method.  See "Sky Coordinates" in the canvas chapter of the developer's
+  manual.
+- Regions in sky coordinates read by the ``Drawing`` plugin (or
+  ``ginga.util.ap_region``) are in ``'sky'`` coordinates in the frame of
+  the region, and are placed correctly on an image whose WCS is in another
+  frame: they were in ``'wcs'`` coordinates, as if the region were in the
+  frame of the WCS of the image, and a region in Galactic coordinates
+  could not be read.  Objects in ``'sky'`` coordinates are written in the
+  frame asked for.
+- A crosshair (``Crosshair``) in coordinates other than ``data`` (e.g.
+  ``wcs``) reads out the coordinates or value of its point: its
+  coordinates were taken to be data coordinates.  Its lines go through its
+  point along the axes of its coordinates (e.g. the RA and Dec there)
+  across the window: they were drawn between the lowest and highest of its
+  coordinates in the window, which, when these wrap around (e.g. RA
+  through 0 in a rotated image), could both be inside the window, leaving
+  a short line.  The rings of an annulus (``Annulus``, ``Annulus2R``) take
+  its frame when its coordinates are converted.
+- The coordinate mappers have a new ``SkyMapper`` (``'sky'`` in the
+  viewer's mappers, in ICRS), and transforms a ``SkyDataTransform``
+  (``'sky_to_data'``).  The astropy WCS wrapper has new methods
+  ``skycoord_to_datapt()``, ``datapt_to_skycoord()``,
+  ``lonlat_to_datapt()`` and ``datapt_to_lonlat()``, and
+  ``ginga.util.wcsmod.common`` new functions ``get_sky_frame()``,
+  ``is_sky_coord()``, ``skycoord_to_lonlat()`` and
+  ``lonlat_to_skycoord()``.
 - An object drawn interactively in ``wcs`` coordinates (e.g. with the
   ``Drawing`` plugin) has the size of the drag, as in ``data``
   coordinates: its radii were taken from the differences of RA and Dec,
