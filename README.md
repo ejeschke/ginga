@@ -11,7 +11,6 @@ It can view astronomical data such as contained in files based on the
 FITS (Flexible Image Transport System) file format.
 It is written and is maintained by software engineers at
 the National Astronomical Observatory of Japan (NAOJ),
-the Space Telescope Science Institute (STScI),
 and other contributing entities.
 
 The Ginga toolkit centers around an image display object which supports
@@ -25,7 +24,7 @@ star catalog access, cuts, star pick/FWHM, thumbnails, etc.
 
 ## COPYRIGHT AND LICENSE
 
-Copyright (c) 2011-2026  Ginga Maintainers.  All rights reserved.
+Copyright (c) 2011-2027  Ginga Maintainers.  All rights reserved.
 Ginga is distributed under an open-source BSD licence.  Please see the
 file `LICENSE.txt` in the top-level directory for details.
 

@@ -137,7 +137,7 @@ if sys.platform == 'darwin':
             'CFBundleVersion': version,
             'CFBundleDevelopmentRegion': 'English',
             'NSHumanReadableCopyright':
-                'Copyright © 2010-2026, Eric Jeschke (eric@naoj.org)',
+                'Copyright © 2010-2027, Ginga Maintainers',
             # Retina / HiDPI rendering
             'NSHighResolutionCapable': True,
         },
