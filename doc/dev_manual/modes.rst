@@ -186,6 +186,11 @@ Scroll, pinch, and pan events have a slightly different method signature:
 These just receive the ``viewer`` and the ``event`` which precipitated the
 callback.
 
+A handler that acts on the event should call ``event.accept()``, so that
+the event is not also made for the modeless binding of the same trigger
+(see :ref:`ch-dev-events`); one that does nothing with it (e.g. because
+its feature is turned off) should leave it alone.
+
 .. note:: To see what attributes are available in each event, see the
           ``KeyEvent``, ``PointEvent``, ``ScrollEvent``, ``PanEvent``, and
           ``PinchEvent`` in the :ref:`api` (look under `ginga.events`).

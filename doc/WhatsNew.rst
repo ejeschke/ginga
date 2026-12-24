@@ -12,6 +12,12 @@ since 7.8.0 (unreleased)
   ``btn-down-plot2d``, ``panset2d-down`` and ``zoom2d-scroll``) rather
   than the low-level ``scroll`` and ``button-press`` ones; they work as
   before.
+- A high-level event that a callback accepts (``event.accept()``) is no
+  longer passed on to the canvases below, nor to the viewer: only
+  returning True stopped it there (accepting it stopped only the modeless
+  binding).  The bindings also report an accepted event to the viewer
+  widget as handled.  ``event.accept()`` is the way to handle an event;
+  returning True still works.
 - ``WCSAxes`` draws its grid in the WCS coordinate system chosen for the
   channel and labels it in the WCS display format chosen for it (the "WCS
   Coords" and "WCS Display" preferences), as the cursor readout does, and

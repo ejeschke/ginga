@@ -168,7 +168,7 @@ class ColorMapPicker(GingaPlugin.LocalPlugin):
         pan_y = min(max(pan_y, 0), ColorMapPicker._max_y)
 
         viewer.set_pan(pan_x, pan_y)
-        return True
+        event.accept()
 
     def rebuild_cmaps(self, cm_names):
         """Builds a color RGB image containing color bars of all the

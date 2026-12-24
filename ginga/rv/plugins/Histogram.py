@@ -606,8 +606,8 @@ class Histogram(GingaPlugin.LocalPlugin):
             hi = data_x
             self.fitsimage.cut_levels(lo, hi)
         else:
-            return False
-        return True
+            return
+        event.accept()
 
     def adjust_cuts_scroll(self, plot, event):
         """Adjust the width of the histogram by scrolling.
@@ -619,7 +619,7 @@ class Histogram(GingaPlugin.LocalPlugin):
         if direction == 'up':
             pct = -pct
         mode.cut_pct(self.fitsimage, pct)
-        return True
+        event.accept()
 
     def cutset_ext_cb(self, setting, value, fitsimage):
         if not self.gui_up:

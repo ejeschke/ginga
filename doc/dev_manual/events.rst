@@ -74,7 +74,7 @@ and the position in data coordinates:
     def click_cb(viewer, event, data_x, data_y):
         if event.button == 'left':
             ...
-        return True
+            event.accept()
 
 The names of the callbacks are formed as follows, where ``<action>`` is
 the name of a mode method without its prefix (e.g. ``ms_cursor`` makes
@@ -115,9 +115,9 @@ These callbacks are the ones to use, because:
 * they all pass an event object, whose attributes stay the same when the
   physical events or the back ends change, and the position of the event
   in data coordinates;
-* a canvas that handles an event keeps it from the canvases below and
-  from the viewer (see below), so plugins can share a viewer without
-  taking each other's events.
+* a canvas that handles an event (with ``event.accept()``) keeps it from
+  the canvases below and from the viewer (see below), so plugins can share
+  a viewer without taking each other's events.
 
 .. note:: Callbacks must be enabled on the viewer before they can be
           added.  The bindings enable the ``<action>-...`` callbacks of
@@ -128,15 +128,28 @@ These callbacks are the ones to use, because:
 
 Handling an event
 -----------------
-A callback *handles* an event by returning ``True`` (or by calling
-``event.accept()``).  The callbacks of a high-level event are made on the
-active canvases of the viewer first, from the top one down (see below),
-and then on the viewer itself.  All the callbacks for the event on one
-canvas (or on the viewer) are called, but once the event is handled
-there, it is not passed on to the canvases below, nor to the viewer, nor
-made again for the modeless binding.  So return ``True`` from a callback
-that has done something with the event, and ``False`` (or nothing) from
-one that has not.
+A callback *handles* an event by calling ``event.accept()``.  The
+callbacks of a high-level event are made on the active canvases of the
+viewer first, from the top one down (see below), and then on the viewer
+itself.  All the callbacks for the event on one canvas (or on the viewer)
+are called, but once the event has been accepted there, it is not passed
+on to the canvases below, nor to the viewer, nor made again for the
+modeless binding.  So call ``event.accept()`` in a callback that has done
+something with the event, and leave the event alone in one that has not;
+``event.was_handled()`` tells whether it has been accepted.
+
+The bindings also report an accepted event as handled to the viewer
+widget, which tells the widget toolkit (e.g. so that Gtk doesn't pass the
+event on to the widgets around the viewer).
+
+.. note:: Returning ``True`` from a callback is also taken as handling
+          the event, for older code, but use ``event.accept()``: it says
+          what is meant, works the same in every callback that gets the
+          event (e.g. the ``pick-*`` callbacks below, and the modes'
+          handlers), and doesn't depend on how the return values of the
+          callbacks are combined.  The return values of the low-level
+          callbacks go back to the widget toolkit, where their meaning
+          depends on the toolkit.
 
 The handler of a mode's action is itself a callback on the viewer for
 that action (e.g. the zoom mode's ``sc_zoom`` for ``zoom-scroll``), so a
@@ -176,7 +189,7 @@ before the viewer does:
 
     def click_cb(canvas, event, data_x, data_y):
         ...
-        return True
+        event.accept()
 
 The callbacks are called with the canvas, rather than the viewer, as their
 first argument; the viewer is in ``event.viewer``.  The canvases are tried
@@ -198,7 +211,8 @@ canvas for the object under the cursor: ``pick-down``, ``pick-move``,
 ``pick-up``, ``pick-hover``, ``pick-enter`` and ``pick-leave``
 (``callback(obj, canvas, event, pt)``).  Use them to respond to clicks
 on, or hovering over, one object (the ``Thumbs`` plugin uses them for its
-thumbnails).
+thumbnails); they are passed the canvas's event, so ``event.accept()``
+keeps it from the canvases below and the viewer.
 
 =======
 Summary

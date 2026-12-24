@@ -562,10 +562,10 @@ shown in :ref:`fig6`.
             # redraw updates ruler measurements
             self.canvas.redraw(whence=3)
 
-        def clear(self, canvas, button, data_x, data_y):
+        def clear(self, canvas, event, data_x, data_y):
+            # (doesn't accept the event, so that the drawing goes ahead)
             self.canvas.delete_all_objects()
             self.ruletag = None
-            return False
 
         def wcsruler(self, surface, tag):
             obj = self.canvas.get_object_by_tag(tag)

@@ -1171,7 +1171,8 @@ in the callback (you could also just define different callback functions):
     def pick_cb(obj, canvas, event, pt, ptype):
         print("pick event '%s' with obj %s at (%.2f, %.2f)" % (
             ptype, obj.kind, pt[0], pt[1]))
-        return True
+        # the event is handled: don't pass it on to the canvases below
+        event.accept()
 
 The pick type (``ptype`` in the above example) will be one of:
 

@@ -704,7 +704,8 @@ class BindingMapper(Callback.Callbacks):
                     res = viewer.make_ui_callback_viewer(viewer, cbname, event,
                                                          last_x, last_y)
 
-        return res
+        # (an event is handled if a callback returned True or accepted it)
+        return res or event.was_handled()
 
     def window_key_release(self, viewer, keyname):
         self.logger.debug("keyname=%s" % (keyname))
@@ -765,7 +766,8 @@ class BindingMapper(Callback.Callbacks):
                     cbname = 'keyup-%s' % (emap.name)
                     res = viewer.make_ui_callback_viewer(viewer, cbname, event,
                                                          last_x, last_y)
-        return res
+        # (an event is handled if a callback returned True or accepted it)
+        return res or event.was_handled()
 
     def window_button_press(self, viewer, btncode, data_x, data_y):
         self.logger.debug("x,y=%s,%s btncode=%s" % (data_x, data_y,
@@ -808,7 +810,8 @@ class BindingMapper(Callback.Callbacks):
                 cbname = '%s-down' % (emap.name)
                 res = viewer.make_ui_callback_viewer(viewer, cbname, event,
                                                      data_x, data_y)
-        return res
+        # (an event is handled if a callback returned True or accepted it)
+        return res or event.was_handled()
 
     def window_motion(self, viewer, btncode, data_x, data_y):
 
@@ -846,7 +849,8 @@ class BindingMapper(Callback.Callbacks):
                 cbname = '%s-move' % (emap.name)
                 res = viewer.make_ui_callback_viewer(viewer, cbname, event,
                                                      data_x, data_y)
-        return res
+        # (an event is handled if a callback returned True or accepted it)
+        return res or event.was_handled()
 
     def window_button_release(self, viewer, btncode, data_x, data_y):
         self.logger.debug("x,y=%s,%s button=%s" % (data_x, data_y,
@@ -888,7 +892,8 @@ class BindingMapper(Callback.Callbacks):
                 cbname = '%s-up' % (emap.name)
                 res = viewer.make_ui_callback_viewer(viewer, cbname, event,
                                                      data_x, data_y)
-        return res
+        # (an event is handled if a callback returned True or accepted it)
+        return res or event.was_handled()
 
     def window_scroll(self, viewer, direction, amount, data_x, data_y):
         trigger = 'sc_scroll'
@@ -922,7 +927,8 @@ class BindingMapper(Callback.Callbacks):
                 cbname = '%s-scroll' % (emap.name)
                 res = viewer.make_ui_callback_viewer(viewer, cbname, event)
 
-        return res
+        # (an event is handled if a callback returned True or accepted it)
+        return res or event.was_handled()
 
     def window_pinch(self, viewer, state, rot_deg, scale):
         btncode = 0
@@ -963,7 +969,8 @@ class BindingMapper(Callback.Callbacks):
                 cbname = '%s-pinch' % (emap.name)
                 res = viewer.make_ui_callback_viewer(viewer, cbname, event)
 
-        return res
+        # (an event is handled if a callback returned True or accepted it)
+        return res or event.was_handled()
 
     def window_pan(self, viewer, state, delta_x, delta_y):
         btncode = 0
@@ -1003,4 +1010,5 @@ class BindingMapper(Callback.Callbacks):
                 cbname = '%s-pan' % (emap.name)
                 res = viewer.make_ui_callback_viewer(viewer, cbname, event)
 
-        return res
+        # (an event is handled if a callback returned True or accepted it)
+        return res or event.was_handled()

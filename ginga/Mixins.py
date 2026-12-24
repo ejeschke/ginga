@@ -4,6 +4,19 @@
 # This is open-source software licensed under a BSD license.
 # Please see the file LICENSE.txt for details.
 
+from ginga.events import UIEvent
+
+
+def _handled(res, args):
+    """Whether a UI callback handled its event: it returned True, or it
+    accepted the event (``event.accept()``), if the first argument of the
+    callback is an event object (as for the high-level callbacks made by
+    the bindings)."""
+    if res:
+        return res
+    return (len(args) > 0 and isinstance(args[0], UIEvent) and
+            args[0].was_handled())
+
 
 class UIMixin:
 
@@ -31,8 +44,11 @@ class UIMixin:
 
     def make_ui_callback(self, name, *args, **kwargs):
         """Invoke callbacks on all objects (i.e. layers) from the top to
-        the bottom, returning when the first one returns True.  If none
-        returns True, then make the callback on our 'native' layer.
+        the bottom, returning when the first one handles the event: when
+        one of its callbacks returns True, or accepts the event (if the
+        first argument is an event object).  If none handles it, then make
+        the callback on our 'native' layer.  Returns whether the event was
+        handled.
         """
         if hasattr(self, 'objects'):
             # Invoke callbacks on all our layers that have the UI mixin
@@ -41,19 +57,23 @@ class UIMixin:
                 obj = self.objects[num]
                 if isinstance(obj, UIMixin) and obj.ui_is_active():
                     res = obj.make_ui_callback(name, *args, **kwargs)
-                    if res:
-                        return res
+                    if _handled(res, args):
+                        return _handled(res, args)
                 num -= 1
 
         if self.ui_active:
-            return super(UIMixin, self).make_callback(name, *args, **kwargs)
+            res = super(UIMixin, self).make_callback(name, *args, **kwargs)
+            return _handled(res, args)
 
         return False
 
     def make_ui_callback_viewer(self, viewer, name, *args, **kwargs):
         """Invoke callbacks on all objects (i.e. layers) from the top to
-        the bottom, returning when the first one returns True.  If none
-        returns True, then make the callback on our 'native' layer.
+        the bottom, returning when the first one handles the event: when
+        one of its callbacks returns True, or accepts the event (if the
+        first argument is an event object).  If none handles it, then make
+        the callback on our 'native' layer.  Returns whether the event was
+        handled.
         """
         if len(self.ui_viewer) == 0 or viewer in self.ui_viewer:
             if hasattr(self, 'objects'):
@@ -64,15 +84,16 @@ class UIMixin:
                     if isinstance(obj, UIMixin) and obj.ui_is_active():
                         res = obj.make_ui_callback_viewer(viewer, name,
                                                           *args, **kwargs)
-                        if res:
-                            return res
+                        if _handled(res, args):
+                            return _handled(res, args)
                     num -= 1
 
             if self.ui_active:
                 # NOTE: should be this! But we'd need to make additional
                 # changes
                 # return super(UIMixin, self).make_callback(viewer, name, *args, **kwargs)
-                return super(UIMixin, self).make_callback(name, *args, **kwargs)
+                res = super(UIMixin, self).make_callback(name, *args, **kwargs)
+                return _handled(res, args)
 
         return False
 
