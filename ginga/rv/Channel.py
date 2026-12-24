@@ -53,13 +53,21 @@ class Channel(Callback.Callbacks):
         self.viewer = None
         self.viewers = []
         self.viewer_dict = {}
+        # the most memory (MB) the data objects in memory may use; 0 means
+        # no limit
+        self.settings.add_defaults(memoryLimitMB=0)
         if datasrc is None:
             num_images = self.settings.get('numImages', 1)
             datasrc = Datasrc.Datasrc(num_images)
         if datasrc.eject_cb is None:
             # find out when a data object is dropped from memory
             datasrc.eject_cb = self._ejected_cb
+        if datasrc.size_fn is None:
+            datasrc.size_fn = self._memory_use
+        datasrc.set_max_bytes(self._memory_limit_bytes())
         self.datasrc = datasrc
+        self.settings.get_setting('memoryLimitMB').add_callback(
+            'set', self._memory_limit_changed_ext_cb)
         self.cursor = -1
         self.history = []
         self.image_index = {}
@@ -184,6 +192,48 @@ class Channel(Callback.Callbacks):
         info = self.image_index[imname]
         return info.image_future is not None or info.path is not None
 
+    def _memory_limit_bytes(self):
+        """Return the memory limit of this channel in bytes (0: no
+        limit)."""
+        limit_mb = self.settings.get('memoryLimitMB', 0)
+        if limit_mb is None or limit_mb <= 0:
+            return 0
+        return int(limit_mb * 1024 * 1024)
+
+    def _memory_limit_changed_ext_cb(self, setting, value):
+        self.datasrc.set_max_bytes(self._memory_limit_bytes())
+
+    @staticmethod
+    def _memory_use(data_obj):
+        """Return the number of bytes of memory held by data object
+        `data_obj`, not including memory mapped from a file."""
+        get_memory_use = getattr(data_obj, 'get_memory_use', None)
+        if get_memory_use is None:
+            return 0
+        return get_memory_use()
+
+    def get_memory_buffers(self):
+        """Return the buffers of memory held by the data objects in memory
+        in this channel, e.g. to add up the memory used by several channels
+        without counting an object in more than one of them twice.
+
+        Returns
+        -------
+        buffers : dict
+            ``{key: nbytes}``; see :func:`ginga.util.memuse.array_buffers`.
+        """
+        buffers = {}
+        for imname in list(self.datasrc.keys(sort='time')):
+            try:
+                data_obj = self.datasrc[imname]
+            except KeyError:
+                # dropped meanwhile
+                continue
+            get_buffers = getattr(data_obj, 'get_memory_buffers', None)
+            if get_buffers is not None:
+                buffers.update(get_buffers())
+        return buffers
+
     def _ejected_cb(self, imname, image):
         """Called (in any thread) when a data object is dropped from this
         channel's memory cache to make room for others.
@@ -203,9 +253,10 @@ class Channel(Callback.Callbacks):
         if self.can_reload(imname):
             return
 
-        msg = ("'%s' was dropped from memory (channel '%s' holds %d items) "
-               "and can't be loaded again, so it has been removed from the "
-               "channel" % (imname, self.name, self.datasrc.get_bufsize()))
+        msg = ("'%s' was dropped from memory (to keep within the limits of "
+               "channel '%s': numImages, memoryLimitMB) and can't be loaded "
+               "again, so it has been removed from the channel" % (
+                   imname, self.name))
         self.logger.warning(msg)
         self.fv.show_status(msg)
         self.remove_image(imname)

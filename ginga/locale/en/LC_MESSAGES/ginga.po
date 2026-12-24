@@ -1737,6 +1737,14 @@ msgstr ""
 msgid "Maximum number of in memory images in channel (0==unlimited)"
 msgstr ""
 
+#: ginga/rv/plugins/Preferences.py
+msgid "Memory Limit (MB):"
+msgstr ""
+
+#: ginga/rv/plugins/Preferences.py
+msgid "Maximum memory used by the in memory images in channel, in MB (0==unlimited)"
+msgstr ""
+
 #: ginga/rv/plugins/Mosaic.py:131
 msgid "Merge data"
 msgstr ""

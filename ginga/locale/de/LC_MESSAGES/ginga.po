@@ -2441,6 +2441,14 @@ msgstr "Bildlaufleisten verwenden"
 msgid "Maximum number of in memory images in channel (0==unlimited)"
 msgstr "Maximale Anzahl im Speicher gehaltener Bilder pro Kanal (0==unbegrenzt)"
 
+#: ginga/rv/plugins/Preferences.py
+msgid "Memory Limit (MB):"
+msgstr "Speicherlimit (MB):"
+
+#: ginga/rv/plugins/Preferences.py
+msgid "Maximum memory used by the in memory images in channel, in MB (0==unlimited)"
+msgstr "Maximaler Speicher der im Speicher gehaltenen Bilder pro Kanal, in MB (0==unbegrenzt)"
+
 #: ginga/rv/plugins/Preferences.py:1028
 msgid "Sort order for images in channel"
 msgstr "Sortierreihenfolge für Bilder im Kanal"

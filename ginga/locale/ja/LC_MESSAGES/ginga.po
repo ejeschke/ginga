@@ -2439,6 +2439,14 @@ msgstr "スクロールバーを使用"
 msgid "Maximum number of in memory images in channel (0==unlimited)"
 msgstr "チャンネル内でメモリに保持する画像の最大数（0==無制限）"
 
+#: ginga/rv/plugins/Preferences.py
+msgid "Memory Limit (MB):"
+msgstr "メモリ上限 (MB):"
+
+#: ginga/rv/plugins/Preferences.py
+msgid "Maximum memory used by the in memory images in channel, in MB (0==unlimited)"
+msgstr "チャンネル内でメモリに保持する画像が使う最大メモリ（MB、0==無制限）"
+
 #: ginga/rv/plugins/Preferences.py:1028
 msgid "Sort order for images in channel"
 msgstr "チャンネル内の画像の並べ替え順"

@@ -2445,6 +2445,14 @@ msgstr "Usa le barre di scorrimento"
 msgid "Maximum number of in memory images in channel (0==unlimited)"
 msgstr "Numero massimo di immagini in memoria per canale (0 == illimitato)"
 
+#: ginga/rv/plugins/Preferences.py
+msgid "Memory Limit (MB):"
+msgstr "Limite memoria (MB):"
+
+#: ginga/rv/plugins/Preferences.py
+msgid "Maximum memory used by the in memory images in channel, in MB (0==unlimited)"
+msgstr "Memoria massima usata dalle immagini in memoria nel canale, in MB (0==illimitata)"
+
 #: ginga/rv/plugins/Preferences.py:1028
 msgid "Sort order for images in channel"
 msgstr "Ordinamento delle immagini nel canale"

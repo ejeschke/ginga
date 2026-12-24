@@ -77,6 +77,9 @@ class GingaShell(GenericShell):
                               channel_follows_focus=False,
                               scrollbars='off',
                               numImages=10,
+                              # most memory (MB) the images in memory in a
+                              # channel may use (0 = no limit)
+                              memoryLimitMB=0,
                               # Offset to add to numpy-based coords
                               # FITS standard
                               pixel_coords_offset=1.0,
@@ -1371,7 +1374,10 @@ class GingaShell(GenericShell):
             if num_images is None:
                 num_images = settings.get('numImages',
                                           self.settings.get('numImages', 1))
+            memory_limit = settings.get(
+                'memoryLimitMB', self.settings.get('memoryLimitMB', 0))
             settings.set_defaults(switchnew=True, numImages=num_images,
+                                  memoryLimitMB=memory_limit,
                                   raisenew=True, genthumb=True,
                                   renderer=self.settings.get('renderer', None),
                                   focus_indicator=False,

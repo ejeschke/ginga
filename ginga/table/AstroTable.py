@@ -9,7 +9,7 @@ import warnings
 import numpy as np
 
 from ginga.BaseImage import ViewerObjectBase, Header
-from ginga.util import wcsmod
+from ginga.util import memuse, wcsmod
 
 
 class TableError(Exception):
@@ -78,6 +78,18 @@ class AstroTable(ViewerObjectBase):
 
     def _get_data(self):
         return self._data
+
+    def get_memory_buffers(self):
+        tab_a = self._get_data()
+        if tab_a is None:
+            return {}
+        arrays = []
+        for col in tab_a.columns.values():
+            arrays.append(np.asarray(col))
+            mask = getattr(col, 'mask', None)
+            if isinstance(mask, np.ndarray):
+                arrays.append(mask)
+        return memuse.array_buffers(*arrays)
 
     def get_header(self, create=True, include_primary_header=None):
         # By convention, the fits header is stored in a dictionary

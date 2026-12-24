@@ -60,9 +60,11 @@ class Shell:
                 if name == 'remove-image']
 
 
-def make_channel(num_images=2):
+def make_channel(num_images=2, memory_limit_mb=None):
     settings = Settings.SettingGroup()
     settings.set(numImages=num_images, sort_order='loadtime')
+    if memory_limit_mb is not None:
+        settings.set(memoryLimitMB=memory_limit_mb)
     channel = Channel('Image', Shell(), settings)
     channel.viewer = mock.Mock()
     return channel
@@ -155,3 +157,141 @@ def test_mosaic_removed():
     assert plugin.ev_intr.is_set()
     plugin.mosaicer.reset.assert_called_once()
     assert plugin.img_mosaic is None
+
+
+def test_datasrc_memory_limit():
+    ejected = []
+    sizes = dict(a=40, b=30, c=50, d=200)
+    src = Datasrc.Datasrc(0, eject_cb=lambda k, v: ejected.append(k),
+                          max_bytes=100, size_fn=lambda v: sizes[v])
+    for key in 'abc':
+        src[key] = key
+    # 120 bytes > 100: the oldest goes
+    assert ejected == ['a']
+    assert list(src.keys(sort='time')) == ['b', 'c']
+    assert src.get_memory_use() == 80
+
+    # the newest item is kept even if it alone is over the limit
+    src['d'] = 'd'
+    assert ejected == ['a', 'b', 'c']
+    assert list(src.keys(sort='time')) == ['d']
+
+
+def test_datasrc_memory_measured_when_checked():
+    """Items are measured when the limit is checked, as they can grow."""
+    sizes = dict(a=10, b=10)
+    src = Datasrc.Datasrc(0, max_bytes=100, size_fn=lambda v: sizes[v])
+    src['a'] = 'a'
+    src['b'] = 'b'
+    sizes['a'] = 95
+    assert src.get_memory_use() == 105
+    # lowering or setting the limit checks it
+    src.set_max_bytes(100)
+    assert list(src.keys(sort='time')) == ['b']
+    # no limit
+    src.set_max_bytes(0)
+    src['a'] = 'a'
+    assert list(src.keys(sort='time')) == ['b', 'a']
+
+
+def test_datasrc_memory_limit_skips_items_without_memory():
+    """Ejecting an item that uses no memory (e.g. data mapped from a file)
+    would not help, so it is kept."""
+    sizes = dict(a=0, b=60, c=0, d=60)
+    src = Datasrc.Datasrc(0, max_bytes=100, size_fn=lambda v: sizes[v])
+    for key in 'abcd':
+        src[key] = key
+    assert list(src.keys(sort='time')) == ['a', 'c', 'd']
+
+
+def test_datasrc_both_limits():
+    src = Datasrc.Datasrc(2, max_bytes=100, size_fn=lambda v: v)
+    src['a'] = 10
+    src['b'] = 10
+    src['c'] = 10
+    # the number of items
+    assert list(src.keys(sort='time')) == ['b', 'c']
+    src['d'] = 85
+    # 95 bytes: within both limits
+    assert list(src.keys(sort='time')) == ['c', 'd']
+    src['e'] = 95
+    # the memory
+    assert list(src.keys(sort='time')) == ['e']
+
+
+def test_datasrc_eject_and_time():
+    """The pieces with which several caches could share one limit: the time
+    each item was added, and ejecting a given item."""
+    ejected = []
+    src = Datasrc.Datasrc(0, eject_cb=lambda k, v: ejected.append((k, v)))
+    src['a'] = 'A'
+    src['b'] = 'B'
+    assert src.get_time('a') <= src.get_time('b')
+    assert src.eject('a') == 'A'
+    assert ejected == [('a', 'A')]
+    assert 'a' not in src
+    with pytest.raises(KeyError):
+        src.get_time('a')
+    # remove() is not an ejection
+    src.remove('b')
+    assert ejected == [('a', 'A')]
+
+
+def make_sized_image(name, nbytes, path=None):
+    image = AstroImage(np.zeros(nbytes, dtype=np.uint8).reshape((1, nbytes)),
+                       logger=logger)
+    image.set(name=name, path=path)
+    return image
+
+
+MB = 1024 * 1024
+
+
+def test_channel_memory_limit():
+    channel = make_channel(num_images=0, memory_limit_mb=2)
+    assert channel.datasrc.get_max_bytes() == 2 * MB
+    for name in ['file1', 'file2', 'file3']:
+        channel.add_image(make_sized_image(name, MB, path='/tmp/%s.fits' % (
+            name)), silent=True)
+    # 3 MB > 2 MB: file1 is dropped from memory, but it can be loaded again
+    assert list(channel.datasrc.keys(sort='time')) == ['file2', 'file3']
+    assert channel.get_image_names() == ['file1', 'file2', 'file3']
+
+    # an image that can't be loaded again is removed
+    channel.add_image(make_sized_image('buffer', MB), silent=True)
+    for name in ['other1', 'other2']:
+        channel.add_image(make_sized_image(name, MB, path='/tmp/%s.fits' % (
+            name)), silent=True)
+    assert 'buffer' not in channel.get_image_names()
+    assert channel.fv.removed() == ['buffer']
+
+
+def test_channel_memory_limit_setting_changed():
+    channel = make_channel(num_images=0)
+    # no limit by default
+    assert channel.datasrc.get_max_bytes() == 0
+    for name in ['file1', 'file2', 'file3']:
+        channel.add_image(make_sized_image(name, MB, path='/tmp/%s.fits' % (
+            name)), silent=True)
+    assert len(channel.datasrc) == 3
+    channel.settings.set(memoryLimitMB=1.5)
+    assert channel.datasrc.get_max_bytes() == int(1.5 * MB)
+    assert list(channel.datasrc.keys(sort='time')) == ['file3']
+
+
+def test_channel_memory_buffers_across_channels():
+    """An image in two channels is counted once when their memory is added
+    up, as a limit for all channels together would need."""
+    from ginga.util import memuse
+
+    channel_1 = make_channel(num_images=0)
+    channel_2 = make_channel(num_images=0)
+    shared = make_sized_image('shared', 1000, path='/tmp/shared.fits')
+    channel_1.add_image(shared, silent=True)
+    channel_2.add_image(shared, silent=True)
+    channel_2.add_image(make_sized_image('own', 500, path='/tmp/own.fits'),
+                        silent=True)
+    assert channel_1.datasrc.get_memory_use() == 1000
+    assert channel_2.datasrc.get_memory_use() == 1500
+    assert memuse.total(channel_1.get_memory_buffers(),
+                        channel_2.get_memory_buffers()) == 1500

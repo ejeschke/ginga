@@ -290,6 +290,19 @@ dans le canal, elle reste affichée jusqu'à ce qu'une autre image soit affiché
 Pour conserver une telle image, enregistrez-la avec ``SaveImage``, ou indiquez
 un nombre plus grand.
 
+Le paramètre « Memory Limit (MB) » limite la mémoire utilisée par les images
+conservées en mémoire dans ce canal : lorsqu'elles en utilisent davantage, les
+images les plus anciennes sont éjectées, comme pour « Num Images », mais jamais
+la plus récente.  Une valeur de zéro (0) signifie aucune limite ; les deux
+paramètres s'appliquent.  Seule la mémoire occupée par Ginga est comptée : les
+données d'un fichier FITS lues directement depuis le fichier (projetées en
+mémoire), par exemple non compressées et non mises à l'échelle, ne sont pas
+comptées, car le système d'exploitation peut les libérer et les relire.  Les
+données décompressées, mises à l'échelle ou créées en mémoire, par exemple
+d'un fichier FITS compressé ou mis à l'échelle (BZERO/BSCALE), d'un fichier RGB
+tel qu'un PNG ou un JPEG, ou d'une mosaïque, sont comptées en entier.  Une image
+qui n'est pas comptée n'est pas éjectée pour respecter cette limite.
+
 Le paramètre « Sort Order » détermine si les images sont triées dans le canal par
 ordre alphabétique par nom ou par l'heure à laquelle elles ont été chargées.
 Ceci affecte principalement l'ordre dans lequel les images sont parcourues

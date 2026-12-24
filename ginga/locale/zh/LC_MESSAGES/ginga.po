@@ -2439,6 +2439,14 @@ msgstr "使用滚动条"
 msgid "Maximum number of in memory images in channel (0==unlimited)"
 msgstr "通道中内存里图像的最大数量（0==无限制）"
 
+#: ginga/rv/plugins/Preferences.py
+msgid "Memory Limit (MB):"
+msgstr "内存上限 (MB):"
+
+#: ginga/rv/plugins/Preferences.py
+msgid "Maximum memory used by the in memory images in channel, in MB (0==unlimited)"
+msgstr "通道中保存在内存里的图像所用的最大内存（MB，0==无限制）"
+
 #: ginga/rv/plugins/Preferences.py:1028
 msgid "Sort order for images in channel"
 msgstr "通道中图像的排序方式"

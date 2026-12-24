@@ -9,6 +9,7 @@ import logging
 
 from ginga.misc import Bunch, Callback, Settings
 from ginga import trcalc, AutoCuts
+from ginga.util import memuse
 
 
 class ImageError(Exception):
@@ -84,6 +85,31 @@ class ViewerObjectBase(Callback.Callbacks):
         upd = {kwd: val for kwd, val in kwds.items()
                if kwd not in self.metadata}
         self.metadata.update(upd)
+
+    def get_memory_buffers(self):
+        """Return the buffers of memory held by the data of this object.
+
+        Memory mapped from a file is not included.  Subclasses that hold
+        data override this.
+
+        Returns
+        -------
+        buffers : dict
+            ``{key: nbytes}``, where `key` identifies the memory; see
+            :func:`ginga.util.memuse.array_buffers`.
+        """
+        return {}
+
+    def get_memory_use(self):
+        """Return the number of bytes of memory held by the data of this
+        object, not including memory mapped from a file.
+
+        Returns
+        -------
+        nbytes : int
+            Number of bytes.
+        """
+        return memuse.total(self.get_memory_buffers())
 
     def save_profile(self, **params):
         """Save the given parameters into profile settings.
@@ -180,6 +206,12 @@ class BaseImage(ViewerObjectBase):
 
     def _get_data(self):
         return self._data
+
+    def get_memory_buffers(self):
+        # NOTE: an AstroImage of a data cube holds the cube (_md_data) and
+        # shows a slice of it (_data)
+        return memuse.array_buffers(self._data,
+                                    getattr(self, '_md_data', None))
 
     def copy_data(self):
         data = self._get_data()

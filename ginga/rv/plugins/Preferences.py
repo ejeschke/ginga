@@ -293,6 +293,18 @@ being shown in the channel, it is still shown until another image is
 shown.  To keep such an image, save it with ``SaveImage``, or set a
 larger number.
 
+The "Memory Limit (MB)" setting limits the memory used by the images
+held in memory in this channel: when they use more, the oldest images
+are ejected, as for "Num Images", but never the newest one.  A value of
+zero (0) means no limit; both settings apply.  Only memory that Ginga
+holds is counted: the data of a FITS file that is read directly from
+the file (memory-mapped), e.g. uncompressed and unscaled, is not
+counted, as the operating system can drop and read it again.  Data
+that is decompressed, scaled or made in memory, e.g. of a compressed or
+scaled (BZERO/BSCALE) FITS file, an RGB file such as a PNG or JPEG
+file, or a mosaic, is counted in full.  An image that isn't counted
+isn't ejected to keep within this limit.
+
 The "Sort Order" setting determines whether images are sorted in the
 channel alphabetically by name or by the time when they were loaded.
 This principally affects the order in which images are cycled when using
@@ -629,6 +641,10 @@ class Preferences(GingaPlugin.LocalPlugin):
         # buffer len (number of images in memory)
         self.t_.add_defaults(numImages=4)
         self.t_.get_setting('numImages').add_callback('set', self.set_buflen_ext_cb)
+        # memory limit (MB) of the images in memory; the channel applies it
+        self.t_.add_defaults(memoryLimitMB=0)
+        self.t_.get_setting('memoryLimitMB').add_callback(
+            'set', self.set_memory_limit_ext_cb)
 
         self.icc_profiles = list(rgb_cms.get_profiles())
         self.icc_profiles.insert(0, None)
@@ -1047,6 +1063,8 @@ class Preferences(GingaPlugin.LocalPlugin):
         exp = Widgets.Expander(_tr("General"))
 
         captions = (('Num Images:', 'label', 'Num Images', 'entryset'),
+                    ('Memory Limit (MB):', 'label', 'Memory Limit',
+                     'entryset'),
                     ('Sort Order:', 'label', 'Sort Order', 'combobox'),
                     ('Use scrollbars', 'checkbutton'),
                     )
@@ -1057,6 +1075,12 @@ class Preferences(GingaPlugin.LocalPlugin):
         num_images = self.t_.get('numImages', 0)
         self.w.num_images.set_text(str(num_images))
         self.w.num_images.add_callback('activated', self.set_buffer_cb)
+
+        b.memory_limit.set_tooltip(_tr("Maximum memory used by the in memory images in channel, in MB (0==unlimited)"))
+        self.w.memory_limit.set_text(
+            self._format_mb(self.t_.get('memoryLimitMB', 0)))
+        self.w.memory_limit.add_callback('activated',
+                                         self.set_memory_limit_cb)
 
         combobox = b.sort_order
         index = 0
@@ -1879,6 +1903,31 @@ class Preferences(GingaPlugin.LocalPlugin):
         num_images = int(self.w.num_images.get_text())
         self.logger.debug("setting num images {0}".format(num_images))
         self.t_.set(numImages=num_images)
+
+    @staticmethod
+    def _format_mb(value):
+        """Format a number of MB without a needless fraction."""
+        value = 0 if value is None else value
+        return '%g' % (value)
+
+    def set_memory_limit_cb(self, *args):
+        text = self.w.memory_limit.get_text().strip()
+        try:
+            limit_mb = float(text)
+            if limit_mb < 0:
+                raise ValueError("negative limit")
+        except ValueError:
+            self.fv.show_error(
+                "Memory limit must be a number of MB (0 = no limit): %r" % (
+                    text))
+            return
+        self.logger.debug("setting memory limit {0} MB".format(limit_mb))
+        self.t_.set(memoryLimitMB=limit_mb)
+
+    def set_memory_limit_ext_cb(self, setting, value):
+        if not self.gui_up:
+            return
+        self.w.memory_limit.set_text(self._format_mb(value))
 
     def set_wcs_params_cb(self, *args):
         idx = self.w.wcs_coords.get_index()

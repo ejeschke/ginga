@@ -7,6 +7,7 @@
 # TODO: use (or subclass) python collections.deque instead?
 #
 import threading
+import time
 
 
 class TimeoutError(Exception):
@@ -28,14 +29,33 @@ class Datasrc:
 
     eject_cb : callable or None
         If given, ``eject_cb(key, value)`` is called for each item ejected
-        to keep within `length` (not for items removed with `remove()` or
-        `pop()`), after the cache has been updated.
+        to keep within the limits, or with `eject()` (not for items removed
+        with `remove()` or `pop()`), after the cache has been updated.
+
+    max_bytes : int or None
+        The most memory, in bytes, that the items may use, as measured by
+        `size_fn`; when they use more, the oldest items that use memory are
+        ejected, but never the newest one.  0 or None means no limit.
+
+    size_fn : callable or None
+        ``size_fn(value)`` returns the number of bytes of memory used by an
+        item; needed for `max_bytes`.
+
+    Notes
+    -----
+    The time each item was added is kept (see `get_time()`), so that items
+    can be compared across caches, e.g. to keep the items of several caches
+    within a common limit by ejecting the oldest of them with `eject()`.
     """
-    def __init__(self, length=0, eject_cb=None):
+    def __init__(self, length=0, eject_cb=None, max_bytes=None,
+                 size_fn=None):
         self.length = length
         self.eject_cb = eject_cb
+        self.max_bytes = max_bytes
+        self.size_fn = size_fn
         self.cursor = -1
         self.datums = {}
+        self.times = {}
         self.history = []
         self.sortedkeys = []
         self.cond = threading.Condition()
@@ -72,11 +92,15 @@ class Datasrc:
             self.history.append(key)
 
             self.datums[key] = value
+            self.times[key] = time.monotonic()
             ejected = self._eject_old()
 
             self.newdata.set()
             self.cond.notify()
 
+        self._call_eject_cb(ejected)
+
+    def _call_eject_cb(self, ejected):
         # (outside of the lock, so that the callback can use the cache)
         if self.eject_cb is not None:
             for key, value in ejected:
@@ -101,20 +125,63 @@ class Datasrc:
             val = self.datums[key]
             self.history.remove(key)
             del self.datums[key]
+            self.times.pop(key, None)
 
             self.sortedkeys = list(self.datums.keys())
             self.sortedkeys.sort()
             return val
 
+    def eject(self, key):
+        """Eject the item `key`, as if to keep within a limit: unlike
+        `remove()`, `eject_cb` is called for it.
+
+        Parameters
+        ----------
+        key : object
+            Key of the item.
+
+        Returns
+        -------
+        value : object
+            The item.
+        """
+        with self.cond:
+            value = self.remove(key)
+        self._call_eject_cb([(key, value)])
+        return value
+
+    def _pop_oldest_locked(self):
+        oldest = self.history.pop(0)
+        self.times.pop(oldest, None)
+        return (oldest, self.datums.pop(oldest))
+
     def _eject_old(self):
-        """Eject the oldest items, if there are too many, and return a list
-        of the (key, value) of each item ejected."""
+        """Eject the oldest items, if there are too many, or they use too
+        much memory, and return a list of the (key, value) of each item
+        ejected."""
         ejected = []
         # Eject oldest cache unless there is no cache limit
         if (self.length is not None) and (self.length > 0):
             while len(self.history) > self.length:
-                oldest = self.history.pop(0)
-                ejected.append((oldest, self.datums.pop(oldest)))
+                ejected.append(self._pop_oldest_locked())
+
+        if (self.max_bytes is not None) and (self.max_bytes > 0):
+            # NOTE: the sizes are measured now, rather than when the items
+            # were added, as an item can grow (e.g. a mosaic)
+            sizes = [(key, self._size(self.datums[key]))
+                     for key in self.history]
+            used = sum(size for key, size in sizes)
+            # eject the oldest items that use memory (ejecting one that
+            # doesn't would not help), but never the newest one
+            for key, size in sizes[:-1]:
+                if used <= self.max_bytes:
+                    break
+                if size <= 0:
+                    continue
+                self.history.remove(key)
+                self.times.pop(key, None)
+                ejected.append((key, self.datums.pop(key)))
+                used -= size
 
         # Update sorted keys regardless
         self.sortedkeys = list(self.datums.keys())
@@ -164,6 +231,25 @@ class Datasrc:
             self.newdata.clear()
             return self.history[-1]
 
+    def get_time(self, key):
+        """Return the time (`time.monotonic`) when item `key` was added."""
+        with self.cond:
+            return self.times[key]
+
+    def _size(self, value):
+        if self.size_fn is None:
+            return 0
+        return self.size_fn(value)
+
+    def _memory_use_locked(self):
+        return sum(self._size(self.datums[key]) for key in self.history)
+
+    def get_memory_use(self):
+        """Return the number of bytes of memory used by the items, as
+        measured by `size_fn` (0 without one)."""
+        with self.cond:
+            return self._memory_use_locked()
+
     def get_bufsize(self):
         with self.cond:
             return self.length
@@ -173,8 +259,20 @@ class Datasrc:
             self.length = length
             ejected = self._eject_old()
 
-        if self.eject_cb is not None:
-            for key, value in ejected:
-                self.eject_cb(key, value)
+        self._call_eject_cb(ejected)
+
+    def get_max_bytes(self):
+        """Return the limit of memory, in bytes (0 or None: no limit)."""
+        with self.cond:
+            return self.max_bytes
+
+    def set_max_bytes(self, max_bytes):
+        """Set the limit of memory, in bytes (0 or None: no limit); items are
+        ejected now if they use more."""
+        with self.cond:
+            self.max_bytes = max_bytes
+            ejected = self._eject_old()
+
+        self._call_eject_cb(ejected)
 
 #END

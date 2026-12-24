@@ -291,6 +291,18 @@ es angezeigt, bis ein anderes Bild angezeigt wird.  Um ein solches Bild zu
 behalten, speichern Sie es mit ``SaveImage`` oder stellen Sie eine größere Zahl
 ein.
 
+Die Einstellung „Memory Limit (MB)“ begrenzt den Speicher, den die im Speicher
+gehaltenen Bilder dieses Kanals belegen: Belegen sie mehr, werden die ältesten
+Bilder entfernt, wie bei „Num Images“, aber nie das neueste.  Der Wert Null (0)
+bedeutet keine Begrenzung; beide Einstellungen gelten.  Gezählt wird nur
+Speicher, den Ginga selbst belegt: Die Daten einer FITS-Datei, die direkt aus
+der Datei gelesen werden (memory-mapped), z. B. unkomprimiert und unskaliert,
+werden nicht gezählt, da das Betriebssystem sie verwerfen und erneut lesen kann.
+Daten, die dekomprimiert, skaliert oder im Speicher erzeugt werden, z. B. einer
+komprimierten oder skalierten (BZERO/BSCALE) FITS-Datei, einer RGB-Datei wie
+PNG oder JPEG oder eines Mosaiks, werden vollständig gezählt.  Ein Bild, das
+nicht gezählt wird, wird für diese Grenze nicht entfernt.
+
 Die Einstellung „Sort Order“ bestimmt, ob Bilder im Kanal alphabetisch nach Name
 oder nach der Zeit, zu der sie geladen wurden, sortiert werden.  Dies betrifft
 hauptsächlich die Reihenfolge, in der Bilder durchlaufen werden, wenn die
