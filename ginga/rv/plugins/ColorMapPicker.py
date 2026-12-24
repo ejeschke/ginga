@@ -22,6 +22,11 @@ channel (if invoked as a local plugin) or the currently active channel
 You can scroll vertically or use the scroll bars to move through the
 colorbar samples.
 
+Press "Restore" to set the colormap of the channel back to the one it had
+when the plugin was started.  When the plugin is invoked as a global plugin,
+the colormap that each channel had before the plugin first changed it is
+restored.
+
 .. note:: When the plugin starts for the first time, it will generate
           a bitmap RGB image of colorbars and labels corresponding to
           all the available colormaps.  This can take a few seconds
@@ -70,6 +75,9 @@ class ColorMapPicker(GingaPlugin.LocalPlugin):
         self.r_image = RGBImage.RGBImage(logger=self.logger)
         self.c_view = None
         self.cm_names = list(cmap.get_names())
+        # the color map of each channel (by name) before the plugin
+        # changed it, to restore
+        self.saved_cmaps = {}
 
     def build_gui(self, container):
 
@@ -121,6 +129,10 @@ class ColorMapPicker(GingaPlugin.LocalPlugin):
         btn.add_callback('activated', lambda w: self.help())
         btns.add_widget(btn, stretch=0)
         btns.add_widget(Widgets.Label(''), stretch=1)
+        btn = Widgets.Button(_tr("Restore"))
+        btn.add_callback('activated', lambda w: self.restore_cb())
+        btns.add_widget(btn, stretch=0)
+        self.w_restore = btn
         vbox.add_widget(btns, stretch=0)
 
         container.add_widget(vbox, stretch=1)
@@ -140,16 +152,47 @@ class ColorMapPicker(GingaPlugin.LocalPlugin):
             msg = "cmap => '%s'" % (name)
             self.logger.info(msg)
 
-            if self.fitsimage is not None:
-                # local plugin
-                #self.fitsimage.onscreen_message(msg, delay=0.5)
-                self.fitsimage.set_color_map(name)
-            else:
-                channel = self.fv.get_channel_info()
-                if channel is not None:
-                    viewer = channel.fitsimage
-                    #viewer.onscreen_message(msg, delay=0.5)
-                    viewer.set_color_map(name)
+            chname, viewer = self.get_target()
+            if viewer is not None:
+                # remember the color map that the channel had before the
+                # plugin first changed it
+                self.saved_cmaps.setdefault(
+                    chname, viewer.get_settings().get('color_map', None))
+                viewer.set_color_map(name)
+
+    def get_target(self):
+        """Get the channel whose color map the plugin sets: the channel of
+        the plugin (if invoked as a local plugin) or the currently active
+        channel (if invoked as a global plugin).
+
+        Returns
+        -------
+        chname, viewer : tuple
+            The name and viewer of the channel, or (None, None) if there is
+            no channel.
+        """
+        if self.fitsimage is not None:
+            # local plugin
+            return self.chname, self.fitsimage
+        channel = self.fv.get_channel_info()
+        if channel is None:
+            return None, None
+        return channel.name, channel.fitsimage
+
+    def restore_cb(self):
+        """Called when the user presses "Restore".  Set the color map of the
+        channel back to the one it had when the plugin was started (or, if
+        invoked as a global plugin, before the plugin first changed it).
+        """
+        chname, viewer = self.get_target()
+        if viewer is None:
+            return
+        name = self.saved_cmaps.get(chname, None)
+        if name is None:
+            # the plugin has not changed the color map of this channel
+            return
+        self.logger.info("cmap => '%s' (restored)" % (name))
+        viewer.set_color_map(name)
 
     def scroll_cb(self, viewer, event):
         """Called when the user scrolls in the color bar viewer.
@@ -227,6 +270,14 @@ class ColorMapPicker(GingaPlugin.LocalPlugin):
     # CALLBACKS
 
     def start(self):
+        # record the color map in use when the plugin is started (for a
+        # global plugin, other channels are recorded when first changed)
+        self.saved_cmaps = {}
+        chname, viewer = self.get_target()
+        if viewer is not None:
+            self.saved_cmaps[chname] = viewer.get_settings().get(
+                'color_map', None)
+
         if self.fitsimage is None:
             channel = self.fv.get_channel_info()
             if channel is not None:

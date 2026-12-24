@@ -4,6 +4,10 @@ What's New
 
 since 7.8.0 (unreleased)
 ========================
+- The ``ColorMapPicker`` plugin has a "Restore" button, which sets the
+  color map of the channel back to the one it had when the plugin was
+  started (as a global plugin, the one each channel had before the plugin
+  first changed it) (#599).
 - Canvas objects can be placed in the new ``'sky'`` coordinates
   (``coord='sky'``), in a fixed astropy frame (``sky_frame``; ICRS by
   default), and are drawn where their points are whatever the frame of the
