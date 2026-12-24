@@ -18,7 +18,10 @@ except Exception:                            # pragma: no cover
     # ImportError rather than ModuleNotFoundError
     pytest.skip("no usable qt binding", allow_module_level=True)
 
-import ginga
+# (the test shows a plot, and the plot viewer needs matplotlib)
+pytest.importorskip('matplotlib')
+
+import ginga  # noqa: E402
 
 # NOTE: the reference viewer runs in a process of its own, because
 # ginga.rv.Control uses ginga.gw.Widgets, which can be bound to only one
