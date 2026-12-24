@@ -198,6 +198,10 @@ msgstr ""
 msgid "BAD WCS"
 msgstr "BAD WCS"
 
+#: ginga/canvas/types/astro.py
+msgid "NO WCS"
+msgstr ""
+
 #: ginga/rv/plugins/Pick.py:637
 msgid "Background:"
 msgstr ""
@@ -1933,11 +1937,19 @@ msgid "Number of channels:"
 msgstr ""
 
 #: ginga/rv/plugins/WCSAxes.py:119
-msgid "Number of lines drawn for DEC"
+msgid "Approximate number of lines of latitude (DEC), at round values"
+msgstr ""
+
+#: ginga/rv/plugins/WCSAxes.py
+msgid "Coordinate system of the grid (Channel: the one chosen for the channel in Preferences)"
+msgstr ""
+
+#: ginga/rv/plugins/WCSAxes.py
+msgid "Format of the labels of the grid (Channel: the one chosen for the channel in Preferences)"
 msgstr ""
 
 #: ginga/rv/plugins/WCSAxes.py:115
-msgid "Number of lines drawn for RA"
+msgid "Approximate number of lines of longitude (RA), at round values"
 msgstr ""
 
 #: ginga/rv/plugins/TVMark.py:235

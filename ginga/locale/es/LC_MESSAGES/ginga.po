@@ -61,6 +61,10 @@ msgstr "Conversión de coordenadas incorrecta"
 msgid "BAD WCS"
 msgstr "WCS incorrecto"
 
+#: ginga/canvas/types/astro.py
+msgid "NO WCS"
+msgstr "Sin WCS"
+
 #: ginga/examples/gw/example2.py:34
 msgid "Ginga example2"
 msgstr "Ginga ejemplo2"
@@ -3320,12 +3324,20 @@ msgid "# DEC lines:"
 msgstr "N.º de líneas DEC:"
 
 #: ginga/rv/plugins/WCSAxes.py:115
-msgid "Number of lines drawn for RA"
-msgstr "Número de líneas dibujadas para RA"
+msgid "Approximate number of lines of longitude (RA), at round values"
+msgstr "Número aproximado de líneas de longitud (RA), en valores redondos"
 
 #: ginga/rv/plugins/WCSAxes.py:119
-msgid "Number of lines drawn for DEC"
-msgstr "Número de líneas dibujadas para DEC"
+msgid "Approximate number of lines of latitude (DEC), at round values"
+msgstr "Número aproximado de líneas de latitud (DEC), en valores redondos"
+
+#: ginga/rv/plugins/WCSAxes.py
+msgid "Coordinate system of the grid (Channel: the one chosen for the channel in Preferences)"
+msgstr "Sistema de coordenadas de la cuadrícula (Canal: el elegido para el canal en Preferences)"
+
+#: ginga/rv/plugins/WCSAxes.py
+msgid "Format of the labels of the grid (Channel: the one chosen for the channel in Preferences)"
+msgstr "Formato de los rótulos de la cuadrícula (Canal: el elegido para el canal en Preferences)"
 
 #: ginga/rv/plugins/WCSAxes.py:125
 msgid "Labels"

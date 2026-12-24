@@ -61,6 +61,10 @@ msgstr "座標変換の誤り"
 msgid "BAD WCS"
 msgstr "WCSの誤り"
 
+#: ginga/canvas/types/astro.py
+msgid "NO WCS"
+msgstr "WCSなし"
+
 #: ginga/examples/gw/example2.py:34
 msgid "Ginga example2"
 msgstr "Ginga 例2"
@@ -3307,12 +3311,20 @@ msgid "# DEC lines:"
 msgstr "DEC線の数:"
 
 #: ginga/rv/plugins/WCSAxes.py:115
-msgid "Number of lines drawn for RA"
-msgstr "RAに描画する線の数"
+msgid "Approximate number of lines of longitude (RA), at round values"
+msgstr "経度（RA）の線のおおよその数（切りのよい値に引かれます）"
 
 #: ginga/rv/plugins/WCSAxes.py:119
-msgid "Number of lines drawn for DEC"
-msgstr "DECに描画する線の数"
+msgid "Approximate number of lines of latitude (DEC), at round values"
+msgstr "緯度（DEC）の線のおおよその数（切りのよい値に引かれます）"
+
+#: ginga/rv/plugins/WCSAxes.py
+msgid "Coordinate system of the grid (Channel: the one chosen for the channel in Preferences)"
+msgstr "グリッドの座標系（チャンネル: Preferences でチャンネルに選択したもの）"
+
+#: ginga/rv/plugins/WCSAxes.py
+msgid "Format of the labels of the grid (Channel: the one chosen for the channel in Preferences)"
+msgstr "グリッドのラベルの形式（チャンネル: Preferences でチャンネルに選択したもの）"
 
 #: ginga/rv/plugins/WCSAxes.py:125
 msgid "Labels"

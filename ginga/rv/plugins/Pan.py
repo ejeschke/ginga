@@ -116,13 +116,18 @@ class PanChild(GingaPlugin.ChildPlugin):
         self.compass_xy = None
         self.compass_wcs = None
         self.panrect = None
+        # the Pan viewer (made in build_gui())
+        self.panimage = None
 
         # follow the coordinate system chosen for the channel (in
         # Preferences), as the cursor readout does, with its default
         ch_settings = self.fitsimage.get_settings()
         ch_settings.setdefault('wcs_coords', 'icrs')
+        ch_settings.setdefault('wcs_display', 'sexagesimal')
         ch_settings.get_setting('wcs_coords').add_callback(
             'set', self.set_wcs_coords_cb)
+        ch_settings.get_setting('wcs_display').add_callback(
+            'set', self.set_wcs_display_cb)
 
         self.gui_up = False
 
@@ -137,6 +142,11 @@ class PanChild(GingaPlugin.ChildPlugin):
         hand = pi.get_cursor('pan')
         pi.define_cursor('pick', hand)
         pi.set_bg(0.4, 0.4, 0.4)
+        # the Pan viewer shows the channel's canvas, whose objects (e.g. a
+        # WCSAxes grid) can follow the WCS settings of the viewer
+        ch_settings = self.fitsimage.get_settings()
+        pi.get_settings().set(wcs_coords=ch_settings.get('wcs_coords'),
+                              wcs_display=ch_settings.get('wcs_display'))
         pi.set_desired_size(self._wd, self._ht)
         pi.set_callback('cursor-down', self.btndown)
         pi.set_callback('cursor-move', self.drag_cb)
@@ -202,6 +212,8 @@ class PanChild(GingaPlugin.ChildPlugin):
         ch_settings = self.fitsimage.get_settings()
         ch_settings.get_setting('wcs_coords').remove_callback(
             'set', self.set_wcs_coords_cb)
+        ch_settings.get_setting('wcs_display').remove_callback(
+            'set', self.set_wcs_display_cb)
 
     # CALLBACKS
 
@@ -249,6 +261,15 @@ class PanChild(GingaPlugin.ChildPlugin):
         """The coordinate system chosen for the channel has changed."""
         if self.compass_wcs is not None:
             self.compass_wcs.system = system
+        if self.panimage is not None:
+            self.panimage.get_settings().set(wcs_coords=system)
+        if self.gui_up:
+            self.panimage.redraw(whence=3)
+
+    def set_wcs_display_cb(self, setting, format):
+        """The WCS display format chosen for the channel has changed."""
+        if self.panimage is not None:
+            self.panimage.get_settings().set(wcs_display=format)
         if self.gui_up:
             self.panimage.redraw(whence=3)
 

@@ -446,6 +446,12 @@ class AstroImage(BaseImage):
 
                 lon_deg, lat_deg = self.wcs.pixtosystem(
                     args, system=system, coords='data')
+                # the system shown (the WCS gives ICRS for None), whose
+                # longitude is in hours if it is equatorial (e.g. 'icrs')
+                # and in degrees otherwise (e.g. 'galactic',
+                # 'barycentricmeanecliptic', 'supergalactic')
+                shown = 'icrs' if system is None else system
+                equatorial = wcs.is_equatorial(shown)
 
                 if not (np.isfinite(lon_deg) and np.isfinite(lat_deg)):
                     # this pixel has no position on the sky (e.g. it is
@@ -453,7 +459,7 @@ class AstroImage(BaseImage):
                     ra_txt = dec_txt = ''
 
                 elif format == 'sexagesimal':
-                    if system in ('galactic', 'ecliptic'):
+                    if not equatorial:
                         sign, deg, min, sec = wcs.degToDms(lon_deg,
                                                            isLatitude=False)
                         ra_fmt = '+%03d:%02d:%02d.%03d'
@@ -479,11 +485,10 @@ class AstroImage(BaseImage):
                     ra_txt = '%+10.7f' % (lon_deg)
                     dec_txt = '%+10.7f' % (lat_deg)
 
-                if system == 'galactic':
-                    ra_lbl, dec_lbl = "l", "b"
-                elif system == 'ecliptic':
-                    ra_lbl, dec_lbl = chr(0x03BB), chr(0x03B2)
-                elif system == 'helioprojective':
+                if not equatorial:
+                    # e.g. l and b, or lambda and beta
+                    dec_lbl, ra_lbl = wcs.compass_labels(shown)
+                if shown == 'helioprojective':
                     ra_txt = "%+5.3f" % (lon_deg * 3600)
                     dec_txt = "%+5.3f" % (lat_deg * 3600)
                     ra_lbl, dec_lbl = "x-Solar", "y-Solar"

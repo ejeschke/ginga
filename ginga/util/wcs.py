@@ -146,7 +146,7 @@ def dec_deg_to_str(dec_deg, precision=2, format='%s%02d:%02d:%02d.%02d'):
     frac_sec, dec_sec = math.modf(dec_sec)
     frac_s = int(frac_sec * 10 ** precision)
     return format % (sign_sym, int(dec_degree), int(dec_min), dec_sec,
-                     frac_sec)
+                     frac_s)
 
 
 def trans_coeff(eq, x, y, z):

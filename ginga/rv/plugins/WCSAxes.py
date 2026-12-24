@@ -13,11 +13,31 @@ An instance can be opened for each channel.
 As long as image as a valid WCS, WCS axes will be displayed.
 Use plugin GUI or configuration file to customize axes display.
 
+The grid is drawn in the WCS coordinate system chosen for the channel, and
+labeled in the WCS display format chosen for it (e.g. "icrs" and
+"sexagesimal"), like the cursor readout: set them with the "WCS Coords" and
+"WCS Display" controls of the ``Preferences`` plugin.  To draw the grid in
+another system or format than the channel's (e.g. a galactic grid, while the
+readout is in ICRS), choose it with the "WCS Coords" and "WCS Display"
+controls of this plugin; "Channel", the default, follows the channel's.  The longitude is
+labeled in hours for an equatorial system (e.g. "icrs", "fk5") and in
+degrees otherwise (e.g. "galactic", "ecliptic").
+
+The lines are drawn at round values (e.g. every 10 seconds or every 2
+arcminutes), about as many as set for RA and DEC, and labeled no more
+precisely than their spacing needs.  A view across RA 0h, or of a pole, gets
+a grid across 0h, or lines of RA meeting at the pole and circles of
+declination about it.
+
+If the image has no WCS, "NO WCS" is shown in the middle of the image instead
+of the grid, and "BAD WCS" if its WCS fails to convert the coordinates.
+
 """
 
 import numpy as np
 
 from ginga import colors
+from ginga.util import wcsmod
 from ginga.GingaPlugin import LocalPlugin
 from ginga.gw import Widgets
 
@@ -39,7 +59,8 @@ class WCSAxes(LocalPlugin):
         self.settings.add_defaults(linecolor='cyan', alpha=1,
                                    linestyle='solid', linewidth=1,
                                    n_ra_lines=10, n_dec_lines=10,
-                                   show_label=True, fontsize=8, label_offset=4)
+                                   show_label=True, fontsize=8, label_offset=4,
+                                   wcs_coords=None, wcs_display=None)
         self.settings.load(onError='silent')
 
         linecolor = self.settings.get('linecolor', 'cyan')
@@ -51,6 +72,9 @@ class WCSAxes(LocalPlugin):
         show_label = self.settings.get('show_label', True)
         fontsize = self.settings.get('fontsize', 8)
         txt_off = self.settings.get('label_offset', 4)
+        # (None: those chosen for the channel)
+        wcs_coords = self.settings.get('wcs_coords', None)
+        wcs_display = self.settings.get('wcs_display', None)
 
         self.dc = fv.get_draw_classes()
 
@@ -61,7 +85,8 @@ class WCSAxes(LocalPlugin):
 
         self.axes = self.dc.WCSAxes(
             linewidth=linewidth, linestyle=linestyle, color=linecolor,
-            alpha=alpha, fontsize=fontsize)
+            alpha=alpha, fontsize=fontsize, system=wcs_coords,
+            format=wcs_display)
         self.axes.num_ra = num_ra
         self.axes.num_dec = num_dec
         self.axes.show_label = show_label
@@ -81,9 +106,31 @@ class WCSAxes(LocalPlugin):
 
         fr = Widgets.Frame(_tr('General'))
         captions = (('Line color:', 'label', 'Line colors', 'combobox'),
-                    ('Alpha:', 'label', 'Alpha', 'entryset'))
+                    ('Alpha:', 'label', 'Alpha', 'entryset'),
+                    ('WCS Coords:', 'label', 'WCS Coords', 'combobox'),
+                    ('WCS Display:', 'label', 'WCS Display', 'combobox'))
         w, b = Widgets.build_info(captions, orientation=orientation)
         self.w.update(b)
+
+        # the coordinate system and format of the grid: "Channel" (the
+        # first choice) for those chosen for the channel (in Preferences)
+        self.system_names = self._choices('system')
+        self.format_names = self._choices('format')
+        for combobox, names, value, cb, tip in (
+                (b.wcs_coords, self.system_names, self.axes.system,
+                 self.set_wcs_coords_cb,
+                 _tr("Coordinate system of the grid (Channel: the one "
+                     "chosen for the channel in Preferences)")),
+                (b.wcs_display, self.format_names, self.axes.format,
+                 self.set_wcs_display_cb,
+                 _tr("Format of the labels of the grid (Channel: the one "
+                     "chosen for the channel in Preferences)"))):
+            combobox.append_text(_tr("Channel"))
+            for name in names:
+                combobox.append_text(name)
+            combobox.set_index(0 if value is None else names.index(value) + 1)
+            combobox.set_tooltip(tip)
+            combobox.add_callback('activated', cb)
 
         combobox = b.line_colors
         for name in self.colornames:
@@ -112,11 +159,11 @@ class WCSAxes(LocalPlugin):
         combobox.add_callback('activated', self.set_linestyle_cb)
 
         b.num_ra.set_text(str(self.axes.num_ra))
-        b.num_ra.set_tooltip(_tr('Number of lines drawn for RA'))
+        b.num_ra.set_tooltip(_tr('Approximate number of lines of longitude (RA), at round values'))
         b.num_ra.add_callback('activated', lambda *args: self.set_num_ra())
 
         b.num_dec.set_text(str(self.axes.num_dec))
-        b.num_dec.set_tooltip(_tr('Number of lines drawn for DEC'))
+        b.num_dec.set_tooltip(_tr('Approximate number of lines of latitude (DEC), at round values'))
         b.num_dec.add_callback('activated', lambda *args: self.set_num_dec())
 
         fr.set_widget(w)
@@ -176,6 +223,40 @@ class WCSAxes(LocalPlugin):
 
         self.gui_up = True
 
+    def _choices(self, name):
+        """The coordinate systems (`name` 'system') or the formats
+        ('format') offered for the grid after "Channel": those offered in
+        Preferences, and the one of the grid (e.g. from the plugin's
+        settings) if it isn't one of them."""
+        names = list(wcsmod.coord_types if name == 'system' else
+                     wcsmod.display_types)
+        value = getattr(self.axes, name)
+        if value is not None and value not in names:
+            names.append(value)
+        return names
+
+    def set_wcs_coords_cb(self, w, index):
+        """
+        Callback for the choice of the coordinate system of the grid:
+        `index` 0 is "Channel" (the one chosen for the channel).
+        """
+        self.axes.system = (None if index == 0 else
+                            self.system_names[index - 1])
+        self.axes.clear_grids()
+        self.canvas.update_canvas()
+        return True
+
+    def set_wcs_display_cb(self, w, index):
+        """
+        Callback for the choice of the format of the labels of the grid:
+        `index` 0 is "Channel" (the one chosen for the channel).
+        """
+        self.axes.format = (None if index == 0 else
+                            self.format_names[index - 1])
+        self.axes.clear_grids()
+        self.canvas.update_canvas()
+        return True
+
     def redo(self):
         if not self.gui_up:
             return
@@ -218,7 +299,7 @@ class WCSAxes(LocalPlugin):
             self.w.num_ra.set_text(str(self.axes.num_ra))
         else:
             self.axes.num_ra = n
-            self.axes._cur_image = None  # Force redraw
+            self.axes.clear_grids()  # Force redraw
             self.canvas.update_canvas()
         return True
 
@@ -231,7 +312,7 @@ class WCSAxes(LocalPlugin):
             self.w.num_dec.set_text(str(self.axes.num_dec))
         else:
             self.axes.num_dec = n
-            self.axes._cur_image = None  # Force redraw
+            self.axes.clear_grids()  # Force redraw
             self.canvas.update_canvas()
         return True
 
@@ -243,7 +324,7 @@ class WCSAxes(LocalPlugin):
         # rebuild.
         if (val and not np.any([obj.kind == 'text'
                                 for obj in self.axes.objects])):
-            self.axes._cur_image = None  # Force redraw
+            self.axes.clear_grids()  # Force redraw
         else:
             self.axes.sync_state()
 
@@ -271,7 +352,7 @@ class WCSAxes(LocalPlugin):
             self.w.text_offset.set_text(str(self.axes.txt_off))
         else:
             self.axes.txt_off = val
-            self.axes._cur_image = None  # Force redraw
+            self.axes.clear_grids()  # Force redraw
             self.canvas.update_canvas()
         return True
 
@@ -320,11 +401,35 @@ class WCSAxes(LocalPlugin):
             # Add ruler layer
             p_canvas.add(self.canvas, tag=self.layertag)
 
+        # the grid follows the coordinate system and format chosen for the
+        # channel
+        ch_settings = self.fitsimage.get_settings()
+        ch_settings.setdefault('wcs_coords', 'icrs')
+        ch_settings.setdefault('wcs_display', 'sexagesimal')
+        for name in ('wcs_coords', 'wcs_display'):
+            ch_settings.get_setting(name).add_callback(
+                'set', self.wcs_setting_changed_cb)
+
         self.resume()
 
+    def wcs_setting_changed_cb(self, setting, value):
+        """
+        Callback for a change of the channel's ``wcs_coords`` or
+        ``wcs_display`` setting: redraw the axes, which follow them.
+        """
+        self.canvas.update_canvas()
+
     def stop(self):
+        ch_settings = self.fitsimage.get_settings()
+        for name in ('wcs_coords', 'wcs_display'):
+            try:
+                ch_settings.get_setting(name).remove_callback(
+                    'set', self.wcs_setting_changed_cb)
+            except Exception:
+                pass
+
         # so we don't hang on to a large image
-        self.axes._cur_image = None
+        self.axes.clear_grids()
 
         # remove the canvas from the image
         p_canvas = self.fitsimage.get_canvas()

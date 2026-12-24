@@ -7,6 +7,8 @@
 #
 
 import math
+import weakref
+
 import numpy as np
 
 from ginga.canvas.CanvasObject import (CanvasObjectBase, _bool, _color,
@@ -16,8 +18,8 @@ from ginga.canvas.CanvasObject import (CanvasObjectBase, _bool, _color,
                                        color_or_black)
 from ginga.misc.ParamSet import Param
 from ginga.misc import Bunch
+from ginga.locale.localize import _tr
 from ginga.util import wcs, wcsmod
-from ginga.util.wcs import ra_deg_to_str, dec_deg_to_str
 
 from .mixins import (OnePointMixin, TwoPointMixin, OnePointOneRadiusMixin,
                      OnePointTwoRadiusMixin)
@@ -1152,11 +1154,43 @@ class Annulus2R(Annulus2RP):
 
 class WCSAxes(CompoundObject):
     """
-    Special compound object to draw WCS axes.
+    Special compound object to draw WCS axes: a grid of lines of constant
+    longitude and latitude, with labels.
+
+    Parameters are:
+    system: the coordinate system of the grid (e.g. 'icrs', 'galactic'), or
+      None (the default) for the one chosen for the viewer (its
+      ``wcs_coords`` setting, which the ``Preferences`` plugin sets for a
+      channel; 'icrs' if it has none)
+    format: the format of the labels, 'sexagesimal' or 'degrees', or None
+      (the default) for the one chosen for the viewer (its ``wcs_display``
+      setting; 'sexagesimal' if it has none)
+    Optional parameters for linesize, color, etc.
+
+    NOTE: unlike the ``system`` of a `Ruler` or a `Compass`, where None
+    means the coordinate system of the image, None here means the one chosen
+    for the viewer, so that the grid matches the cursor readout.
+
+    If the image has no WCS with sky coordinates, "NO WCS" is shown in the
+    middle of the viewer instead of the grid, and "BAD WCS" if its WCS fails
+    to convert the coordinates, as in the cursor readout (which a viewer
+    outside of the reference viewer may not have).
+
+    A grid is kept for each viewer that the object is drawn in (e.g. a
+    channel's viewer and the viewer of the ``Pan`` plugin, which share a
+    canvas), as each has its own view and may have its own settings.
     """
     @classmethod
     def get_params_metadata(cls):
         return [
+            Param(name='system', type=str, default=None,
+                  valid=[None] + list(wcsmod.coord_types),
+                  description="Coordinate system of the grid (None: the "
+                  "one chosen for the viewer)"),
+            Param(name='format', type=str, default=None,
+                  valid=[None, 'sexagesimal', 'degrees'],
+                  description="Format of the labels (None: the one chosen "
+                  "for the viewer)"),
             Param(name='linewidth', type=int, default=1,
                   min=1, max=20, widget='spinbutton', incr=1,
                   description="Width of outline"),
@@ -1178,7 +1212,7 @@ class WCSAxes(CompoundObject):
 
     def __init__(self, color='cyan',
                  linewidth=1, linestyle='dash', alpha=1.0,
-                 font='Sans Serif', fontsize=8,
+                 font='Sans Serif', fontsize=8, system=None, format=None,
                  **kwdargs):
 
         # these could become supplied optional parameters, if desired
@@ -1194,29 +1228,69 @@ class WCSAxes(CompoundObject):
         self._cur_swap = None
         self._cur_limits = ((0.0, 0.0), (0.0, 0.0))
         self._cur_images = set([])
+        # the coordinate system and format that the grid was made for
+        self._cur_system_format = None
+        # the grid made for each viewer (see draw()), and the viewer that
+        # the grid in self.objects is for
+        self._grids = weakref.WeakKeyDictionary()
+        self._cur_viewer = None
 
         CompoundObject.__init__(self,
                                 color=color, alpha=alpha,
                                 linewidth=linewidth, linestyle=linestyle,
-                                font=font, fontsize=fontsize, **kwdargs)
+                                font=font, fontsize=fontsize, system=system,
+                                format=format, **kwdargs)
 
         self.editable = False
         self.pickable = False
         self.opaque = True
         self.kind = 'wcsaxes'
 
-    def _calc_axes(self, viewer, images, rot_deg, swapxy, limits):
+    def get_system_and_format(self, viewer):
+        """
+        Get the coordinate system and the format of the labels of the grid
+        for `viewer`.
+
+        Parameters
+        ----------
+        viewer : `~ginga.ImageView.ImageViewBase`
+            The viewer that the axes are drawn in.
+
+        Returns
+        -------
+        system, format : str
+            ``system`` and ``format``, or the ``wcs_coords`` and
+            ``wcs_display`` settings of `viewer` for those that are None.
+        """
+        settings = viewer.get_settings()
+        # (an object made before there were these has no attributes)
+        system = getattr(self, 'system', None)
+        if system is None:
+            system = settings.get('wcs_coords', None) or 'icrs'
+        format = getattr(self, 'format', None)
+        if format is None:
+            format = settings.get('wcs_display', None) or 'sexagesimal'
+        return system, format
+
+    def _calc_axes(self, viewer, images, rot_deg, swapxy, limits,
+                   system_format):
         self.logger.debug("recalculating axes...")
         self._cur_images = images
         self._cur_rot = rot_deg
         self._cur_swap = swapxy
         self._cur_limits = limits
+        self._cur_system_format = system_format
+        system, format = system_format
 
         image = viewer.get_image()
-        if image is None or not image.has_valid_wcs():
+        if image is None:
+            return []
+        if (not image.has_valid_wcs() or
+                getattr(image.wcs, 'coordsys', None) in ('raw', 'pixel',
+                                                         'spectral')):
             self.logger.debug(
                 'WCSAxes can only be displayed for image with valid WCS')
-            return []
+            return self._message(viewer, _tr("NO WCS"))
 
         x1, y1 = limits[0][:2]
         x2, y2 = limits[1][:2]
@@ -1225,91 +1299,189 @@ class WCSAxes(CompoundObject):
             self.logger.debug('Cannot draw WCSAxes on image with 0 dim')
             return []
 
-        # Approximate bounding box in RA/DEC space
+        # The range of the grid in its coordinate system, from points along
+        # the edges of the view (the extremes need not be at its corners)
+        boundary = _view_boundary(x1, y1, x2, y2)
+        ctr = ((x1 + x2) * 0.5, (y1 + y2) * 0.5)
         try:
-            radec = image.wcs.datapt_to_system(
-                [(x1, y1), (x1, y2), (x2, y1), (x2, y2)],
-                naxispath=image.naxispath)
+            lon, lat = wcs.sky_coords(image, np.vstack((boundary, [ctr])),
+                                      system=system)
         except Exception as e:
             self.logger.warning('WCSAxes failed: {}'.format(str(e)))
+            return self._message(viewer, _tr("BAD WCS"))
+        on_sky = np.isfinite(lon) & np.isfinite(lat)
+        if not np.any(on_sky):
+            self.logger.warning('WCSAxes failed: the view is not on the sky')
             return []
-        ra_min, dec_min = radec.ra.min().deg, radec.dec.min().deg
-        ra_max, dec_max = radec.ra.max().deg, radec.dec.max().deg
-        ra_size = ra_max - ra_min
-        dec_size = dec_max - dec_min
 
-        # Calculate positions of RA/DEC lines
-        d_ra = ra_size / (self.num_ra + 1)
-        d_dec = dec_size / (self.num_dec + 1)
-        ra_arr = np.arange(ra_min + d_ra, ra_max - d_ra * 0.5, d_ra)
-        dec_arr = np.arange(dec_min + d_dec, dec_max - d_dec * 0.5, d_dec)
+        # unwrap the longitudes about that of the center (or of a point on
+        # the sky), so that a view across longitude 0/360 has one range
+        ref = lon[-1] if on_sky[-1] else lon[on_sky][0]
+        lon = ref + (lon - ref + 180.0) % 360.0 - 180.0
 
-        # RA/DEC step size for each vector
-        d_ra_step = ra_size * self._pix_res / min_imsize
-        d_dec_step = dec_size * self._pix_res / min_imsize
+        # a pole is in the view if the longitude winds once around it along
+        # the edges of the view
+        pole = 0
+        if np.all(on_sky[:-1]):
+            loop = np.append(lon[:-1], lon[0])
+            winding = np.sum((np.diff(loop) + 180.0) % 360.0 - 180.0)
+            if abs(winding) > 180.0:
+                pole = 1 if np.mean(lat[:-1]) > 0 else -1
+
+        lon, lat = lon[on_sky], lat[on_sky]
+        if pole == 0:
+            lon_min, lon_max = lon.min(), lon.max()
+            lat_min, lat_max = lat.min(), lat.max()
+        else:
+            # all longitudes, from the edge nearest the equator to the pole
+            lon_min, lon_max = 0.0, 360.0
+            lat_min, lat_max = ((lat.min(), 90.0) if pole > 0 else
+                                (-90.0, lat.max()))
+        lon_size = lon_max - lon_min
+        lat_size = lat_max - lat_min
+        if lon_size <= 0 or lat_size <= 0:
+            self.logger.debug('WCSAxes: the view has no extent on the sky')
+            return []
+
+        # Calculate positions of the lines of constant longitude and
+        # latitude, at round steps (in hours, degrees and minutes and
+        # seconds, or decimal degrees, as they are labeled)
+        lon_kind = ('decimal' if format == 'degrees' else
+                    'hms' if wcs.is_equatorial(system) else 'dms')
+        lat_kind = 'decimal' if format == 'degrees' else 'dms'
+        d_lon = _round_step(lon_size / (self.num_ra + 1), lon_kind)
+        d_lat = _round_step(lat_size / (self.num_dec + 1), lat_kind)
+        lon_arr = _steps_within(lon_min, lon_max, d_lon,
+                                closed=(pole == 0))
+        lat_arr = _steps_within(lat_min, lat_max, d_lat, closed=True)
+        # (no line of latitude at a pole, which is a point)
+        lat_arr = lat_arr[np.abs(lat_arr) < 90.0 - d_lat * 1e-6]
+
+        # longitude/latitude step size for each vector
+        d_lon_step = lon_size * self._pix_res / min_imsize
+        d_lat_step = lat_size * self._pix_res / min_imsize
+        if pole != 0:
+            # (the lines of latitude are circles about the pole, which
+            # look round with a point every 3 degrees)
+            d_lon_step = min(d_lon_step, 3.0)
+        # (lines of longitude stop a few pixels short of a pole, where the
+        # longitude is not defined, and the data points can't be found)
+        lat_lo = lat_min if pole >= 0 else -90.0 + d_lat_step * 0.5
+        lat_hi = lat_max if pole <= 0 else 90.0 - d_lat_step * 0.5
+
+        # where the search for the points of the lines starts
+        guess = [((x1 + x2) * 0.5, (y1 + y2) * 0.5)]
 
         # Create Path objects
         objs = []
+        num_failed = 0
 
-        for cur_ra in ra_arr:
-            crds = [[cur_ra, cur_dec] for cur_dec in
-                    np.arange(dec_min, dec_max + d_dec_step, d_dec_step)]
-            lbl = ra_deg_to_str(cur_ra)
-            objs += self._get_path(viewer, image, crds, lbl, 1)
-        for cur_dec in dec_arr:
-            crds = [[cur_ra, cur_dec] for cur_ra in
-                    np.arange(ra_min, ra_max + d_ra_step, d_ra_step)]
-            lbl = dec_deg_to_str(cur_dec)
-            objs += self._get_path(viewer, image, crds, lbl, 0)
+        for cur_lon in lon_arr:
+            lats = np.append(np.arange(lat_lo, lat_hi, d_lat_step), lat_hi)
+            lbl = _lon_label(cur_lon, lon_kind, d_lon)
+            res = self._get_path(viewer, image, np.full(len(lats), cur_lon),
+                                 lats, system, guess, lbl, 1)
+            if res is None:
+                num_failed += 1
+            else:
+                objs += res
+        for cur_lat in lat_arr:
+            lons = np.append(np.arange(lon_min, lon_max, d_lon_step), lon_max)
+            lbl = _lat_label(cur_lat, lat_kind, d_lat)
+            res = self._get_path(viewer, image, lons,
+                                 np.full(len(lons), cur_lat), system, guess,
+                                 lbl, 0)
+            if res is None:
+                num_failed += 1
+            else:
+                objs += res
 
+        if len(objs) == 0 and num_failed > 0:
+            # the WCS failed for every line
+            return self._message(viewer, _tr("BAD WCS"))
         return objs
 
-    def _get_path(self, viewer, image, crds, lbl, axis):
+    def _message(self, viewer, text):
+        """Make the objects that show `text` (e.g. "BAD WCS") in the middle
+        of `viewer`, in place of the grid."""
+        from ginga.canvas.types.basic import Text
+
+        fontsize = max(self.fontsize or 0, 14)
+        text_obj = Text(0, 0, text=text, font=self.font, fontsize=fontsize,
+                        color=self.color, alpha=self.alpha,
+                        fillalpha=self.alpha, coord='window')
+        text_obj.crdaxis = None
+        # this is necessary because we are not actually adding to a canvas
+        text_obj.crdmap = viewer.get_coordmap('window')
+        # (the text is anchored at the left of its baseline)
+        cr = viewer.renderer.setup_cr(text_obj)
+        cr.set_font_from_shape(text_obj)
+        wd_px, ascent, descent = cr.text_metrics(text)
+        win_wd, win_ht = viewer.get_window_size()
+        text_obj.x = (win_wd - wd_px) * 0.5
+        text_obj.y = (win_ht + ascent - descent) * 0.5
+        return [text_obj]
+
+    def _get_path(self, viewer, image, lons, lats, system, guess, lbl, axis):
         from ginga.canvas.types.basic import Path, Text
 
         try:
-            pts = image.wcs.wcspt_to_datapt(crds, naxispath=image.naxispath)
+            pts = wcs.sky_to_data(image, lons, lats, system=system,
+                                  guess=guess)
         except Exception as e:
+            # (None: the WCS failed for this line)
             self.logger.warning('WCSAxes failed: {}'.format(str(e)))
-            return []
+            return None
 
         (x1, y1), (x2, y2) = viewer.get_limits()
-        # Don't draw outside image area
+        # Don't draw outside image area: the line is drawn as the runs of
+        # its points that are in the view (a line can leave the view and
+        # come back, e.g. a circle of latitude about a pole)
         mask = ((pts[:, 0] >= x1) & (pts[:, 0] <= x2) &
                 (pts[:, 1] >= y1) & (pts[:, 1] <= y2))
-        pts = pts[mask]
+        idxs = np.flatnonzero(mask)
+        runs = [run for run in np.split(idxs, np.flatnonzero(np.diff(idxs) > 1) + 1)
+                if len(run) >= 2]
 
-        if len(pts) == 0:
+        if len(runs) == 0:
             self.logger.debug(
                 'All WCSAxes coords ({}) out of bound in {}x{} '
-                'image'.format(crds, image.width, image.height))
+                'image'.format(lbl, image.width, image.height))
             return []
 
-        path_obj = Path(
-            points=pts, coords='data', linewidth=self.linewidth,
-            linestyle=self.linestyle, color=self.color,
-            alpha=self.alpha)
-        # this is necessary because we are not actually adding to a canvas
-        path_obj.crdmap = viewer.get_coordmap('data')
+        path_objs = []
+        for run in runs:
+            path_obj = Path(
+                points=pts[run], coords='data', linewidth=self.linewidth,
+                linestyle=self.linestyle, color=self.color,
+                alpha=self.alpha)
+            # this is necessary because we are not actually adding to a
+            # canvas
+            path_obj.crdmap = viewer.get_coordmap('data')
+            path_objs.append(path_obj)
+        # the label goes on the longest run
+        pts = pts[max(runs, key=len)]
 
         if self.show_label:
-            # Calculate label orientation
-            x1, y1 = pts[0]
-            x2, y2 = pts[-1]
-            dx = x2 - x1
-            dy = y2 - y1
-            m = dy / dx
-            c = y1 - m * x1
+            # Calculate label orientation and position: 45% of the way
+            # along the points of the line, in the direction of the line
+            # there (a line need not be straight, e.g. a circle of latitude
+            # about a pole, whose ends meet)
+            k = int(len(pts) * 0.45)
+            (xa, ya), (xb, yb) = pts[max(k - 1, 0)], pts[min(k + 1, len(pts) - 1)]
+            dx = xb - xa
+            dy = yb - ya
+            if dx == 0:
+                # a vertical line (e.g. a line of constant longitude at a
+                # round value, in an image aligned with the sky)
+                m = math.inf
+            else:
+                m = dy / dx
 
+            x, y = pts[k]
             if abs(m) < 1:  # x axis varying
-                x = min(x1, x2) + abs(dx) * 0.45
-                y = m * x + c + self.txt_off
+                y += self.txt_off
             else:  # y axis varying
-                y = min(y1, y2) + abs(dy) * 0.45
-                if np.isfinite(m):
-                    x = (y - c) / m
-                else:
-                    x = min(x1, x2)
                 x += self.txt_off
 
             if axis == 0:  # DEC
@@ -1340,21 +1512,43 @@ class WCSAxes(CompoundObject):
             # this is necessary because we are not actually adding to a canvas
             text_obj.crdmap = viewer.get_coordmap('data')
 
-            return [path_obj, text_obj]
+            return path_objs + [text_obj]
 
         else:
-            return [path_obj]
+            return path_objs
+
+    def clear_grids(self):
+        """
+        Forget the grids made for the viewers (e.g. so as not to hold on to
+        their images); they are made again when the object is drawn.
+        """
+        self._grids.clear()
+        self._cur_viewer = None
+        self._cur_images = set([])
+        self.objects = []
+
+    def _all_objects(self):
+        """The objects of the grids of all of the viewers."""
+        objs = {id(obj): obj for obj in self.objects}
+        for grid in list(self._grids.values()):
+            objs.update({id(obj): obj for obj in grid['objects']})
+        return list(objs.values())
 
     def sync_state(self):
-        for obj in self.objects:
+        for obj in self._all_objects():
             if obj.kind == 'text':
-                if self.show_label:
+                # (the message shown in place of the grid, e.g. "BAD WCS",
+                # is not a label, so it isn't hidden with them)
+                if self.show_label or obj.crdaxis is None:
                     obj.alpha = self.alpha
                     obj.fillalpha = self.alpha
                     obj.color = self.color
                     obj.fillcolor = self.color
-                    obj.font = self.font
-                    obj.fontsize = self.fontsize
+                    if obj.crdaxis is not None:
+                        # (the message keeps the font that it is centered
+                        # for)
+                        obj.font = self.font
+                        obj.fontsize = self.fontsize
                     if obj.crdaxis == 0 and self.dec_angle is not None:
                         obj.rot_deg = self.dec_angle
                     elif obj.crdaxis == 1 and self.ra_angle is not None:
@@ -1371,6 +1565,27 @@ class WCSAxes(CompoundObject):
                 obj.linestyle = self.linestyle
 
     def draw(self, viewer):
+        # the grid made for this viewer, if any (a canvas can be shared by
+        # viewers, e.g. a channel's and the Pan plugin's); the grid of the
+        # viewer drawn last is the one in self.objects
+        cur_viewer = None if self._cur_viewer is None else self._cur_viewer()
+        if cur_viewer is not viewer:
+            grid = self._grids.get(viewer, None)
+            if grid is None:
+                self._cur_images = set([])
+                self._cur_rot = None
+                self._cur_swap = None
+                self._cur_limits = ((0.0, 0.0), (0.0, 0.0))
+                self._cur_system_format = None
+                self.objects = []
+            else:
+                self._cur_images = grid['images']
+                self._cur_rot = grid['rot']
+                self._cur_swap = grid['swap']
+                self._cur_limits = grid['limits']
+                self._cur_system_format = grid['system_format']
+                self.objects = grid['objects']
+
         # see if we need to recalculate our grid
         canvas = viewer.get_canvas()
         vip = viewer.get_vip()
@@ -1401,14 +1616,130 @@ class WCSAxes(CompoundObject):
             # initial time
             update = True
 
+        system_format = self.get_system_and_format(viewer)
+        if system_format != self._cur_system_format:
+            # the coordinate system or format has changed (e.g. in the
+            # settings of the viewer)
+            update = True
+
         if update:
             # only expensive recalculation of grid if needed
             self.ra_angle = None
             self.dec_angle = None
             self.objects = self._calc_axes(viewer, images, cur_rot, cur_swap,
-                                           cur_limits)
+                                           cur_limits, system_format)
+
+        # (kept with any change made to self.objects since it was made)
+        self._grids[viewer] = dict(
+            images=self._cur_images, rot=self._cur_rot, swap=self._cur_swap,
+            limits=self._cur_limits, system_format=self._cur_system_format,
+            objects=self.objects)
+        self._cur_viewer = weakref.ref(viewer)
 
         super(WCSAxes, self).draw(viewer)
+
+
+def _view_boundary(x1, y1, x2, y2, num=20):
+    """Points (N, 2) in order around the edges of the view with corners
+    (`x1`, `y1`) and (`x2`, `y2`), `num` along each edge."""
+    t = np.linspace(0.0, 1.0, num, endpoint=False)
+    xs = np.concatenate((x1 + (x2 - x1) * t, np.full(num, x2),
+                         x2 - (x2 - x1) * t, np.full(num, x1)))
+    ys = np.concatenate((np.full(num, y1), y1 + (y2 - y1) * t,
+                         np.full(num, y2), y2 - (y2 - y1) * t))
+    return np.column_stack((xs, ys))
+
+
+def _round_step(step_deg, kind):
+    """The round step (in degrees) nearest above `step_deg` between the
+    lines of a `WCSAxes` grid, for labels of `kind`: 'hms' (hours, minutes
+    and seconds of time), 'dms' (degrees, minutes and seconds of arc) or
+    'decimal' (decimal degrees)."""
+    if kind == 'decimal':
+        steps = [m * 10.0 ** e for e in range(-7, 1) for m in (1, 2, 5)]
+        steps += [10, 15, 20, 30, 45, 90]
+    else:
+        # in seconds of time or of arc
+        secs = [m * 10.0 ** e for e in range(-4, 0) for m in (1, 2, 5)]
+        secs += [1, 2, 5, 10, 15, 20, 30, 60, 120, 300, 600, 900, 1200, 1800,
+                 3600, 7200]
+        if kind == 'hms':
+            secs += [10800, 14400, 21600]
+            steps = [sec * 15.0 / 3600.0 for sec in secs]
+        else:
+            secs += [18000, 36000, 54000, 72000, 108000, 162000, 324000]
+            steps = [sec / 3600.0 for sec in secs]
+    for step in steps:
+        if step >= step_deg * (1.0 - 1e-9):
+            return step
+    return steps[-1]
+
+
+def _steps_within(lo, hi, step, closed=True):
+    """The multiples of `step` from `lo` to `hi` (including `hi` if
+    `closed`)."""
+    first = math.ceil(lo / step - 1e-9)
+    last = math.floor(hi / step + 1e-9)
+    if not closed and np.isclose(last * step, hi):
+        last -= 1
+    return np.arange(first, last + 1) * step
+
+
+def _sexagesimal(value, step_sec, num_digits, wrap=None, signed=False):
+    """Format `value` (in hours or degrees) as "D:MM[:SS[.s]]", with the
+    precision of a step of `step_sec` seconds, `num_digits` digits for D,
+    D taken modulo `wrap` (if given), and a sign if `signed`."""
+    num_decimals = (0 if step_sec >= 1.0 else
+                    int(math.ceil(-math.log10(step_sec) - 1e-9)))
+    with_secs = not np.isclose(step_sec % 60.0, 0.0, atol=1e-9)
+    unit = 10 ** num_decimals
+    total = int(round(abs(value) * 3600.0 * unit))
+    secs, total = total % (60 * unit), total // (60 * unit)
+    mins, degs = total % 60, total // 60
+    if wrap is not None:
+        degs %= wrap
+    sign = ('-' if value < 0 else '+') if signed else ''
+    txt = '%s%0*d:%02d' % (sign, num_digits, degs, mins)
+    if with_secs:
+        if num_decimals == 0:
+            txt += ':%02d' % (secs)
+        else:
+            txt += ':%0*.*f' % (3 + num_decimals, num_decimals, secs / unit)
+    return txt
+
+
+def _num_decimals(step_deg):
+    """The number of decimals that labels `step_deg` (decimal degrees)
+    apart need."""
+    return max(0, int(math.ceil(-math.log10(step_deg) - 1e-9)))
+
+
+def _lon_label(lon_deg, kind, step_deg):
+    """The label of a line of constant longitude `lon_deg` of the grid of a
+    `WCSAxes`, of `kind` 'hms' (in hours, for an equatorial system),
+    'dms' or 'decimal' (see `_round_step`); the lines are `step_deg`
+    apart."""
+    lon_deg = lon_deg % 360.0
+    if kind == 'decimal':
+        num_decimals = _num_decimals(step_deg)
+        txt = '%.*f' % (num_decimals, lon_deg)
+        if float(txt) >= 360.0:
+            # (e.g. 359.999 rounded up)
+            txt = '%.*f' % (num_decimals, 0.0)
+        return txt
+    if kind == 'hms':
+        return _sexagesimal(lon_deg / 15.0, step_deg * 3600.0 / 15.0, 2,
+                            wrap=24)
+    return _sexagesimal(lon_deg, step_deg * 3600.0, 3, wrap=360)
+
+
+def _lat_label(lat_deg, kind, step_deg):
+    """The label of a line of constant latitude `lat_deg` of the grid of a
+    `WCSAxes`, of `kind` 'dms' or 'decimal'; the lines are `step_deg`
+    apart."""
+    if kind == 'decimal':
+        return '%+.*f' % (_num_decimals(step_deg), lat_deg)
+    return _sexagesimal(lat_deg, step_deg * 3600.0, 2, signed=True)
 
 
 register_canvas_types(dict(ruler=Ruler, compass=Compass,

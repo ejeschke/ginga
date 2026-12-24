@@ -61,6 +61,10 @@ msgstr "좌표 변환 오류"
 msgid "BAD WCS"
 msgstr "WCS 오류"
 
+#: ginga/canvas/types/astro.py
+msgid "NO WCS"
+msgstr "WCS 없음"
+
 #: ginga/examples/gw/example2.py:34
 msgid "Ginga example2"
 msgstr "Ginga 예제2"
@@ -3307,12 +3311,20 @@ msgid "# DEC lines:"
 msgstr "DEC 선 수:"
 
 #: ginga/rv/plugins/WCSAxes.py:115
-msgid "Number of lines drawn for RA"
-msgstr "RA에 그리는 선의 수"
+msgid "Approximate number of lines of longitude (RA), at round values"
+msgstr "경도(RA) 선의 대략적인 수 (반올림된 값에 그려짐)"
 
 #: ginga/rv/plugins/WCSAxes.py:119
-msgid "Number of lines drawn for DEC"
-msgstr "DEC에 그리는 선의 수"
+msgid "Approximate number of lines of latitude (DEC), at round values"
+msgstr "위도(DEC) 선의 대략적인 수 (반올림된 값에 그려짐)"
+
+#: ginga/rv/plugins/WCSAxes.py
+msgid "Coordinate system of the grid (Channel: the one chosen for the channel in Preferences)"
+msgstr "격자의 좌표계 (채널: Preferences에서 채널에 선택한 것)"
+
+#: ginga/rv/plugins/WCSAxes.py
+msgid "Format of the labels of the grid (Channel: the one chosen for the channel in Preferences)"
+msgstr "격자 레이블의 형식 (채널: Preferences에서 채널에 선택한 것)"
 
 #: ginga/rv/plugins/WCSAxes.py:125
 msgid "Labels"

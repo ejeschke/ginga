@@ -4,6 +4,42 @@ What's New
 
 since 7.8.0 (unreleased)
 ========================
+- ``WCSAxes`` draws its grid in the WCS coordinate system chosen for the
+  channel and labels it in the WCS display format chosen for it (the "WCS
+  Coords" and "WCS Display" preferences), as the cursor readout does, and
+  redraws it when they change (issue #504).  The ``WCSAxes`` canvas object
+  has new ``system`` and ``format`` parameters, which default to these
+  settings of the viewer.  It drew no grid at all on an image whose WCS is
+  not ICRS (e.g. galactic).  The plugin has "WCS Coords" and "WCS Display"
+  controls (and ``wcs_coords`` and ``wcs_display`` settings in
+  ``plugin_WCSAxes.cfg``) to draw the grid in another system or format
+  than the channel's; "Channel", the default, follows the channel's.
+- ``WCSAxes`` shows "NO WCS" in the middle of the viewer for an image with
+  no WCS, and "BAD WCS" if the WCS fails to convert the coordinates, instead
+  of no grid (issue #505).
+- The ``WCSAxes`` canvas object keeps a grid for each viewer that it is
+  drawn in, so that the viewer of ``Pan`` (which shows the channel's canvas)
+  no longer makes the grid of the channel's viewer again at each redraw,
+  and ``Pan`` gives its viewer the WCS settings of the channel.  The
+  plugin's controls for the number of lines, the label offset and showing
+  the labels take effect at once; they did not until the view changed.
+- ``dec_deg_to_str()`` shows the fraction of the seconds of arc; it always
+  showed zeros (e.g. in the ``Preferences`` pan position).
+- The ``WCSAxes`` grid is drawn at round values (e.g. every 10 seconds of
+  RA or every 2 arcminutes), about as many lines as set, with labels no
+  more precise than their spacing needs.  Its range is found along the
+  edges of the view rather than at its corners, so a view across RA 0h
+  gets a grid across 0h (it got lines spread over the whole sky), and a
+  view of a pole gets lines of RA meeting at the pole and circles of
+  declination about it.  A line that leaves the view and comes back isn't
+  joined across the gap, and a label is placed along its line rather than
+  along the line between its ends.
+- The cursor readout labels the coordinates of every non-equatorial system
+  that the WCS converts to (e.g. ``barycentricmeanecliptic``,
+  ``supergalactic``) with their own names (e.g. lambda and beta, l and b)
+  and gives their longitude in degrees; it labeled them alpha and delta,
+  with the longitude in hours, unless the system was named ``galactic`` or
+  ``ecliptic``.
 - The ``qt5`` extra excludes PyQt5 5.15.12, which crashes (or fails to
   find its platform plugins) when any Qt application starts.
 - ``Catalogs`` reports that the image has no WCS when a search area is
