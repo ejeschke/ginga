@@ -95,7 +95,9 @@ class ColorMapPicker(GingaPlugin.LocalPlugin):
         canvas = c_v.get_canvas()
         canvas.register_for_cursor_drawing(c_v)
         c_v.add_callback('cursor-down', self.select_cb)
-        c_v.add_callback('scroll', self.scroll_cb)
+        # scrolling with no mode (as for the ColorBar): the high-level
+        # callback made by the viewer's bindings
+        c_v.add_callback('scroll-none', self.scroll_cb)
 
         bd = c_v.get_bindings()
         bd.enable_pan(True)
@@ -149,14 +151,15 @@ class ColorMapPicker(GingaPlugin.LocalPlugin):
                     #viewer.onscreen_message(msg, delay=0.5)
                     viewer.set_color_map(name)
 
-    def scroll_cb(self, viewer, direction, amt, data_x, data_y):
+    def scroll_cb(self, viewer, event):
         """Called when the user scrolls in the color bar viewer.
         Pan up or down to show additional bars.
         """
         bd = viewer.get_bindings()
-        direction = bd.get_direction(direction)
+        direction = bd.get_direction(event.direction)
         pan_x, pan_y = viewer.get_pan()[:2]
-        qty = self._cmsep * amt * self.settings.get('cbar_pan_accel', 1.0)
+        qty = (self._cmsep * event.amount *
+               self.settings.get('cbar_pan_accel', 1.0))
         if direction == 'up':
             pan_y -= qty
         else:
@@ -165,6 +168,7 @@ class ColorMapPicker(GingaPlugin.LocalPlugin):
         pan_y = min(max(pan_y, 0), ColorMapPicker._max_y)
 
         viewer.set_pan(pan_x, pan_y)
+        return True
 
     def rebuild_cmaps(self, cm_names):
         """Builds a color RGB image containing color bars of all the

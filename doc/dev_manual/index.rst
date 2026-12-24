@@ -15,6 +15,7 @@ Ginga as a visualization solution for their own software.
    canvas
    plots
    modes
+   events
    developers
    viewer
    jupnotebooks

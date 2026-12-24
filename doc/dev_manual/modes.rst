@@ -190,3 +190,6 @@ callback.
           ``KeyEvent``, ``PointEvent``, ``ScrollEvent``, ``PanEvent``, and
           ``PinchEvent`` in the :ref:`api` (look under `ginga.events`).
 
+For the callbacks that other code (e.g. a plugin) can use to respond to
+these same events, see :ref:`ch-dev-events`.
+

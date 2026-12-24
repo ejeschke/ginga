@@ -165,8 +165,16 @@ class Histogram(GingaPlugin.LocalPlugin):
         self.plot = plots.Plot(logger=self.logger,
                                width=400, height=400)
         self.plot.set_grid(True)
-        self.plot.add_callback('button-press', self.set_cut_by_click)
-        self.plot.add_callback('scroll', self.adjust_cuts_scroll)
+        # the high-level callbacks made by the plot's bindings, in the
+        # 'plot2d' mode it is locked in (with panning and zooming turned
+        # off): the middle button is bound to "panset2d" and the scroll
+        # wheel to "zoom2d"; the other buttons are not bound in the mode,
+        # so they make the mode's own 'btn-down-plot2d' callback (which the
+        # bindings make but don't enable)
+        self.plot.enable_callback('btn-down-plot2d')
+        self.plot.add_callback('btn-down-plot2d', self.set_cut_by_click)
+        self.plot.add_callback('panset2d-down', self.set_cut_by_click)
+        self.plot.add_callback('zoom2d-scroll', self.adjust_cuts_scroll)
         w = self.plot.get_ginga_widget()
         paned.add_widget(Widgets.hadjust(w, orientation))
 
@@ -582,32 +590,36 @@ class Histogram(GingaPlugin.LocalPlugin):
     def auto_levels(self):
         self.fitsimage.auto_levels()
 
-    def set_cut_by_click(self, plot, button, data_x, data_y):
+    def set_cut_by_click(self, plot, event, data_x, data_y):
         """Set cut levels by a mouse click in the histogram plot:
         left: set low cut
         middle: reset (auto cuts)
         right: set high cut
         """
         lo, hi = self.fitsimage.get_cut_levels()
-        if button & 0x1:
+        if event.button == 'left':
             lo = data_x
             self.fitsimage.cut_levels(lo, hi)
-        elif button & 0x2:
+        elif event.button == 'middle':
             self.fitsimage.auto_levels()
-        elif button & 0x4:
+        elif event.button == 'right':
             hi = data_x
             self.fitsimage.cut_levels(lo, hi)
+        else:
+            return False
+        return True
 
-    def adjust_cuts_scroll(self, plot, direction, num_degrees, data_x, data_y):
+    def adjust_cuts_scroll(self, plot, event):
         """Adjust the width of the histogram by scrolling.
         """
         bd = self.fitsimage.get_bindings()
         mode = bd.get_mode_obj('cuts')
         pct = -self.scroll_pct
-        direction = bd.get_direction(direction)
+        direction = bd.get_direction(event.direction)
         if direction == 'up':
             pct = -pct
         mode.cut_pct(self.fitsimage, pct)
+        return True
 
     def cutset_ext_cb(self, setting, value, fitsimage):
         if not self.gui_up:

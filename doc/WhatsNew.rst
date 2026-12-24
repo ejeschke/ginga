@@ -4,6 +4,14 @@ What's New
 
 since 7.8.0 (unreleased)
 ========================
+- The developer manual has a new chapter, "Event Handling", on the
+  low-level (widget), high-level (bindings) and canvas callbacks for the
+  user's input, and why the high-level and canvas callbacks should be used
+  whenever possible.  The ``ColorMapPicker`` and ``Histogram`` plugins now
+  use the high-level callbacks of their viewers (``scroll-none``;
+  ``btn-down-plot2d``, ``panset2d-down`` and ``zoom2d-scroll``) rather
+  than the low-level ``scroll`` and ``button-press`` ones; they work as
+  before.
 - ``WCSAxes`` draws its grid in the WCS coordinate system chosen for the
   channel and labels it in the WCS display format chosen for it (the "WCS
   Coords" and "WCS Display" preferences), as the cursor readout does, and

@@ -1027,6 +1027,8 @@ canvases stay on those canvases, allowing a good deal of control in
 managing canvas overlays on top of images, which appear under those
 canvases.
 
+.. _canvas-user-interaction:
+
 Enabling User Interaction on a Canvas
 -------------------------------------
 To enable user interaction on a canvas, use the following methods on it:
