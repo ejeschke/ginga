@@ -13,6 +13,9 @@ from pathlib import Path
 
 import pytest
 
+# (starts the reference viewer: see conftest.py)
+pytestmark = pytest.mark.slow
+
 try:
     import qtpy                              # noqa: F401
 except Exception:                            # pragma: no cover

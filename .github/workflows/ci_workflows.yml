@@ -12,6 +12,8 @@ on:
     # Weekly Monday 6AM build
     # * is a special character in YAML so you have to quote this string
     - cron: '0 6 * * 1'
+  # (to run all the jobs by hand, from the Actions tab)
+  workflow_dispatch:
 
 # Cancel duplicate builds
 concurrency:
@@ -23,7 +25,8 @@ jobs:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     strategy:
-      fail-fast: true
+      # (one failing job, e.g. a flaky one, doesn't cancel the others)
+      fail-fast: false
       matrix:
         include:
           # Make sure that packaging will work
@@ -40,39 +43,70 @@ jobs:
             python: 3.x
             toxenv: bandit
 
-          # Basic tests
-          - name: Test with Python 3.15 on OSX
-            os: macos-latest
-            python: '3.15'
-            toxenv: py315-test
+          # Basic tests.  Only one job runs all the tests; the others skip
+          # the slow ones (those that start the reference viewer: see
+          # conftest.py)
+          - name: Test with Python 3.14 on Linux (all tests)
+            os: ubuntu-latest
+            python: '3.14'
+            toxenv: py314-test-arrays
             toxposargs: -sv
           - name: Test with Python 3.12 on Windows
             os: windows-latest
             python: '3.12'
             toxenv: py312-test
-            toxposargs: -sv
+            toxposargs: -sv -m "not slow"
           - name: Test with Python 3.13 on Linux
             os: ubuntu-latest
             python: '3.13'
             toxenv: py313-test
-            toxposargs: -sv
-          - name: Test with Python 3.14 on Linux
-            os: ubuntu-latest
-            python: '3.14'
-            toxenv: py314-test-arrays
-            toxposargs: -sv
+            toxposargs: -sv -m "not slow"
 
           - name: Test with old dependencies
             os: ubuntu-latest
             python: '3.11'
             toxenv: py311-test-oldestdeps
-            toxposargs: -sv
+            toxposargs: -sv -m "not slow"
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      with:
+        fetch-depth: 0
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+      with:
+        python-version: ${{ matrix.python }}
+    - name: Install Python dependencies
+      run: |
+        python -m pip install --upgrade pip tox
+    - name: Run tests
+      run: tox -e ${{ matrix.toxenv }} -- ${{ matrix.toxposargs }}
+
+  # The jobs that don't run for each push to a branch: the OSX one (whose
+  # runners can take minutes to start) and the one with the developer
+  # versions of the dependencies.  They run for pull requests, tags, the
+  # weekly build, and by hand.
+  tests-extra:
+    name: ${{ matrix.name }}
+    if: >-
+      github.event_name != 'push' || startsWith(github.ref, 'refs/tags/')
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Test with Python 3.15 on OSX
+            os: macos-latest
+            python: '3.15'
+            toxenv: py315-test
+            toxposargs: -sv -m "not slow"
 
           - name: Test with dev dependencies
             os: ubuntu-latest
             python: '3.15'
             toxenv: py315-test-devdeps
-            toxposargs: -sv
+            toxposargs: -sv -m "not slow"
 
     steps:
     - name: Checkout code

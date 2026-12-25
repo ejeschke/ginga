@@ -40,3 +40,12 @@ def pytest_report_header(config):
                                  platform.platform()),
         'Package versions: {}'.format(', '.join(versions)),
     ]
+
+
+def pytest_configure(config):
+    # the tests that start the reference viewer (in a process of their own)
+    # are the slow ones: CI runs them in one job, and the other jobs skip
+    # them with -m "not slow"
+    config.addinivalue_line(
+        "markers", "slow: a slow test (e.g. one that starts the reference "
+        "viewer); skip with -m 'not slow'")

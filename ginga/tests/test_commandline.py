@@ -13,6 +13,9 @@ from pathlib import Path
 
 import pytest
 
+# (starts the reference viewer: see conftest.py)
+pytestmark = pytest.mark.slow
+
 import ginga
 from ginga import toolkit
 from ginga.misc import Settings
