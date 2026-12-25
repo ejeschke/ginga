@@ -50,15 +50,36 @@ class Toolbar(GingaPlugin.GlobalPlugin):
         # the panels of the local plugins we manage, by (channel, opname)
         # (a channel keeps its identity if it is renamed)
         self.panels = {}
+        # NOTE: the callbacks above are made from the start, but there is
+        # nowhere to show a panel until our GUI is built (if it ever is:
+        # the plugin may be configured not to start), so they do nothing
+        # until then, and start() catches up with the current channel
+        self.gui_up = False
 
     def build_gui(self, container):
         self.w.nb = Widgets.StackWidget()
 
         container.add_widget(self.w.nb, stretch=1)
 
+    def start(self):
+        self.gui_up = True
+        # show the panel of the current channel
+        self.channel = None
+        channel = self.fv.get_channel_info()
+        if channel is not None:
+            self.focus_cb(self.fv, channel)
+
+    def stop(self):
+        self.gui_up = False
+        for channel, opname in list(self.panels.keys()):
+            self.stop_local_plugin(channel, opname)
+        self.channel = None
+
     # CALLBACKS
 
     def add_channel_cb(self, fv, channel):
+        if not self.gui_up:
+            return
         if self.channel is None:
             self.focus_cb(fv, channel)
 
@@ -84,6 +105,8 @@ class Toolbar(GingaPlugin.GlobalPlugin):
                 p_obj.update_channel_name()
 
     def focus_cb(self, fv, channel):
+        if not self.gui_up:
+            return True
         self.logger.debug("{} focused".format(channel.name))
         if channel is not self.channel:
             old_channel, self.channel = self.channel, channel
@@ -104,6 +127,8 @@ class Toolbar(GingaPlugin.GlobalPlugin):
         return True
 
     def viewer_select_cb(self, fv, channel, old_viewer, new_viewer):
+        if not self.gui_up:
+            return
         self.logger.debug("viewer changed: {}".format(new_viewer.name))
         if channel is self.channel and channel is not None:
             #opname = self.get_opname(self.channel)

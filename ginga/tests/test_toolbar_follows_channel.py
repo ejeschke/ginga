@@ -162,3 +162,91 @@ def test_panels_and_title_follow_new_channels(tmp_path):
     assert step['title'] == 'Ginga'
     assert step['info'] is None and step['info_count'] == 0
     assert step['toolbar'] is None and step['toolbar_count'] == 0
+
+
+# drives a reference viewer in which a Toolbar-type plugin (Info) is not
+# started (as configured in plugins.yml), while channels are added and
+# changed, and then is started
+plugin_stopped = '''
+import json
+import os
+
+import numpy as np
+
+from ginga import GingaPlugin
+from ginga.AstroImage import AstroImage
+
+
+class StoppedTest(GingaPlugin.GlobalPlugin):
+
+    def start(self):
+        self.fv.gui_do_oneshot('stoppedtest', self.fv.gui_call, self.run)
+
+    def add_image(self, chname):
+        image = AstroImage(np.zeros((20, 30)), logger=self.logger)
+        image.set(name=chname + '-image')
+        self.fv.add_channel(chname).add_image(image)
+        self.fv.change_channel(chname)
+
+    def run(self):
+        results = {}
+        try:
+            for name in list(self.fv.get_channel_names()):
+                self.fv.delete_channel(name)
+            self.add_image('A')
+            self.add_image('B')
+            info = self.fv.gpmon.get_plugin('Info')
+            results['stopped'] = dict(gui_up=getattr(info, 'gui_up', None),
+                                      panels=len(info.panels))
+            self.fv.start_global_plugin('Info')
+            self.fv.update_pending()
+            shown = [channel.name
+                     for (channel, opname), vbox in info.panels.items()
+                     if info.w.nb.index_of(vbox) == info.w.nb.get_index()]
+            results['started'] = dict(gui_up=getattr(info, 'gui_up', None),
+                                      shown=shown,
+                                      panels=len(info.panels))
+        except Exception as e:
+            results['error'] = repr(e)
+        with open(os.environ['STOPPEDTEST_OUT'], 'w') as f:
+            json.dump(results, f)
+        self.fv.quit()
+'''
+
+
+def test_unstarted_panel_plugin_ignores_channels_until_started(tmp_path):
+    pkg = tmp_path / 'stoppedtest'
+    pkg.mkdir()
+    (pkg / '__init__.py').write_text('')
+    (pkg / 'StoppedTest.py').write_text(plugin_stopped)
+    out = tmp_path / 'results.json'
+    # (as in the "twofer" example layout)
+    home = tmp_path / 'home'
+    home.mkdir()
+    (home / 'plugins.yml').write_text('- module: Info\n  start: false\n')
+    pythonpath = [str(tmp_path), str(Path(ginga.__file__).parents[1])]
+    if 'PYTHONPATH' in os.environ:
+        pythonpath.append(os.environ['PYTHONPATH'])
+    env = dict(os.environ, QT_QPA_PLATFORM='offscreen',
+               PYTHONPATH=os.pathsep.join(pythonpath),
+               STOPPEDTEST_OUT=str(out))
+    cmd = [sys.executable, '-c',
+           'import sys; from ginga.rv.main import _main; sys.argv = '
+           '["ginga", "-t", "qt", "--modules=stoppedtest.StoppedTest", '
+           '"--norestore", "--nosplash", "--stderr", "--loglevel=40", '
+           'f"--basedir={sys.argv[1]}"]; _main()',
+           str(home)]
+    res = subprocess.run(cmd, env=env, capture_output=True, encoding='utf-8',
+                         timeout=120)
+    assert out.exists(), res.stderr
+    results = json.loads(out.read_text())
+    assert 'error' not in results, results.get('error')
+    assert 'Error making callback' not in res.stderr, \
+        "a Toolbar-type plugin that is not started must not fail on the channel " \
+        "callbacks: %s" % (res.stderr,)
+    assert results['stopped'] == dict(gui_up=False, panels=0), \
+        "until it is started, it makes no panels: %s" % (results['stopped'],)
+    started = results['started']
+    assert started['gui_up'] is True and started['shown'] == ['B'], \
+        "when it is started, it shows the panel of the current channel: " \
+        "%s" % (started,)

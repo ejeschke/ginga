@@ -1052,24 +1052,10 @@ class GingaShell(GenericShell):
         ws.cycle_wstype()
 
     def add_workspace(self, wsname, wstype, inSpace=None, use_toolbar=True):
-        if inSpace is None:
-            inSpace = self.main_wsname
-
-        if wsname in self.ds.get_tabnames(None):
-            raise ValueError("Tab name already in use: '%s'" % (wsname))
-
-        ws = self.ds.make_ws(name=wsname, group=1, wstype=wstype,
-                             use_toolbar=use_toolbar, movable=True,
-                             detachable=True)
-        if inSpace != 'top level':
-            self.ds.add_tab(inSpace, ws, 1, ws.name)
-        else:
-            #width, height = 700, 800
-            #self.ds.create_toplevel_ws(width, height, group=1)
-            top_w = self.ds.add_toplevel(ws, ws.name)
-            ws.extdata.top_w = top_w
-
-        return ws
+        # (the tabs of the workspaces of channels can be dragged)
+        return super().add_workspace(wsname, wstype, inSpace=inSpace,
+                                     use_toolbar=use_toolbar, movable=True,
+                                     detachable=True)
 
     # CHANNEL MANAGEMENT
 

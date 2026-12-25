@@ -4,6 +4,30 @@ What's New
 
 since 7.8.0 (unreleased)
 ========================
+- Fixed the ``Toolbar`` plugin, and the ``Info`` plugin (which is based
+  on it), failing on each added channel when it was configured not to
+  start (e.g. ``Info`` in the ``twofer`` and ``ds9ish`` example layouts):
+  it now ignores the channels until it is started, and then shows the
+  panel of the current channel.
+- Fixed quitting with the ``confirm_shutdown`` setting turned off still
+  showing the "Do you really want to quit?" dialog.
+- The desktop's ``all-closed`` callback is now made, when the last of its
+  windows has been closed as the program quits (after the user has
+  confirmed it); it was never made.  The generic shell no longer registers
+  ``quit()`` for it: a program that does should not, as it is made while
+  quitting.
+- ``Desktop.remove_tab()`` (and ``highlight_tab()``) failed for the window
+  or dialog of a plugin (made by ``add_widget_as_toplevel()`` or
+  ``add_widget_as_dialog()``); ``remove_tab()`` now closes it.  There is a
+  new ``remove_widget_from_dialog()``.
+- A layout entry of the type ``mdi`` (and ``tabs``, ``stack`` or
+  ``grid``) gave an obscure error; it is not a type of entry: a workspace
+  is a ``ws`` entry, whose ``wstype`` gives its type.  The error now says
+  so.
+- Fixed ``GenericShell.add_workspace()`` (for programs built on the
+  generic shell) adding the toolkit's widget of the workspace, rather than
+  the workspace, as a tab; it now also takes ``movable`` and
+  ``detachable``.
 - The developer manual has a new chapter, "Callbacks", describing each
   callback of the reference viewer (e.g. ``add-channel``,
   ``channel-change``, ``add-image``, ``field-info``), of the image viewer

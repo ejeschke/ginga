@@ -177,12 +177,22 @@ class Desktop(Callback.Callbacks):
         return bnch
 
     def remove_widget_from_toplevel(self, name):
+        """Close the window made by `add_widget_as_toplevel()` for the tab
+        named `name` (its size and position are remembered under its name).
+        """
         bnch = self.tab[name]
         widget = bnch.get('parent', bnch.widget)
-        self.record_size(name)
-        del self.tab[name]
-        del self.tab[bnch.uniqname]
+        self.record_size(bnch.name)
+        self._cleanup_tab(bnch.widget)
         self.remove_toplevel(widget)
+
+    def remove_widget_from_dialog(self, name):
+        """Close the dialog made by `add_widget_as_dialog()` for the tab
+        named `name`.
+        """
+        bnch = self.tab[name]
+        self._cleanup_tab(bnch.widget)
+        self.remove_dialog(bnch.parent)
 
     def add_widget_as_dialog(self, title, widget, data=None):
         dialog = Widgets.Dialog(title=title,
@@ -236,6 +246,9 @@ class Desktop(Callback.Callbacks):
         if tabname not in self.tab:
             return (None, None)
         bnch = self.tab[tabname]
+        if bnch.get('workspace', None) is None:
+            # a window or dialog of its own
+            return (None, None)
         page_num = bnch.workspace.nb.index_of(bnch.widget)
         if page_num < 0:
             return (None, None)
@@ -277,6 +290,17 @@ class Desktop(Callback.Callbacks):
                 nb.set_index(index)
 
     def remove_tab(self, tabname):
+        """Remove the tab named `tabname` from its workspace, or close its
+        window or dialog (see `add_widget_as_toplevel()` and
+        `add_widget_as_dialog()`).
+        """
+        enclosure = self.tab[tabname].get('enclosure', 'workspace')
+        if enclosure == 'toplevel':
+            self.remove_widget_from_toplevel(tabname)
+            return
+        if enclosure == 'dialog':
+            self.remove_widget_from_dialog(tabname)
+            return
         nb, index = self._find_nb(tabname)
         widget = self.tab[tabname].widget
         if (nb is not None) and (index >= 0):
@@ -368,10 +392,18 @@ class Desktop(Callback.Callbacks):
         return topw
 
     def remove_toplevel(self, widget):
+        """Close the top-level window `widget`.
+
+        When the last of the desktop's top-level windows has been closed,
+        the ``all-closed`` callback is made.
+        """
         widget.hide()
-        if widget in self.toplevels:
+        was_ours = widget in self.toplevels
+        if was_ours:
             self.toplevels.remove(widget)
         widget.delete()
+        if was_ours and len(self.toplevels) == 0:
+            self.make_callback('all-closed')
 
     def create_toplevel_ws(self, wsname, width, height,
                            group=2, x=None, y=None, movable=False,
@@ -619,7 +651,7 @@ class Desktop(Callback.Callbacks):
                 pack(widget)
 
             res = []
-            if (kind in ('ws', 'mdi', 'grid', 'stack')) and (len(args) > 0):
+            if (kind == 'ws') and (len(args) > 0):
                 # <-- Workspace specified a sub-layout.  We expect a list
                 # of tabname, layout pairs--iterate over these and add them
                 # to the workspace as tabs.
@@ -885,8 +917,12 @@ class Desktop(Callback.Callbacks):
                 res = toplevel(params, rest, pack)
             elif kind == 'seq':
                 res = seq(params, rest, pack)
-            elif kind in ('ws', 'mdi', 'widget'):
+            elif kind in ('ws', 'widget'):
                 res = make_widget(kind, params, rest, pack)
+            elif kind in ('tabs', 'mdi', 'stack', 'grid'):
+                raise ValueError(f"don't understand kind: '{kind}' (for a "
+                                 f"workspace, use ['ws', {{'wstype': "
+                                 f"'{kind}', ...}}])")
             else:
                 raise ValueError(f"don't understand kind: '{kind}'")
 

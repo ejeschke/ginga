@@ -84,11 +84,14 @@ sensitive.
 * ``ds.delete_ws(name)`` forgets the workspace named ``name``.  It does not
   close its window or tab; the caller must do that.
 
-In the reference viewer, ``fv.add_workspace(wsname, wstype,
-inSpace=None)`` adds a workspace for channels to the workspace named
-``inSpace`` (the main workspace if ``None``), or to a new window if
-``inSpace`` is ``'top level'``, and ``fv.get_current_workspace()`` returns
-the workspace of the current channel.
+In the reference viewer (and in a program built on
+:class:`ginga.rv.GenericControl.GenericShell`), ``fv.add_workspace(wsname,
+wstype, inSpace=None)`` adds a workspace for channels, in group 1, to the
+workspace named ``inSpace`` (the main workspace if ``None``), or to a new
+window if ``inSpace`` is ``'top level'``.  The generic shell's version also
+takes ``movable`` and ``detachable`` (``False`` by default); the reference
+viewer's makes them ``True``.  ``fv.get_current_workspace()`` returns the
+workspace of the current channel.
 
 Tabs
 ----
@@ -105,7 +108,7 @@ and ``data`` (whatever was passed when it was added).
   ``labelname``; it is recorded under ``tabname`` (``labelname`` if
   ``None``).  It returns the record.
 * ``ds.remove_tab(tabname)`` removes the tab named ``tabname`` from its
-  workspace.
+  workspace, or closes its window or dialog (see below).
 * ``ds.raise_tab(tabname)`` brings the tab named ``tabname`` to the front
   of its workspace, and the tabs holding that workspace to the front of
   theirs.
@@ -120,8 +123,9 @@ and ``data`` (whatever was passed when it was added).
   ``ds.add_widget_as_dialog(title, widget, data=None)`` put ``widget`` in a
   new window or a new dialog, and record it as a tab.  The window remembers
   its size and position under its name.
-  ``ds.remove_widget_from_toplevel(name)`` closes such a window (use it,
-  rather than ``remove_tab()``, for a window).
+  ``ds.remove_widget_from_toplevel(name)`` and
+  ``ds.remove_widget_from_dialog(name)`` close such a window or dialog, as
+  ``remove_tab()`` does.
 
 In the reference viewer, the tab of a channel is named after the channel,
 and the tab of a plugin after the plugin (its ``tabname``).
@@ -258,5 +262,11 @@ added, rather than the widget.  ``ds`` is the desktop.
     reference viewer uses it to keep track of the workspace of each
     channel.
 
-The desktop also has an ``all-closed`` callback, for which the reference
-viewer registers, but the desktop never makes it.
+``all-closed``: ``fn(ds)``
+    The last of the desktop's windows (those of its layout, of the
+    workspaces added in windows of their own, and of detached tabs, but not
+    the windows and dialogs of plugins) has been closed, with
+    ``ds.remove_toplevel()``.  This happens when the program quits, after
+    the user has confirmed it: the ``shutdown_cb()`` of the generic shell
+    (the shell's function for its ``shutdown`` callback; see
+    :ref:`ch-dev-callbacks`) closes all the windows.

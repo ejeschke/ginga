@@ -375,7 +375,15 @@ class GenericShell(GwMain.GwMain, Widgets.Application):
         ws = self.get_current_workspace()
         ws.cycle_wstype()
 
-    def add_workspace(self, wsname, wstype, inSpace=None, use_toolbar=True):
+    def add_workspace(self, wsname, wstype, inSpace=None, use_toolbar=True,
+                      movable=False, detachable=False):
+        """Add a workspace named `wsname`, of type `wstype`, as a tab of
+        the workspace named `inSpace` (the main workspace if `None`), or
+        in a window of its own if `inSpace` is ``'top level'``.  It is in
+        group 1; `movable` and `detachable` tell whether its tabs can be
+        dragged to another workspace, or out of the program's windows.
+        Returns the workspace.
+        """
         if inSpace is None:
             inSpace = self.main_wsname
 
@@ -383,9 +391,10 @@ class GenericShell(GwMain.GwMain, Widgets.Application):
             raise ValueError("Tab name already in use: '%s'" % (wsname))
 
         ws = self.ds.make_ws(name=wsname, group=1, wstype=wstype,
-                             use_toolbar=use_toolbar)
+                             use_toolbar=use_toolbar, movable=movable,
+                             detachable=detachable)
         if inSpace != 'top level':
-            self.ds.add_tab(inSpace, ws.widget, 1, ws.name)
+            self.ds.add_tab(inSpace, ws, 1, ws.name)
         else:
             #width, height = 700, 800
             #self.ds.create_toplevel_ws(width, height, group=1)
@@ -476,7 +485,6 @@ class GenericShell(GwMain.GwMain, Widgets.Application):
             win.add_callback('close', self.window_close)
             win.set_title(self.settings.get('title', "Ginga"))
             root = win
-        self.ds.add_callback('all-closed', self.quit)
         self.ds.add_callback('page-move', self.page_move_cb)
 
         self.w.root = root
@@ -582,6 +590,7 @@ class GenericShell(GwMain.GwMain, Widgets.Application):
     def close_cb(self, app):
         if not self.settings.get('confirm_shutdown', True):
             self.quit()
+            return
 
         # confirm close with a dialog here
         q_quit = Widgets.MessageDialog(title=_tr("Confirm Quit"), modal=True,
@@ -648,9 +657,9 @@ class GenericShell(GwMain.GwMain, Widgets.Application):
         self.gpmon.stop_all_plugins()
 
         self.w.root = None
-        while len(self.ds.toplevels) > 0:
-            w = self.ds.toplevels.pop()
-            w.delete()
+        # (the desktop makes its 'all-closed' callback after the last one)
+        for w in reversed(list(self.ds.toplevels)):
+            self.ds.remove_toplevel(w)
 
     def next_dialog(self):
         with self.gui_dialog_lock:
