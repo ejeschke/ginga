@@ -3,6 +3,15 @@
 See the README.md for a description of the Ginga package.
 
 
+## Code style
+
+- Prefer snake-case to camel-case. If there is a question about matching some
+  existing camel-case style or renaming an existing variable, ask me first.
+
+- Code needs to pass both flake8 and ruff tests, with the exceptions that
+  are defined.
+
+
 ## Working with Git
 
 - Before merging a branch or making a commit, run all code formatting
