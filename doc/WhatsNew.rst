@@ -2,8 +2,8 @@
 What's New
 ++++++++++
 
-since 7.8.0 (unreleased)
-========================
+ver 7.9.0 (2026.12.24)
+======================
 - The settings files (``.cfg``) can be divided into sections, with TOML
   style headings (e.g. ``[ginga_image]``).  The settings of a channel
   (``channel_<NAME>.cfg``) are now in sections: ``[channel]`` for those
