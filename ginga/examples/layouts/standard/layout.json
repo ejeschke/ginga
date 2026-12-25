@@ -22,10 +22,12 @@
     },
     {
       "row": [
-        "hbox",
+        "ws",
         {
           "__bunch__": true,
-          "name": "menu",
+          "name": "menubar",
+          "wstype": "stack",
+          "group": 99,
           "height": 29,
           "width": 2025,
           "xpos": -1,

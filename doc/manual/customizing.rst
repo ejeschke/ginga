@@ -107,47 +107,61 @@ attempt to restore the window to the saved configuration.
 
 .. note:: The name of the layout file is set in the general
           configuration file (``general.cfg``) as the value for
-          ``layout_file``.  Set it to "layout.json".
-          
+          ``layout_file`` ("layout.json" by default).
+
 .. note:: If you don't want Ginga to remember your changes to the window
           size or position, you can add the option ``save_layout =
           False`` to your general configuration file. Ginga will still
           read the layout from the file (if it exists--otherwise it will
           use the default, built-in layout), but will not update it when
-          closing. 
+          closing.
 
-.. note:: Invoking the program with the ``--norestore`` option 
+.. note:: Invoking the program with the ``--norestore`` option
           prevents it from reading the saved layout file, and forces use
           of the internal default layout table.  This may be needed in
           some cases when the layout changes in an incompatible way
           between when the program was last stopped and when it was
-          started again.
+          started again.  For example, since Ginga 5.1 the menu bar is
+          a plugin, which needs a workspace named "menubar": with a layout
+          saved by an earlier version, Ginga starts without its menus.
+          Remove the saved layout file (or add the workspace to it; see
+          below) to fix this.
 
 Format of the Layout Table
 --------------------------
 
 The table consists of a list containing nested lists.  Each list
 represents a container or a non-container endpoint, and has the
-following format: 
+following format:
 
 .. code-block:: python
 
-    [type  config-dict  optional-content0 ... optional-contentN]  
+    [type  config-dict  optional-content0 ... optional-contentN]
 
 
 The first item in a list indicates the type of the container or object
 to be constructed.  The following types are available:
 
-* ``seq``: defines a sequence of top-level windows to be created
+* ``seq``: a sequence of top-level windows: each of its content items is
+  placed in a window of its own.
+* ``top``: a single top-level window, holding one content item.
+* ``dialog``: a dialog window (there must be a top-level window made
+  before it, to be its parent).
 * ``hpanel``: a horizontal panel of containers, with handles to size them
+  (with a single content item, a plain container without handles)
 * ``vpanel``: a vertical panel of containers, with handles to size them
+  (likewise)
 * ``hbox``: a horizontal panel of containers of fixed size
 * ``vbox``: a vertical panel of containers of fixed size
+* ``scrollable``: a scrolled area, holding one content item
 * ``ws``: a workspace that allows a plugin or a channel viewer to be
   loaded into it. A workspace can be configured in four ways: as a
   tabbed notebook (``wstype="tabs"``), as a stack (``wstype="stack"``), as
   an MDI (Multiple Document Interface, ``wstype="mdi"``) or a grid
   (``wstype="grid"``).
+* ``widget``: a widget made by the program, which is its content item.
+  This can only be used in a layout table given in Python (see
+  :ref:`ch-dev-desktop`), not in a layout file.
 
 In every case the second item in the sublist is a dictionary that
 provides some optional parameters that modify the characteristics of the
@@ -161,17 +175,67 @@ following parameters in this ``dict``:
   widget.  The name is important especially for workspaces, as they may
   be referred to as an output destination when registering plugins.
 
+Some types honor other parameters:
+
+* ``xpos``, ``ypos``: the position of the window, for ``seq`` (the
+  position of its windows), ``top`` and ``dialog``.
+* ``sizes``: for ``hpanel`` and ``vpanel``, a list of the sizes of the
+  panes in pixels, one for each content item; if it is not given, the
+  ``width`` (or ``height``) of each content item is used.
+* ``spacing`` and ``border_width``: for ``hbox`` and ``vbox``, the
+  spacing between the content items and the width of the border around
+  them, in pixels.
+* ``title``: for ``ws`` and ``widget``, a title to show in a frame around
+  it.
+
+A workspace (``ws``) also honors these parameters:
+
+* ``wstype``: the type of the workspace, as described above (``"tabs"`` by
+  default).  It can be changed by the user if the workspace has a
+  toolbar.
+* ``default``: if ``True``, new channels are created in this workspace.
+* ``group``: a number (1 by default).  Tabs can only be dragged between
+  workspaces of the same group.  The workspaces that hold channels are in
+  group 1.
+* ``use_toolbar``: if ``True``, the workspace has a toolbar, with a menu,
+  a selector of the workspace type and, for workspaces of group 1, buttons
+  to switch between, add and delete channels.  ``False`` by default.
+* ``tabpos``: where the tabs of a ``"tabs"`` workspace are shown:
+  ``"top"`` (the default), ``"bottom"``, ``"left"`` or ``"right"``.
+* ``show_tabs``: if ``False``, a ``"tabs"`` workspace is made a
+  ``"stack"`` instead.
+* ``movable``: if ``True``, the tabs of a ``"tabs"`` workspace can be
+  dragged to another ``movable`` workspace of the same group.
+* ``detachable``: if ``True``, a tab of a ``"tabs"`` workspace can be
+  dragged out of the program's windows, into a new window of its own.
+  Ginga takes the ``movable`` and ``detachable`` parameters of a
+  workspace that is also in its built-in layout from that layout, not
+  from the layout file.
+
+When Ginga saves the layout, it adds to the parameters the sizes and
+positions it records, and for each workspace a ``child_attribs`` entry
+with the titles, positions and sizes of its tabs (e.g. of MDI windows),
+so that they are restored at the next startup.  It may also add a
+``"__bunch__": true`` entry, which marks the type of the ``dict`` in the
+file.  None of these are needed in a layout written by hand.
+
 The optional third and following items in a list are specifications for
 nested content.  The format for nested content depends on the type of the
 container:
 
-* ``seq``, ``hpanel`` and ``vpanel`` types expect the nested content items to
-  be lists, as described above.
-* ``hbox`` and ``vbox`` content items can be lists (as described above) or
-  ``dict`` s. A ``vbox`` ``dict`` should have a ``row`` value and optionally a
-  ``stretch`` value; an ``hbox`` ``dict`` should have a ``col`` value and
-  optionally a ``stretch`` value.  The ``row`` and ``col`` values should be
-  lists as described above.
+* ``hpanel`` and ``vpanel`` types expect the nested content items to be
+  lists, as described above.
+* ``seq``, ``top``, ``dialog``, ``hbox`` and ``vbox`` content items can be
+  lists (as described above) or ``dict`` s.  A ``vbox``, ``top`` or
+  ``dialog`` ``dict`` should have a ``row`` value, and an ``hbox`` or
+  ``seq`` ``dict`` a ``col`` value; the ``row`` and ``col`` values should
+  be lists as described above.  In an ``hbox``, a ``vbox`` or a
+  ``dialog``, the ``dict`` can also have a ``stretch`` value (an ``hbox``
+  or a ``vbox`` also takes one from the config-dict of a content item given
+  as a list),
+  which tells how the extra space in the container is shared: an item
+  with a ``stretch`` of 0 keeps its size, and the extra space is shared
+  among the items with a larger ``stretch``, in proportion to it.
 * The ``ws`` (workspace) type takes one optional content item, which
   should be a sublist containing 2-item lists (or tuples) with the format
   ``(name, content)``, where ``content`` is a list as described above.  The
@@ -186,19 +250,26 @@ Here is the standard layout (JSON format), as an example:
     :caption: The standard layout
 
 In the above example, we define a top-level window consisting of a vbox
-(named "top") with 4 layers: a hbox ("menu"), hpanel ("hpnl"), a
-workspace ("toolbar") and another hbox ("status").  The main horizontal
-panel ("hpnl") has three containers: a workspace ("left"), a vbox
-("main") and a workspace ("right").  The "left" workspace is
+(named "top") with 4 layers: a workspace for the menu bar ("menubar"), an
+hpanel ("hpnl"), a workspace ("toolbar") and an hbox ("status").  The main
+horizontal panel ("hpnl") has three containers: a workspace ("left"), a
+vbox ("main") and a workspace ("right").  The "left" workspace is
 pre-populated with an "Info" tab containing a vertical panel of two
 workspaces: "uleft" and "lleft" (upper and lower left).  The "right"
 workspace is pre-populated with a "Dialogs" tab containing an empty
 workspace.  The "main" vbox is configured with four rows of workspaces:
-"channels", "cbar", "readout" and "operations". 
+"channels", "cbar", "readout" and "operations".
 
 .. note:: The workspace that has as a configuration option ``default:
           True`` (in this example, "channels") will be used as the
           default workspace where new channels should be created.
+
+.. note:: The plugins distributed with Ginga expect the workspaces of the
+          standard layout, by name: e.g. the menu bar is shown in the
+          "menubar" workspace, the color bar in "cbar" and the toolbar in
+          "toolbar".  A layout that leaves out one of them must also
+          leave out (or place elsewhere; see below) the plugins that use
+          it.
 
 
 .. _sec-pluginconfig:

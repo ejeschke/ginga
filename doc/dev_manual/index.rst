@@ -18,6 +18,7 @@ Ginga as a visualization solution for their own software.
    events
    developers
    callbacks
+   desktop
    viewer
    jupnotebooks
    internals

@@ -10,9 +10,11 @@
         },
         {
             "row": [
-                "hbox",
+                "ws",
                 {
-                    "name": "menu"
+                    "name": "menubar",
+                    "wstype": "stack",
+                    "group": 99
                 }
             ],
             "stretch": 0

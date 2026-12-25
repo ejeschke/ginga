@@ -13,6 +13,18 @@ since 7.8.0 (unreleased)
   the chapter on writing plugins are now taken from the files distributed
   with Ginga: they had drifted from them (``MyGlobalPlugin`` registered for
   an ``active-image`` callback, which is never made).
+- The developer manual has a new chapter, "The Desktop and Workspaces", on
+  the ``Desktop`` and ``Workspace`` classes of the reference viewer (how a
+  plugin finds and changes the workspaces and their tabs, the groups of
+  workspaces and tabs, moving and detaching tabs) and their callbacks.
+  "Customizing the Layout" in the user's manual now describes all the types
+  of entries of the layout table (``top``, ``dialog``, ``scrollable`` and
+  ``widget`` were missing) and the parameters of workspaces (e.g.
+  ``group``, ``use_toolbar``, ``movable``, ``detachable``).
+- Fixed the example layouts (``ginga/examples/layouts``) starting Ginga
+  without its menus: the menu bar has been a plugin, shown in a workspace
+  named "menubar", since Ginga 5.1, but they still had the container of
+  the old menu bar.
 - A channel of the reference viewer can be renamed, with the new
   *Channel/Rename Channel* menu item or ``rename_channel(chname,
   new_chname)``: it keeps its images, settings and open plugins, and its

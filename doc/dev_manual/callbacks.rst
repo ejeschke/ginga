@@ -11,8 +11,9 @@ when it is given a new image or redrawn.  This chapter describes the
 callbacks made by the reference viewer and by the image and plot viewers,
 and how to register for them.  The callbacks for the user's actions (the
 keyboard, the mouse and other pointing devices) are described in
-:ref:`ch-dev-events`, and those of the objects drawn on a canvas in
-:ref:`ch-canvas_graphics`.
+:ref:`ch-dev-events`, those of the objects drawn on a canvas in
+:ref:`ch-canvas_graphics`, and those of the desktop and its workspaces in
+:ref:`ch-dev-desktop`.
 
 Registering for a callback
 ==========================
@@ -97,8 +98,8 @@ The application
 
 ``delete-workspace``: ``fn(fv, ws)``
     A workspace (a window or tab that holds the viewers of channels; a
-    :class:`ginga.gw.Desktop.Workspace`) has been deleted.  ``ws.name`` is
-    its name.
+    :class:`ginga.gw.Desktop.Workspace`, see :ref:`ch-dev-desktop`) has
+    been deleted.  ``ws.name`` is its name.
 
 Channels
 --------
