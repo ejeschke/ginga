@@ -17,6 +17,7 @@ Ginga as a visualization solution for their own software.
    modes
    events
    developers
+   callbacks
    viewer
    jupnotebooks
    internals

@@ -4,6 +4,15 @@ What's New
 
 since 7.8.0 (unreleased)
 ========================
+- The developer manual has a new chapter, "Callbacks", describing each
+  callback of the reference viewer (e.g. ``add-channel``,
+  ``channel-change``, ``add-image``, ``field-info``), of the image viewer
+  (e.g. ``image-set``, ``redraw``, ``limits-set``) and of the plot viewer
+  (e.g. ``range-set``), with its arguments, and how to register for them.
+  The listings of the ``MyLocalPlugin`` and ``MyGlobalPlugin`` examples in
+  the chapter on writing plugins are now taken from the files distributed
+  with Ginga: they had drifted from them (``MyGlobalPlugin`` registered for
+  an ``active-image`` callback, which is never made).
 - A channel of the reference viewer can be renamed, with the new
   *Channel/Rename Channel* menu item or ``rename_channel(chname,
   new_chname)``: it keeps its images, settings and open plugins, and its

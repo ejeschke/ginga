@@ -21,7 +21,9 @@ viewer:
 **Use the high-level callbacks, or the canvas callbacks, whenever you
 can.**  The low-level callbacks are meant for the code that connects a
 viewer to a widget toolkit (and for the bindings themselves).  The rest
-of this chapter describes each level, and why.
+of this chapter describes each level, and why.  The callbacks that are not
+about the user's input (e.g. a viewer being given a new image, or the
+reference viewer adding a channel) are described in :ref:`ch-dev-callbacks`.
 
 =========================
 Low-level (widget) events

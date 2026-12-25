@@ -207,6 +207,8 @@ The result is a single RGBA array; the backend then draws the vector graphics
 from the GPU renderers, which record *all* drawing -- images included -- into
 a render list and replay it on the GPU.)
 
+.. _sec-dev-whence:
+
 The ``whence`` optimization
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
