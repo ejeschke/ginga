@@ -4,11 +4,19 @@
 # This is open-source software licensed under a BSD license.
 # Please see the file LICENSE.txt for details.
 #
+import pathlib
+import re
+import warnings
+
 import numpy as np
+import yaml
+
+from ginga import colors as mod_colors
 
 __all__ = ['ColorMap', 'add_cmap', 'get_cmap', 'has_cmap', 'get_names',
            'matplotlib_to_ginga_cmap', 'add_matplotlib_cmap',
-           'add_matplotlib_cmaps']
+           'add_matplotlib_cmaps', 'dict_to_cmap', 'read_cmaps',
+           'load_cmaps', 'load_cmaps_dir']
 
 # Some built in colormaps
 
@@ -10877,6 +10885,339 @@ def _seg_to_ctrl_pts(rch, gch, bch):
         b = float(np.interp(p, bch[:, 0], bch[:, 1]))
         ctrl_pts.append((float(p), (r, g, b)))
     return ctrl_pts
+
+
+# ---------------------------------------------------------------------------
+# Color maps defined in files: YAML (ginga's own format) and the SAOImageDS9
+# ".sao" and ".lut" formats.  See "Custom color maps" in the manual
+# (doc/manual/customizing.rst) for the YAML format.
+
+# file name suffixes that read_cmaps() understands
+known_file_suffixes = ('.yml', '.yaml', '.sao', '.lut')
+
+
+class _PiecewiseLinear:
+    """A color map function ``x (array in 0..1) -> (len(x), 3) array``, made
+    of a piecewise-linear function for each of red, green and blue.
+
+    Each channel is given as an array of rows ``(x, y0, y1)``, as in the
+    ``segmentdata`` of matplotlib's ``LinearSegmentedColormap``: ``x``
+    increases from 0 to 1, and between rows ``i`` and ``i + 1`` the value goes
+    linearly from ``y1[i]`` to ``y0[i + 1]``, so a row whose ``y0`` and ``y1``
+    differ is a jump.
+    """
+
+    def __init__(self, red, green, blue):
+        self.channels = [np.asarray(ch, dtype=float) for ch in
+                         (red, green, blue)]
+
+    def __call__(self, x):
+        x = np.asarray(x, dtype=float)
+        out = np.empty((len(x), 3), dtype=float)
+        for c, ch in enumerate(self.channels):
+            xs, y0, y1 = ch[:, 0], ch[:, 1], ch[:, 2]
+            # the segment that x is in (the last of rows of the same x)
+            idx = np.clip(np.searchsorted(xs, x, side='right') - 1,
+                          0, len(xs) - 2)
+            wd = xs[idx + 1] - xs[idx]
+            safe_wd = np.where(wd > 0, wd, 1.0)
+            t = np.where(wd > 0, (x - xs[idx]) / safe_wd, 1.0)
+            out[:, c] = y1[idx] + np.clip(t, 0.0, 1.0) * (y0[idx + 1] - y1[idx])
+        return out
+
+
+class _Bands:
+    """A color map function ``x (array in 0..1) -> (len(x), 3) array`` that
+    shows each of a list of colors as a band of the same width, like
+    matplotlib's ``ListedColormap``.
+    """
+
+    def __init__(self, clst):
+        self.clst = np.asarray(clst, dtype=float)
+
+    def __call__(self, x):
+        n = len(self.clst)
+        idx = np.clip(np.floor(np.asarray(x, dtype=float) * n).astype(int),
+                      0, n - 1)
+        return self.clst[idx]
+
+
+def _to_rgb(color, where):
+    """The ``(r, g, b)`` of `color`: a color name or ``'#rrggbb'`` string,
+    or a list of three numbers in 0..1.
+    """
+    if isinstance(color, str):
+        try:
+            return tuple(float(v) for v in mod_colors.lookup_color(color))
+        except Exception:
+            raise ColorMapError(f"{where}: unknown color {color!r}")
+    if isinstance(color, (list, tuple)) and len(color) == 3:
+        try:
+            rgb = tuple(float(v) for v in color)
+        except (TypeError, ValueError):
+            rgb = None
+        if rgb is not None and all(0.0 <= v <= 1.0 for v in rgb):
+            return rgb
+    raise ColorMapError(f"{where}: a color is a name, a '#rrggbb' string or "
+                        f"a list [r, g, b] of numbers in 0..1, not {color!r}")
+
+
+def _check_positions(xs, where):
+    """Check that the positions `xs` go from 0 to 1 without decreasing."""
+    xs = np.asarray(xs, dtype=float)
+    if xs[0] != 0.0 or xs[-1] != 1.0 or np.any(np.diff(xs) < 0):
+        raise ColorMapError(f"{where}: positions must go from 0 to 1, "
+                            "without decreasing")
+
+
+def _channel_rows(points, where):
+    """The ``(x, y0, y1)`` rows of a channel given as a list of ``[x, y]``
+    or ``[x, y0, y1]`` points.
+    """
+    if not isinstance(points, (list, tuple)) or len(points) < 2:
+        raise ColorMapError(f"{where}: needs a list of at least 2 points")
+    rows = []
+    for pt in points:
+        ok = isinstance(pt, (list, tuple)) and len(pt) in (2, 3)
+        if ok:
+            try:
+                vals = [float(v) for v in pt]
+            except (TypeError, ValueError):
+                ok = False
+        if not ok or not all(0.0 <= v <= 1.0 for v in vals):
+            raise ColorMapError(f"{where}: a point is [x, y] or [x, y0, y1], "
+                                f"of numbers in 0..1, not {pt!r}")
+        rows.append(vals if len(vals) == 3 else [vals[0], vals[1], vals[1]])
+    rows = np.asarray(rows, dtype=float)
+    _check_positions(rows[:, 0], where)
+    return rows
+
+
+def dict_to_cmap(dct, where='color map'):
+    """Make a :class:`ColorMap` from a dict, as read from a YAML color map
+    file.
+
+    The dict has a ``name`` and either a list of ``colors`` (spread evenly
+    and interpolated; at the positions given by ``nodes``; or shown as bands
+    of the same width with ``interpolate: False``), or ``red``, ``green``
+    and ``blue`` lists of ``[x, y]`` (or ``[x, y0, y1]``) points.  It may
+    also have a ``description``.  `where` is used in error messages.
+
+    Raises :class:`ColorMapError` if the dict is not a valid color map.
+    """
+    if not isinstance(dct, dict):
+        raise ColorMapError(f"{where}: a color map is a mapping, not "
+                            f"{type(dct).__name__}")
+    allowed = {'name', 'description', 'colors', 'nodes', 'interpolate',
+               'red', 'green', 'blue'}
+    unknown = sorted(str(k) for k in set(dct) - allowed)
+    if len(unknown) > 0:
+        raise ColorMapError(f"{where}: unknown key(s): {', '.join(unknown)}")
+    name = dct.get('name', None)
+    if not isinstance(name, str) or len(name.strip()) == 0:
+        raise ColorMapError(f"{where}: needs a 'name'")
+    name = name.strip()
+    where = f"{where} ({name!r})"
+
+    channels = [key for key in ('red', 'green', 'blue') if key in dct]
+    if 'colors' in dct:
+        if len(channels) > 0:
+            raise ColorMapError(f"{where}: give either 'colors' or 'red', "
+                                "'green' and 'blue', not both")
+        clst = dct['colors']
+        if not isinstance(clst, (list, tuple)) or len(clst) < 2:
+            raise ColorMapError(f"{where}: 'colors' needs a list of at least "
+                                "2 colors")
+        clst = [_to_rgb(c, where) for c in clst]
+        interpolate = dct.get('interpolate', True)
+        if not isinstance(interpolate, bool):
+            raise ColorMapError(f"{where}: 'interpolate' is true or false")
+        nodes = dct.get('nodes', None)
+        if not interpolate:
+            if nodes is not None:
+                raise ColorMapError(f"{where}: 'nodes' needs interpolation")
+            return ColorMap.from_function(name, _Bands(clst))
+        if nodes is None:
+            nodes = np.linspace(0.0, 1.0, len(clst))
+        else:
+            try:
+                nodes = [float(v) for v in nodes]
+            except (TypeError, ValueError):
+                raise ColorMapError(f"{where}: 'nodes' is a list of numbers")
+            if len(nodes) != len(clst):
+                raise ColorMapError(f"{where}: needs as many 'nodes' as "
+                                    "'colors'")
+            _check_positions(nodes, where)
+        rgb = np.asarray(clst, dtype=float)
+        chans = [np.column_stack([nodes, rgb[:, c], rgb[:, c]])
+                 for c in range(3)]
+        return ColorMap.from_function(name, _PiecewiseLinear(*chans))
+
+    if len(channels) == 0:
+        raise ColorMapError(f"{where}: needs 'colors', or 'red', 'green' "
+                            "and 'blue'")
+    if len(channels) < 3:
+        raise ColorMapError(f"{where}: needs all of 'red', 'green' and "
+                            "'blue'")
+    for key in ('nodes', 'interpolate'):
+        if key in dct:
+            raise ColorMapError(f"{where}: {key!r} goes with 'colors'")
+    chans = [_channel_rows(dct[key], f"{where}, {key!r}")
+             for key in ('red', 'green', 'blue')]
+    return ColorMap.from_function(name, _PiecewiseLinear(*chans))
+
+
+def _read_yaml_cmaps(path):
+    """The color maps of the YAML file `path`: a list of color maps, or a
+    single one."""
+    try:
+        with open(path, 'r', encoding='utf-8') as in_f:
+            data = yaml.safe_load(in_f)
+    except yaml.YAMLError as e:
+        raise ColorMapError(f"{path}: not valid YAML: {e}")
+    if data is None:
+        return []
+    if isinstance(data, dict):
+        data = [data]
+    if not isinstance(data, list):
+        raise ColorMapError(f"{path}: needs a color map, or a list of them")
+    res = [dict_to_cmap(dct, where=f"{path}, color map {i + 1}")
+           for i, dct in enumerate(data)]
+    names = [cm.name for cm in res]
+    dups = sorted(set(n for n in names if names.count(n) > 1))
+    if len(dups) > 0:
+        raise ColorMapError(f"{path}: color map(s) defined more than once: "
+                            f"{', '.join(dups)}")
+    return res
+
+
+def _read_sao_cmap(path):
+    """The color map of the SAOImageDS9 ".sao" file `path`: control points
+    ``(x, y)`` for each of red, green and blue."""
+    text = pathlib.Path(path).read_text(encoding='utf-8', errors='replace')
+    # drop the comments
+    text = '\n'.join(line.split('#', 1)[0] for line in text.splitlines())
+    number = r'[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?'
+    pair = re.compile(r'\(\s*(' + number + r')\s*,\s*(' + number + r')\s*\)')
+    sections = re.split(r'\b(RED|GREEN|BLUE)\s*:', text, flags=re.IGNORECASE)
+    points = {}
+    for key, body in zip(sections[1::2], sections[2::2]):
+        points[key.lower()] = [[float(x), float(y)]
+                               for x, y in pair.findall(body)]
+    missing = [key for key in ('red', 'green', 'blue') if key not in points]
+    if len(missing) > 0:
+        raise ColorMapError(f"{path}: not a DS9 .sao file (no "
+                            f"{', '.join(k.upper() + ':' for k in missing)})")
+    for key, pts in points.items():
+        if len(pts) == 0:
+            raise ColorMapError(f"{path}: no points for {key.upper()}")
+        # as DS9 does, the first and last values hold to the ends
+        if pts[0][0] > 0.0:
+            pts.insert(0, [0.0, pts[0][1]])
+        if pts[-1][0] < 1.0:
+            pts.append([1.0, pts[-1][1]])
+    name = pathlib.Path(path).stem
+    chans = [_channel_rows(points[key], f"{path}, {key.upper()}")
+             for key in ('red', 'green', 'blue')]
+    return [ColorMap.from_function(name, _PiecewiseLinear(*chans))]
+
+
+def _read_lut_cmap(path):
+    """The color map of the SAOImageDS9 ".lut" file `path`: a line
+    ``r g b`` for each color, with values in 0..1 (or 0..255)."""
+    rows = []
+    text = pathlib.Path(path).read_text(encoding='utf-8', errors='replace')
+    for lineno, line in enumerate(text.splitlines(), start=1):
+        line = line.split('#', 1)[0].strip()
+        if len(line) == 0:
+            continue
+        try:
+            vals = [float(v) for v in line.replace(',', ' ').split()]
+        except ValueError:
+            vals = []
+        if len(vals) != 3:
+            raise ColorMapError(f"{path}, line {lineno}: needs 'r g b'")
+        rows.append(vals)
+    if len(rows) < 2:
+        raise ColorMapError(f"{path}: needs at least 2 colors")
+    clst = np.asarray(rows, dtype=float)
+    if np.any(clst < 0):
+        raise ColorMapError(f"{path}: colors can't be negative")
+    if np.any(clst > 1):
+        # (some LUT files have values from 0 to 255)
+        if np.any(clst > 255):
+            raise ColorMapError(f"{path}: colors are in 0..1 (or 0..255)")
+        clst = clst / 255.0
+    return [ColorMap(pathlib.Path(path).stem, clst)]
+
+
+def read_cmaps(path):
+    """Read the color maps of the file `path`, without adding them.
+
+    The format comes from the file name suffix: ``.yml`` or ``.yaml`` (one
+    or more color maps; see :func:`dict_to_cmap`), or the SAOImageDS9
+    ``.sao`` or ``.lut`` formats (one color map, named after the file).
+
+    Returns a list of :class:`ColorMap`.  Raises :class:`ColorMapError` if
+    the file is not valid (nothing in it is returned then).
+    """
+    suffix = pathlib.Path(path).suffix.lower()
+    if suffix in ('.yml', '.yaml'):
+        return _read_yaml_cmaps(path)
+    if suffix == '.sao':
+        return _read_sao_cmap(path)
+    if suffix == '.lut':
+        return _read_lut_cmap(path)
+    raise ColorMapError(f"{path}: don't know the format of a {suffix!r} "
+                        "file (it may be one of "
+                        f"{', '.join(known_file_suffixes)})")
+
+
+def load_cmaps(path):
+    """Add the color maps of the file `path` (see :func:`read_cmaps`).
+
+    A color map with the name of one that is already there replaces it.
+    Returns the names of the color maps that were added.  Raises
+    :class:`ColorMapError` if the file is not valid (nothing in it is added
+    then).
+    """
+    res = read_cmaps(path)
+    for cm in res:
+        register_cmap(cm)
+    return [cm.name for cm in res]
+
+
+def load_cmaps_dir(dirpath, logger=None):
+    """Add the color maps of all the color map files in the folder
+    `dirpath` (see :func:`read_cmaps`), in the order of their names.
+
+    A file that is not valid is skipped, with an error logged to `logger`
+    (or a warning, without a logger).  Returns the names of the color maps
+    that were added; nothing is done if there is no such folder.
+    """
+    dirpath = pathlib.Path(dirpath)
+    if not dirpath.is_dir():
+        return []
+    names = []
+    for path in sorted(dirpath.iterdir()):
+        if path.suffix.lower() not in known_file_suffixes or not path.is_file():
+            continue
+        try:
+            res = read_cmaps(path)
+        except Exception as e:
+            msg = f"skipped color map file: {e}"
+            if logger is not None:
+                logger.error(msg)
+            else:
+                warnings.warn(msg)
+            continue
+        for cm in res:
+            if cm.name in cmaps and logger is not None:
+                logger.info(f"color map '{cm.name}' from {path} replaces "
+                            "the one that was there")
+            register_cmap(cm)
+            names.append(cm.name)
+    return names
 
 
 # Add colormaps from this file

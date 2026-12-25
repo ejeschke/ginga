@@ -1,5 +1,7 @@
 """Unit Tests for the cmap.py functions"""
 
+import re
+
 import numpy as np
 import pytest
 
@@ -199,3 +201,219 @@ class TestDS9Colormaps:
         assert len(np.unique(cm.get_colors(4096), axis=0)) > 256
 
 # END
+
+
+class TestColorMapFiles:
+    """Color maps read from files (YAML, and the DS9 .sao and .lut
+    formats)."""
+
+    def _write(self, tmp_path, fname, text):
+        path = tmp_path / fname
+        path.write_text(text)
+        return path
+
+    def _colors(self, cm, n=11):
+        return cm.get_colors(n)
+
+    def test_yaml_several_maps(self, tmp_path):
+        path = self._write(tmp_path, 'maps.yml', """
+- name: evenly
+  colors: [black, '#ff0000', [1.0, 1.0, 1.0]]
+- name: at_nodes
+  nodes: [0.0, 0.8, 1.0]
+  colors: [black, red, white]
+- name: bands
+  colors: [red, green, blue, white]
+  interpolate: false
+- name: channels
+  description: a jump in red at 0.5
+  red: [[0, 0], [0.5, 0, 1], [1, 1]]
+  green: [[0, 0], [1, 1]]
+  blue: [[0, 1], [1, 0]]
+""")
+        cms = {cm.name: cm for cm in ginga.cmap.read_cmaps(path)}
+        assert sorted(cms) == ['at_nodes', 'bands', 'channels', 'evenly'], \
+            "every color map of the file should be read"
+
+        x = np.linspace(0, 1, 5)
+        ev = cms['evenly'].get_colors(5)
+        assert np.allclose(ev[:, 0], [0, 0.5, 1, 1, 1]), \
+            "colors without nodes should be spread evenly and interpolated"
+        assert np.allclose(ev[:, 1], [0, 0, 0, 0.5, 1])
+
+        an = cms['at_nodes'].get_colors(11)
+        assert np.isclose(an[8, 0], 1.0) and np.isclose(an[4, 0], 0.5), \
+            "colors should be at their nodes, interpolated between them"
+
+        bd = cms['bands'].get_colors(8)
+        expected = [(1, 0, 0)] * 2 + [(0, 1, 0)] * 2 + [(0, 0, 1)] * 2 + \
+            [(1, 1, 1)] * 2
+        assert np.allclose(bd, expected, atol=0.01), \
+            "interpolate: false should show the colors as equal bands"
+
+        ch = cms['channels']
+        vals = ch.get_colors(1001)
+        assert np.isclose(vals[499, 0], 0.0, atol=0.01) and \
+            np.isclose(vals[501, 0], 1.0, atol=0.01), \
+            "[x, y0, y1] should make a jump from y0 to y1 at x"
+        assert np.allclose(ch.get_colors(5)[:, 2], 1 - x), \
+            "a channel should interpolate between its points"
+        assert np.allclose(ch.clst[0], (0, 0, 1)) and \
+            len(ch.clst) == ginga.cmap.min_cmap_len, \
+            "a color map from a file should have the usual clst"
+
+    def test_yaml_single_map(self, tmp_path):
+        path = self._write(tmp_path, 'one.yaml',
+                           "name: one\ncolors: [black, white]\n")
+        assert [cm.name for cm in ginga.cmap.read_cmaps(path)] == ['one'], \
+            "a file can hold just one color map, as a mapping"
+
+    @pytest.mark.parametrize('text, msg', [
+        ("- colors: [black, white]", "needs a 'name'"),
+        ("- name: a\n  colors: [black]", "at least 2 colors"),
+        ("- name: a\n  colors: [black, nosuchcolor]", "unknown color"),
+        ("- name: a\n  colors: [black, [2, 0, 0]]", "numbers in 0..1"),
+        ("- name: a\n  colors: [black, white]\n  nodes: [0, 0.5]",
+         "positions must go from 0 to 1"),
+        ("- name: a\n  colors: [black, white]\n  nodes: [0]",
+         "as many 'nodes'"),
+        ("- name: a\n  colors: [black, white]\n  nodes: [0, 1]\n"
+         "  interpolate: false", "'nodes' needs interpolation"),
+        ("- name: a\n  red: [[0, 0], [1, 1]]", "all of 'red'"),
+        ("- name: a\n  red: [[0, 0], [1, 1]]\n  green: [[0, 0], [1, 1]]\n"
+         "  blue: [[0, 1], [0.6, 0], [0.4, 1], [1, 1]]", "without decreasing"),
+        ("- name: a\n  colours: [black, white]", "unknown key(s): colours"),
+        ("- name: a\n  colors: [black, white]\n- name: a\n"
+         "  colors: [white, black]", "more than once"),
+        ("- name: a\n  colors: [black, white\n", "not valid YAML"),
+        ("just text", "needs a color map"),
+    ])
+    def test_yaml_errors(self, tmp_path, text, msg):
+        path = self._write(tmp_path, 'bad.yml', text)
+        with pytest.raises(ginga.cmap.ColorMapError, match=re.escape(msg)):
+            ginga.cmap.read_cmaps(path)
+
+    def test_ds9_sao(self, tmp_path):
+        # DS9's "heat", as DS9 writes it
+        path = self._write(tmp_path, 'myheat.sao', """\
+# SAOimage color table
+PSEUDOCOLOR
+RED:
+(0.0,0.0)(0.34,1.0)(1.0,1.0)
+GREEN:
+(0.0,0.0)(1.0,1.0)
+BLUE:
+(0.0,0.0)(0.65,0.0)(0.98,1.0)(1.0,1.0)
+""")
+        (cm,) = ginga.cmap.read_cmaps(path)
+        assert cm.name == 'myheat', "a .sao map should be named after its file"
+        assert np.allclose(cm.get_colors(256), ginga.cmap.get_cmap(
+            'heat').get_colors(256), atol=1e-6), \
+            "DS9's heat read from a .sao file should match ginga's heat"
+
+    def test_ds9_sao_points_held_to_ends(self, tmp_path):
+        path = self._write(tmp_path, 'part.sao',
+                           "RED:\n(0.2,0.5)(0.8,1)\nGREEN:\n(0,0)(1,1)\n"
+                           "BLUE:\n(0,0)(1,0)\n")
+        (cm,) = ginga.cmap.read_cmaps(path)
+        red = cm.get_colors(11)[:, 0]
+        assert np.isclose(red[0], 0.5) and np.isclose(red[-1], 1.0), \
+            "as in DS9, the end values of a channel should hold to 0 and 1"
+
+    def test_ds9_sao_error(self, tmp_path):
+        path = self._write(tmp_path, 'bad.sao', "RED:\n(0,0)(1,1)\n")
+        with pytest.raises(ginga.cmap.ColorMapError, match='GREEN'):
+            ginga.cmap.read_cmaps(path)
+
+    def test_ds9_lut(self, tmp_path):
+        path = self._write(tmp_path, 'mylut.lut',
+                           "0.0 0.0 0.0\n0.5 0.25 1.0\n1.0 1.0 1.0\n")
+        (cm,) = ginga.cmap.read_cmaps(path)
+        assert cm.name == 'mylut', "a .lut map should be named after its file"
+        assert np.allclose(cm.get_colors(3), [[0, 0, 0], [0.5, 0.25, 1],
+                                              [1, 1, 1]]), \
+            "the colors of a .lut file should be read"
+
+        path = self._write(tmp_path, 'bytes.lut', "0 0 0\n255 128 0\n")
+        (cm,) = ginga.cmap.read_cmaps(path)
+        assert np.allclose(cm.get_colors(2)[1], (1, 128 / 255, 0)), \
+            "a .lut with values to 255 should be scaled to 0..1"
+
+        path = self._write(tmp_path, 'bad.lut', "0 0 0\n1 1\n")
+        with pytest.raises(ginga.cmap.ColorMapError, match='line 2'):
+            ginga.cmap.read_cmaps(path)
+
+    def test_load_cmaps_dir(self, tmp_path):
+        d = tmp_path / 'colormaps'
+        d.mkdir()
+        self._write(d, 'a.yml', "- name: test_user_a\n  colors: [red, blue]\n"
+                    "- name: test_user_b\n  colors: [blue, red]\n")
+        self._write(d, 'b.lut', "0 0 0\n1 1 1\n")
+        self._write(d, 'c.yml', "- name: test_user_c\n  colors: [red]\n")
+        self._write(d, 'notes.txt', "not a color map")
+        try:
+            with pytest.warns(UserWarning, match='c.yml'):
+                names = ginga.cmap.load_cmaps_dir(d)
+            assert names == ['test_user_a', 'test_user_b', 'b'], \
+                "the valid files should be loaded, in the order of their names"
+            assert all(ginga.cmap.has_cmap(n) for n in names), \
+                "the loaded color maps should be added"
+            assert not ginga.cmap.has_cmap('test_user_c'), \
+                "a file that isn't valid should be skipped"
+            assert 'test_user_a' in ginga.cmap.get_names()
+        finally:
+            for name in ('test_user_a', 'test_user_b', 'b'):
+                ginga.cmap.cmaps.pop(name, None)
+
+        assert ginga.cmap.load_cmaps_dir(tmp_path / 'nosuchdir') == [], \
+            "a missing folder should add nothing"
+
+    def test_load_cmaps_replaces(self, tmp_path):
+        path = self._write(tmp_path, 'gray.yml',
+                           "name: test_replace\ncolors: [red, blue]\n")
+        ginga.cmap.add_cmap('test_replace', [(0, 0, 0), (1, 1, 1)])
+        try:
+            assert ginga.cmap.load_cmaps(path) == ['test_replace']
+            assert np.allclose(ginga.cmap.get_cmap('test_replace').clst[0],
+                               (1, 0, 0)), \
+                "a loaded color map should replace one of the same name"
+        finally:
+            ginga.cmap.cmaps.pop('test_replace', None)
+
+    def test_unknown_suffix(self, tmp_path):
+        path = self._write(tmp_path, 'map.json', "{}")
+        with pytest.raises(ginga.cmap.ColorMapError, match='format'):
+            ginga.cmap.read_cmaps(path)
+
+
+def test_missing_cmap_falls_back_to_gray():
+    from ginga.misc import Settings, log
+    from ginga.RGBMap import RGBMapper
+    logger = log.get_logger('test', null=True)
+    settings = Settings.SettingGroup(logger=logger)
+    settings.set(color_map='no_such_color_map')
+    rgbmap = RGBMapper(logger, settings=settings)
+    assert rgbmap.get_cmap().name == 'gray', \
+        "a missing color map (e.g. in saved preferences) should fall " \
+        "back to gray"
+
+
+def test_rv_adds_user_cmaps(tmp_path):
+    # what the reference viewer does at startup (no GUI toolkit needed)
+    from ginga.misc import log
+    from ginga.rv.main import add_user_cmaps
+    cmap_dir = tmp_path / 'colormaps'
+    cmap_dir.mkdir()
+    (cmap_dir / 'mine.yml').write_text(
+        "name: test_rv_user\ncolors: [red, blue]\n")
+    try:
+        names = add_user_cmaps(str(tmp_path), log.get_logger('test', null=True))
+        assert names == ['test_rv_user'] and \
+            ginga.cmap.has_cmap('test_rv_user'), \
+            "the color maps in the colormaps folder of the configuration " \
+            "folder should be added"
+    finally:
+        ginga.cmap.cmaps.pop('test_rv_user', None)
+    assert add_user_cmaps(str(tmp_path / 'nosuch'),
+                          log.get_logger('test', null=True)) == [], \
+        "without a colormaps folder nothing should be added"

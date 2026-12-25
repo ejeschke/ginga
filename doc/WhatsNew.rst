@@ -4,6 +4,18 @@ What's New
 
 since 7.8.0 (unreleased)
 ========================
+- The reference viewer adds the user's own color maps, from files in the
+  ``colormaps`` folder of its configuration directory (usually
+  ``$HOME/.ginga/colormaps``), when it starts (#320).  A YAML file
+  (``.yml`` or ``.yaml``) can hold several color maps, each given as a
+  list of colors (interpolated, at given positions, or as bands) or as
+  control points for red, green and blue; SAOImageDS9 ``.sao`` and
+  ``.lut`` files can be used as they are.  See "Adding your own color
+  maps" in the manual.  Programs that use Ginga can do the same with the
+  new ``ginga.cmap.load_cmaps()`` and ``load_cmaps_dir()``.
+- A viewer set to a color map that doesn't exist (e.g. from saved
+  preferences, after the color map's file was removed) now uses ``gray``,
+  with a warning; it was left without a color map.
 - ``TabWidget`` and ``MDIWidget`` have a new ``closable`` option, in all
   the backends (Qt, Gtk3, Gtk4 and pg): with it, each tab (or MDI
   window) has a close button, which makes the ``page-close`` callback;

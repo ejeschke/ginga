@@ -247,6 +247,12 @@ class RGBMapper(Callback.Callbacks):
         self.t_.set(color_map=cmap_name)
 
     def color_map_set_cb(self, setting, cmap_name):
+        if not mod_cmap.has_cmap(cmap_name):
+            # e.g. a user's color map that is in saved preferences, but
+            # whose file has been removed
+            self.logger.warning(f"no color map named '{cmap_name}': "
+                                "using 'gray'")
+            cmap_name = 'gray'
         cm = mod_cmap.get_cmap(cmap_name)
         self.set_cmap(cm, callback=True)
 

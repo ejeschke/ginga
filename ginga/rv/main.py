@@ -24,6 +24,7 @@ import yaml
 # Local application imports
 from ginga.misc.Bunch import Bunch
 from ginga.misc import Task, ModuleManager, Settings, log
+from ginga import cmap
 import ginga.version as version
 import ginga.toolkit as ginga_toolkit
 from ginga.util import paths, rgb_cms, compat, loader, grc
@@ -42,7 +43,22 @@ logging.captureWarnings(True)
 if sys.platform == 'emscripten':
     logging.lastResort = logging.NullHandler()
 
-__all__ = ['ReferenceViewer']
+__all__ = ['ReferenceViewer', 'add_user_cmaps']
+
+
+def add_user_cmaps(basedir, logger):
+    """Add the user's color maps, from the files in the ``colormaps``
+    folder of the configuration folder `basedir` (see
+    :func:`ginga.cmap.load_cmaps_dir`).
+
+    Returns the names of the color maps that were added.
+    """
+    cmap_dir = os.path.join(basedir, 'colormaps')
+    names = cmap.load_cmaps_dir(cmap_dir, logger=logger)
+    if len(names) > 0:
+        logger.info(f"added color maps from {cmap_dir}: {', '.join(names)}")
+    return names
+
 
 default_layout = ['seq', {},
                    ['vbox', dict(name='top', width=1400, height=700),  # noqa
@@ -514,11 +530,14 @@ class ReferenceViewer:
         if self.settings.get('useMatplotlibColormaps', False):
             # Add matplotlib color maps if matplotlib is installed
             try:
-                from ginga import cmap
                 cmap.add_matplotlib_cmaps(fail_on_import_error=False)
             except Exception as e:
                 self.logger.warning(
                     "failed to load matplotlib colormaps: %s" % (str(e)))
+
+        # Add the user's color maps (after the others, so that they can
+        # replace one of the same name)
+        add_user_cmaps(self.basedir, self.logger)
 
         # Set a working RGB ICC profile if user has one
         working_profile = self.settings.get('icc_working_profile', None)

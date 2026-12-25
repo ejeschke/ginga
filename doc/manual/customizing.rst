@@ -409,6 +409,88 @@ use:
   (Example: ``channel_prefix = "FITS"``)
 
 
+.. _sec-custom-colormaps:
+
+==========================
+Adding your own color maps
+==========================
+
+The reference viewer adds the color maps it finds in the ``colormaps``
+folder of the configuration directory (``$HOME/.ginga/colormaps``, unless
+it is changed with ``$GINGA_HOME`` or ``--basedir``) when it starts.  They
+are then listed with the other color maps, e.g. by the ``ColorMapPicker``
+plugin, and can be chosen for a channel like any other.
+
+The folder can hold any number of files, which are read in the order of
+their names.  The format of a file is given by the suffix of its name:
+
+* ``.yml`` or ``.yaml``: one or more color maps, in the format described
+  below.
+* ``.sao``: an SAOImageDS9 color map, of control points for each of red,
+  green and blue.
+* ``.lut``: an SAOImageDS9 lookup table, of a line ``r g b`` for each
+  color, with values from 0 to 1 (or from 0 to 255).
+
+A ``.sao`` or ``.lut`` color map is named after its file: ``mymap.sao``
+adds the color map ``mymap``.  Other files in the folder are ignored.  A
+color map that has the name of one that is already there (e.g. one of
+the built-in color maps) replaces it.  A file with an error in it is
+skipped, with an error in the log saying what is wrong.
+
+The YAML format
+---------------
+
+A YAML file has a list of color maps; a file with just one color map can
+also hold it on its own, without the list.  Each color map has a
+``name`` and is given in one of these ways (they are the ones of the
+``matplotlib`` color maps, see `Creating Colormaps in Matplotlib
+<https://matplotlib.org/stable/users/explain/colors/colormap-manipulation.html>`_)::
+
+    # a list of colors, evenly spread, interpolated between them
+    - name: sunset
+      colors: [black, '#7a0177', [1.0, 0.5, 0.0], white]
+
+    # colors at the positions given by "nodes"
+    - name: fire
+      nodes: [0.0, 0.3, 0.7, 1.0]
+      colors: [black, red, yellow, white]
+
+    # colors shown as bands of the same width (like matplotlib's
+    # ListedColormap), e.g. a palette of a few colors
+    - name: five_bands
+      colors: ['#5B1A18', '#FD6467', '#C7A9B7', '#F1BB7B', '#D67236']
+      interpolate: false
+
+    # control points for each of red, green and blue
+    - name: my_heat
+      description: like the "heat" color map
+      red:   [[0, 0], [0.34, 1], [1, 1]]
+      green: [[0, 0], [1, 1]]
+      blue:  [[0, 0], [0.65, 0], [0.98, 1], [1, 1]]
+
+* A color is a name (e.g. ``red``, ``darkorange``), a ``'#rrggbb'``
+  string, or a list ``[r, g, b]`` of numbers from 0 to 1.  (A string
+  that starts with ``#`` must be quoted in YAML.)
+* A list of colors needs at least two colors.  ``nodes``, if given, has
+  a position from 0 to 1 for each color: it starts at 0, ends at 1 and
+  never decreases.
+* Each of ``red``, ``green`` and ``blue`` is a list of points ``[x, y]``,
+  with ``x`` and ``y`` from 0 to 1, and ``x`` going from 0 to 1 without
+  decreasing.  The value goes linearly from each point to the next.  A
+  point can also be ``[x, y0, y1]``: the value then jumps at ``x``, from
+  ``y0`` to ``y1`` (as in the ``segmentdata`` of matplotlib's
+  ``LinearSegmentedColormap``).
+* ``description`` is optional, for your own notes.
+
+If a channel was set to a color map that is no longer there (e.g. its
+file was removed), it uses ``gray`` instead, with a warning in the log.
+
+Programs that use Ginga can add color maps from files with
+``ginga.cmap.load_cmaps(path)`` or ``ginga.cmap.load_cmaps_dir(dirpath)``.
+A ``matplotlib`` color map can be added with
+``ginga.cmap.add_matplotlib_cmap(cm, name=name)``, e.g. in the
+``pre_gui_config()`` function of a ``ginga_config`` file (see below).
+
 ====================================
 Exploring the example custom layouts
 ====================================

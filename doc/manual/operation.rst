@@ -317,7 +317,7 @@ color map.  Press Esc to exit cmap mode.
 
   Setting a new color map will cancel the color map inversion. Some color maps are available in both regular and inverted forms. If selecting an already inverted (aka "reversed") color map it is not necessary to explicitly invert it.
 
-While many color maps are available built in, users can also define their own color maps or use matplotlib color maps, if the ``matplotlib`` package is installed.
+While many color maps are available built in, users can also define their own color maps (see :ref:`sec-custom-colormaps`) or use matplotlib color maps, if the ``matplotlib`` package is installed.
 
 ``[RV]`` The ``ColorMapPicker`` global plugin is useful you to visualize all of the colormaps and apply one to the currently active channel viewer.
 
