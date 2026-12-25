@@ -57,10 +57,21 @@ See the README.md for a description of the Ginga package.
   Use "self-inflicted hazard" instead of "footgun"
   etc.
 
-- When adding documentation that has translations in the repo, don't
-  forget to add the translation strings and appropriate translations
-  for *all* the supported languages, unless you need to break up the
-  work, in which case, ask me
+- When adding or changing documentation that has translations in the repo,
+  don't forget to add the translation strings and appropriate translations
+  for *all* the supported languages (the folders in `ginga/locale`, other
+  than `en`), unless you need to break up the work, in which case, ask me.
+  This includes:
+  - UI strings (`_tr(...)`, `N_(...)` and `build_info()` captions): the
+    `.po` files in `ginga/locale/<lang>/LC_MESSAGES/`
+  - plugin and mode docstrings, which are shown in the Help and the manual:
+    each has a translated copy in
+    `ginga/locale/<lang>/docs/plugins/<PluginName>.rst` or
+    `ginga/locale/<lang>/docs/modes/<ModeName>.rst`; when you change one of
+    these docstrings, update the copy in every language too
+  - inline help blurbs (`localize.get_message()`):
+    `ginga/locale/<lang>/docs/messages/<key>.rst`
+  See doc/dev_manual/internationalization.rst for details.
 
 - All functions and classes (except for some unit tests) should include
   docstrings that explain their purpose, input parameters, and outputs.
