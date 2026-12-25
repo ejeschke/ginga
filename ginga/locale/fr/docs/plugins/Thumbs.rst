@@ -9,9 +9,17 @@ visualisées depuis le démarrage du programme.
 **Utilisation**
 
 Par défaut, les ``Thumbs`` apparaissent dans l'historique de visualisation
-chronologique, avec les images les plus récentes en bas et les plus anciennes en
-haut.  Le tri peut être rendu alphanumérique par un paramètre dans le fichier de
-configuration « plugin_Thumbs.cfg ».
+chronologique, avec les images les plus récentes en bas et les plus anciennes
+en haut.  Le tri peut être rendu alphanumérique en définissant « sort_order » à
+'alpha' dans le fichier de configuration « plugin_Thumbs.cfg » : les vignettes
+sont alors triées par canal, puis par nom d'image dans un canal.  Avec
+« sort_order » à None (la valeur par défaut), elles sont dans l'ordre dans
+lequel les images ont été chargées.
+
+.. note:: Le paramètre « Sort Order » d'un canal (dans ``Preferences``, sous
+          les paramètres « General ») ne change pas l'ordre de ``Thumbs`` : il
+          définit l'ordre dans lequel le canal parcourt ses images (par exemple
+          avec les touches ou boutons « flèche » haut/bas).
 
 Cliquer sur une vignette vous amène directement à cette image dans le canal
 associé.  Survoler une vignette avec le curseur affichera une infobulle

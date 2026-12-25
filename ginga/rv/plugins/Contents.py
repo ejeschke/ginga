@@ -12,8 +12,16 @@ metadata from the image.
 
 **Usage**
 
+The images are grouped by channel.  Within a channel, they are sorted by
+the column whose heading shows the sort arrow -- at first, by name.
 Click on a column heading to sort the table by that column;
 Click again to sort the other way.
+
+.. note:: The "Sort Order" setting of a channel (in ``Preferences``,
+          under the "General" settings) does not change the order of
+          ``Contents``: it sets the order in which the channel steps
+          through its images (e.g. with the up/down "arrow" keys or
+          buttons).
 
 .. note:: The columns and their values are drawn from the FITS header,
           if applicable.

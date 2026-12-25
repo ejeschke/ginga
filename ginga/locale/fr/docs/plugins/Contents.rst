@@ -10,8 +10,16 @@ métadonnées configurables de l'image.
 
 **Utilisation**
 
+Les images sont regroupées par canal.  Dans un canal, elles sont triées selon
+la colonne dont l'en-tête affiche la flèche de tri -- au départ, par nom.
+
 Cliquez sur un en-tête de colonne pour trier la table selon cette colonne ;
 cliquez à nouveau pour trier dans l'autre sens.
+
+.. note:: Le paramètre « Sort Order » d'un canal (dans ``Preferences``, sous
+          les paramètres « General ») ne change pas l'ordre de ``Contents`` :
+          il définit l'ordre dans lequel le canal parcourt ses images (par
+          exemple avec les touches ou boutons « flèche » haut/bas).
 
 .. note:: Les colonnes et leurs valeurs sont tirées de l'en-tête FITS, le cas
           échéant.  Ceci peut être personnalisé en définissant le paramètre

@@ -11,8 +11,15 @@ imágenes vistas desde que se inició el programa.
 De forma predeterminada, las ``Thumbs`` aparecen en el historial de
 visualización cronológico, con las imágenes más nuevas en la parte inferior y
 las más antiguas en la parte superior.  La ordenación se puede hacer
-alfanumérica mediante un ajuste en el archivo de configuración
-«plugin_Thumbs.cfg».
+alfanumérica asignando «sort_order» a 'alpha' en el archivo de configuración
+«plugin_Thumbs.cfg»: las miniaturas se ordenan entonces por canal y, dentro de
+un canal, por nombre de imagen.  Con «sort_order» en None (el valor
+predeterminado) aparecen en el orden en que se cargaron las imágenes.
+
+.. note:: El ajuste «Sort Order» de un canal (en ``Preferences``, bajo los
+          ajustes «General») no cambia el orden de ``Thumbs``: establece el
+          orden en que el canal recorre sus imágenes (por ejemplo, con las
+          teclas o botones de «flecha» arriba/abajo).
 
 Hacer clic en una miniatura le lleva directamente a esa imagen en el canal
 asociado.  Pasar el cursor sobre una miniatura mostrará una información sobre

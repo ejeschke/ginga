@@ -10,8 +10,17 @@ konfigurierbare Metadaten aus dem Bild an.
 
 **Verwendung**
 
+Die Bilder sind nach Kanal gruppiert.  Innerhalb eines Kanals sind sie nach der
+Spalte sortiert, deren Überschrift den Sortierpfeil zeigt -- anfangs nach Name.
+
 Klicken Sie auf eine Spaltenüberschrift, um die Tabelle nach dieser Spalte zu
 sortieren; klicken Sie erneut, um in die andere Richtung zu sortieren.
+
+.. note:: Die Einstellung „Sort Order“ eines Kanals (im Plugin ``Preferences``,
+          unter den „General“-Einstellungen) ändert die Reihenfolge von
+          ``Contents`` nicht: Sie legt fest, in welcher Reihenfolge der Kanal
+          seine Bilder durchläuft (z. B. mit den
+          Aufwärts-/Abwärts-„Pfeil“-Tasten oder -Schaltflächen).
 
 .. note:: Die Spalten und ihre Werte werden gegebenenfalls aus dem FITS-Header
           bezogen.  Dies kann durch Setzen des Parameters „columns“ in der

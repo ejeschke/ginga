@@ -10,8 +10,17 @@ metadati configurabili dell'immagine.
 
 **Uso**
 
+Le immagini sono raggruppate per canale.  All'interno di un canale, sono
+ordinate secondo la colonna la cui intestazione mostra la freccia di
+ordinamento -- all'inizio, per nome.
+
 Fai clic su un'intestazione di colonna per ordinare la tabella secondo quella
 colonna; fai clic di nuovo per ordinare nell'altro senso.
+
+.. note:: L'impostazione « Sort Order » di un canale (in ``Preferences``, sotto
+          le impostazioni « General ») non cambia l'ordine di ``Contents``:
+          stabilisce l'ordine in cui il canale scorre le sue immagini (ad
+          esempio con i tasti o pulsanti « freccia » su/giù).
 
 .. note:: Le colonne e i loro valori sono tratti dall'intestazione FITS, se
           applicabile.  Questo può essere personalizzato impostando il parametro

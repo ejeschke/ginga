@@ -10,10 +10,19 @@ the program was started.
 
 **Usage**
 
-By default, ``Thumbs`` appear in cronological viewing history,
+By default, ``Thumbs`` appear in chronological viewing history,
 with the newest images at the bottom and the oldest at the top.
-The sorting can be made alphanumeric by a setting in the
-"plugin_Thumbs.cfg" configuration file.
+The sorting can be made alphanumeric by setting "sort_order" to
+'alpha' in the "plugin_Thumbs.cfg" configuration file: the thumbs are
+then sorted by channel, and by image name within a channel.  With
+"sort_order" set to None (the default) they are in the order in which
+the images were loaded.
+
+.. note:: The "Sort Order" setting of a channel (in ``Preferences``,
+          under the "General" settings) does not change the order of
+          ``Thumbs``: it sets the order in which the channel steps
+          through its images (e.g. with the up/down "arrow" keys or
+          buttons).
 
 Clicking on a thumbnail navigates you directly to that image in the
 associated channel.  Hovering the cursor over a thumbnail will show a

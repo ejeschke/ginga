@@ -4,6 +4,10 @@ What's New
 
 since 7.8.0 (unreleased)
 ========================
+- The help for the ``Contents`` and ``Thumbs`` plugins now explains how
+  their images are sorted, and that the "Sort Order" setting of a channel
+  doesn't change it (it sets the order in which the channel steps through
+  its images) (#295).
 - The reference viewer adds the user's own color maps, from files in the
   ``colormaps`` folder of its configuration directory (usually
   ``$HOME/.ginga/colormaps``), when it starts (#320).  A YAML file

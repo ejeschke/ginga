@@ -8,10 +8,19 @@ Programmstart betrachteten Bilder.
 
 **Verwendung**
 
-Standardmäßig erscheinen die ``Thumbs`` in chronologischer Betrachtungshistorie,
-mit den neuesten Bildern unten und den ältesten oben.  Die Sortierung kann durch
-eine Einstellung in der Konfigurationsdatei „plugin_Thumbs.cfg“ alphanumerisch
-gemacht werden.
+Standardmäßig erscheinen die ``Thumbs`` in chronologischer
+Betrachtungshistorie, mit den neuesten Bildern unten und den ältesten oben.
+Die Sortierung kann alphanumerisch gemacht werden, indem „sort_order“ in der
+Konfigurationsdatei „plugin_Thumbs.cfg“ auf 'alpha' gesetzt wird: Die
+Vorschaubilder sind dann nach Kanal und innerhalb eines Kanals nach Bildname
+sortiert.  Mit „sort_order“ auf None (der Standard) erscheinen sie in der
+Reihenfolge, in der die Bilder geladen wurden.
+
+.. note:: Die Einstellung „Sort Order“ eines Kanals (im Plugin ``Preferences``,
+          unter den „General“-Einstellungen) ändert die Reihenfolge von
+          ``Thumbs`` nicht: Sie legt fest, in welcher Reihenfolge der Kanal
+          seine Bilder durchläuft (z. B. mit den
+          Aufwärts-/Abwärts-„Pfeil“-Tasten oder -Schaltflächen).
 
 Ein Klick auf ein Miniaturbild navigiert Sie direkt zu diesem Bild im
 zugehörigen Kanal.  Das Bewegen des Cursors über ein Miniaturbild zeigt einen

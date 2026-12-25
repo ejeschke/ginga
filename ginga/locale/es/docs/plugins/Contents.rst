@@ -10,8 +10,17 @@ algunos metadatos configurables de la imagen.
 
 **Uso**
 
+Las imágenes se agrupan por canal.  Dentro de un canal, se ordenan por la
+columna cuyo encabezado muestra la flecha de ordenación; al principio, por
+nombre.
+
 Haga clic en el encabezado de una columna para ordenar la tabla por esa columna;
 haga clic de nuevo para ordenar en sentido contrario.
+
+.. note:: El ajuste «Sort Order» de un canal (en ``Preferences``, bajo los
+          ajustes «General») no cambia el orden de ``Contents``: establece el
+          orden en que el canal recorre sus imágenes (por ejemplo, con las
+          teclas o botones de «flecha» arriba/abajo).
 
 .. note:: Las columnas y sus valores se toman de la cabecera FITS, si procede.
           Esto se puede personalizar estableciendo el parámetro «columns» en el
