@@ -56,9 +56,16 @@ class SettingsTest(GingaPlugin.GlobalPlugin):
             results['fallback_num_images'] = \\
                 channel.fitsimage.get_settings()['numImages']
 
-            # a plot viewer takes its settings from its own section
-            plot = channel.get_viewer('Ginga Plot')
-            results['plot_bg'] = plot.get_settings()['plot_bg']
+            # a plot viewer takes its settings from its own section (it
+            # needs matplotlib)
+            try:
+                import matplotlib  # noqa: F401
+                results['have_mpl'] = True
+            except ImportError:
+                results['have_mpl'] = False
+            if results['have_mpl']:
+                plot = channel.get_viewer('Ginga Plot')
+                results['plot_bg'] = plot.get_settings()['plot_bg']
 
             # a new channel copies the settings of the "Image" channel
             b = self.fv.add_channel('B')
@@ -150,12 +157,17 @@ def test_old_file_read(results):
         "the channel should use the number of images of the older file"
     assert results['switchnew'] is False, \
         "the channel should use the 'switchnew' of the older file"
-    assert results['plot_bg'] == 'black', \
-        "the plot viewer should use the 'plot_bg' of the older file"
+    if results['have_mpl']:
+        assert results['plot_bg'] == 'black', \
+            "the plot viewer should use the 'plot_bg' of the older file"
 
 
 def test_sections_made(results):
-    for name in ('channel', 'ginga_image', 'ginga_plot'):
+    # (the plot viewer, which needs matplotlib, is made only with it)
+    names = ['channel', 'ginga_image']
+    if results['have_mpl']:
+        names.append('ginga_plot')
+    for name in names:
         assert name in results['sections'], \
             f"the channel's settings should have a {name!r} section"
 
@@ -183,11 +195,16 @@ def test_saved_in_new_format(results):
         "the channel's settings should be saved in its section"
     assert sections['ginga_image']['color_map'] == 'heat', \
         "the image viewer's settings should be saved in its section"
-    assert sections['ginga_plot']['plot_bg'] == 'black', \
-        "the plot viewer's settings should be saved in its section"
-    assert top == {'unknown_key': [[True], [None]]}, \
-        "only the setting that no part of the channel uses should stay at " \
-        "the top"
+    expected_top = {'unknown_key': [[True], [None]]}
+    if results['have_mpl']:
+        assert sections['ginga_plot']['plot_bg'] == 'black', \
+            "the plot viewer's settings should be saved in its section"
+    else:
+        # (no plot viewer was made to take it over)
+        expected_top['plot_bg'] = 'black'
+    assert top == expected_top, \
+        "only the settings that no part of the channel uses should stay " \
+        "at the top"
 
 
 def test_mixed_old_and_new_files(results):
