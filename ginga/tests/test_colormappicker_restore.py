@@ -59,7 +59,7 @@ class RestoreTest(GingaPlugin.GlobalPlugin):
 
     def run(self):
         try:
-            for chname, cm in (('A', 'gray'), ('B', 'heat'), ('C', 'cool')):
+            for chname, cm in (('A', 'gray'), ('B', 'heat'), ('C', 'smooth')):
                 channel = self.fv.add_channel(chname)
                 channel.fitsimage.set_color_map(cm)
             self.fv.update_pending()
@@ -70,7 +70,7 @@ class RestoreTest(GingaPlugin.GlobalPlugin):
             self.fv.update_pending()
             pl = self.fv.gpmon.get_plugin('ColorMapPicker[G]')
             self.pick(pl, 'rainbow')
-            self.pick(pl, 'jet')
+            self.pick(pl, 'stairs8')
             self.fv.change_channel('B')
             self.pick(pl, 'rainbow')
             self.step('picked')
@@ -86,7 +86,7 @@ class RestoreTest(GingaPlugin.GlobalPlugin):
 
             # started again: the color maps then are restored
             self.fv.stop_global_plugin('ColorMapPicker[G]')
-            self.fv.get_channel('A').fitsimage.set_color_map('jet')
+            self.fv.get_channel('A').fitsimage.set_color_map('stairs8')
             self.fv.change_channel('A')
             self.fv.start_global_plugin('ColorMapPicker[G]')
             self.fv.update_pending()
@@ -96,7 +96,7 @@ class RestoreTest(GingaPlugin.GlobalPlugin):
             self.fv.stop_global_plugin('ColorMapPicker[G]')
 
             # local, in channel B (whichever channel is active)
-            self.fv.get_channel('B').fitsimage.set_color_map('cool')
+            self.fv.get_channel('B').fitsimage.set_color_map('smooth')
             self.fv.start_local_plugin('B', 'ColorMapPicker', None)
             self.fv.update_pending()
             pl = self.fv.get_channel('B').opmon.get_plugin('ColorMapPicker')
@@ -146,29 +146,29 @@ def results(tmp_path_factory):
 
 
 def test_global_restore(results):
-    assert results['picked'] == dict(A='jet', B='rainbow', C='cool'), \
+    assert results['picked'] == dict(A='stairs8', B='rainbow', C='smooth'), \
         "clicking a bar sets the color map of the active channel: %s" % (
             results['picked'],)
-    assert results['restored A'] == dict(A='gray', B='rainbow', C='cool'), \
+    assert results['restored A'] == dict(A='gray', B='rainbow', C='smooth'), \
         "Restore sets the active channel back to the color map it had " \
         "when the plugin was started: %s" % (results['restored A'],)
-    assert results['restored B'] == dict(A='gray', B='heat', C='cool'), \
+    assert results['restored B'] == dict(A='gray', B='heat', C='smooth'), \
         "and another channel back to the one it had before the plugin " \
         "first changed it: %s" % (results['restored B'],)
-    assert results['restored C'] == dict(A='gray', B='heat', C='cool'), \
+    assert results['restored C'] == dict(A='gray', B='heat', C='smooth'), \
         "Restore leaves a channel the plugin hasn't changed: %s" % (
             results['restored C'],)
 
 
 def test_restore_after_restart(results):
-    assert results['restarted']['A'] == 'jet', \
+    assert results['restarted']['A'] == 'stairs8', \
         "a plugin started again restores the color map in use then: %s" % (
             results['restarted'],)
 
 
 def test_local_restore(results):
-    assert results['local picked'] == dict(A='jet', B='heat', C='cool'), \
+    assert results['local picked'] == dict(A='stairs8', B='heat', C='smooth'), \
         "the local plugin sets the color map of its own channel: %s" % (
             results['local picked'],)
-    assert results['local restored']['B'] == 'cool', \
+    assert results['local restored']['B'] == 'smooth', \
         "and restores it: %s" % (results['local restored'],)
