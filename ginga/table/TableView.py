@@ -204,6 +204,9 @@ class TableViewBase(ViewerBase):
 
     vname = 'Ginga Table'
     vtypes = [AstroTable.AstroTable]
+    # the section of a channel's settings that holds the settings of this
+    # viewer (see `ginga.misc.Settings.SettingGroup.get_section`)
+    settings_section = 'ginga_table'
 
     @classmethod
     def viewable(cls, dataobj):

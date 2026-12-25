@@ -70,7 +70,7 @@ class Colorbar(GingaPlugin.GlobalPlugin):
         self.gui_up = True
 
     def add_channel_cb(self, viewer, channel):
-        settings = channel.settings
+        settings = channel.settings.get_section('ginga_image')
         settings.get_setting('cuts').add_callback(
             'set', self.change_range_cb, channel.fitsimage)
 

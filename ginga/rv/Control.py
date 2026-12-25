@@ -1357,18 +1357,23 @@ class GingaShell(GenericShell):
                 # caller wants us to share settings with another viewer
                 settings_share.share_settings(settings, keylist=share_keylist)
 
-            # Make sure these preferences are at least defined
+            # Make sure these preferences are at least defined (the
+            # settings of the channel itself are in its "channel" section)
+            ch_settings = settings.get_section('channel')
             if num_images is None:
-                num_images = settings.get('numImages',
-                                          self.settings.get('numImages', 1))
-            memory_limit = settings.get(
+                num_images = ch_settings.get('numImages',
+                                             self.settings.get('numImages', 1))
+            memory_limit = ch_settings.get(
                 'memoryLimitMB', self.settings.get('memoryLimitMB', 0))
-            settings.set_defaults(switchnew=True, numImages=num_images,
-                                  memoryLimitMB=memory_limit,
-                                  raisenew=True, genthumb=True,
-                                  renderer=self.settings.get('renderer', None),
-                                  focus_indicator=False,
-                                  sort_order='loadtime')
+            ch_settings.set_defaults(switchnew=True, numImages=num_images,
+                                     memoryLimitMB=memory_limit,
+                                     raisenew=True, genthumb=True,
+                                     focus_indicator=False,
+                                     sort_order='loadtime')
+            img_settings = settings.get_section(
+                Viewers.CanvasView.settings_section)
+            img_settings.set_defaults(
+                renderer=self.settings.get('renderer', None))
 
             self.logger.debug("Adding channel '%s'" % (chname))
             channel = Channel(chname, self, datasrc=None,
@@ -1768,8 +1773,12 @@ class GingaShell(GenericShell):
         """
         stk_w = channel.widget
 
-        viewer = vinfo.vclass(logger=self.logger,
-                              settings=channel.settings)
+        # the viewer has a section of the channel's settings of its own
+        section = getattr(vinfo.vclass, 'settings_section', None)
+        settings = channel.settings
+        if section is not None:
+            settings = settings.get_section(section)
+        viewer = vinfo.vclass(logger=self.logger, settings=settings)
         if getattr(viewer, 'needs_scrolledview', False):
             si = Viewers.ScrolledView(viewer)
             scr_val = 'on'
@@ -1839,6 +1848,8 @@ class GingaShell(GenericShell):
         return fi
 
     def add_viewer(self, name, settings, workspace=None):
+        # the image viewer has a section of the channel's settings
+        settings = settings.get_section(Viewers.CanvasView.settings_section)
 
         vbox = Widgets.VBox()
         vbox.set_border_width(1)

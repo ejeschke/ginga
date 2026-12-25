@@ -64,6 +64,9 @@ class ImageViewBase(ViewerBase):
 
     vname = 'Ginga Image'
     vtypes = [BaseImage.BaseImage]
+    # the section of a channel's settings that holds the settings of this
+    # viewer (see `ginga.misc.Settings.SettingGroup.get_section`)
+    settings_section = 'ginga_image'
 
     @classmethod
     def viewable(cls, dataobj):

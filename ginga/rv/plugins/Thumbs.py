@@ -341,7 +341,7 @@ class Thumbs(GingaPlugin.GlobalPlugin):
         channels in the Ginga shell.
         """
         channel = self.fv.get_channel(chname)
-        genthumb = channel.settings.get('genthumb', True)
+        genthumb = channel.channel_settings.get('genthumb', True)
         if not genthumb or image.get('nothumb', False):
             return False
 
@@ -393,7 +393,7 @@ class Thumbs(GingaPlugin.GlobalPlugin):
         NOTE: in the case where image data is loaded into the channel, BOTH
         `add_image_cb` and `add_image_info_cb` will be called.
         """
-        genthumb = channel.settings.get('genthumb', True)
+        genthumb = channel.channel_settings.get('genthumb', True)
         if not genthumb or info.get('nothumb', False):
             return False
 
@@ -740,7 +740,7 @@ class Thumbs(GingaPlugin.GlobalPlugin):
             new_highlight = set([])
 
         nothumb = (image.get('nothumb', False) or
-                   not channel.settings.get('genthumb', True))
+                   not channel.channel_settings.get('genthumb', True))
 
         with self.thumblock:
             #if not self.have_thumbnail(channel.fitsimage, image):
@@ -843,7 +843,7 @@ class Thumbs(GingaPlugin.GlobalPlugin):
         """
         # image is flagged not to make a thumbnail?
         nothumb = (image.get('nothumb', False) or
-                   not channel.settings.get('genthumb', True))
+                   not channel.channel_settings.get('genthumb', True))
         if nothumb:
             return
 

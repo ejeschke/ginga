@@ -239,10 +239,11 @@ class Info_Ginga_Image(Info_Common):
                                                           self.autozoom_cb)
         fitssettings.get_setting('autocenter').add_callback('set',
                                                             self.autocenter_cb)
-        fitssettings.get_setting('switchnew').add_callback('set',
-                                                           self.follow_cb)
-        fitssettings.get_setting('raisenew').add_callback('set',
-                                                          self.raise_cb)
+        ch_settings = self.channel.channel_settings
+        ch_settings.get_setting('switchnew').add_callback('set',
+                                                          self.follow_cb)
+        ch_settings.get_setting('raisenew').add_callback('set',
+                                                         self.raise_cb)
 
         container.add_widget(sw, stretch=1)
         self.gui_up = True
@@ -345,12 +346,12 @@ class Info_Ginga_Image(Info_Common):
     def set_follow_cb(self, w, tf):
         if not self.gui_up:
             return
-        self.fitsimage.get_settings().set(switchnew=tf)
+        self.channel.channel_settings.set(switchnew=tf)
 
     def set_raise_cb(self, w, tf):
         if not self.gui_up:
             return
-        self.fitsimage.get_settings().set(raisenew=tf)
+        self.channel.channel_settings.set(raisenew=tf)
 
     # LOGIC
 
@@ -381,8 +382,9 @@ class Info_Ginga_Image(Info_Common):
             option = choice[option]
         index = self.autocenter_options.index(option)
         self.w.center_new.set_index(index)
-        self.w.follow_new.set_state(t_['switchnew'])
-        self.w.raise_new.set_state(t_['raisenew'])
+        ch_settings = self.channel.channel_settings
+        self.w.follow_new.set_state(ch_settings['switchnew'])
+        self.w.raise_new.set_state(ch_settings['raisenew'])
 
         # Set color distribution indicator
         name = t_['color_algorithm']

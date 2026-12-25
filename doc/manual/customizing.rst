@@ -33,7 +33,21 @@ effects of the parameters can be found in
 
 The config files that end in ``.cfg`` use a stripped down Pythonic
 format consisting of comments, blank lines and ``keyword = value`` pairs,
-where values are specified using Python literal syntax.
+where values are specified using Python literal syntax.  A value can go
+on over several lines (e.g. a long list).  A file can be divided into
+sections, each starting with a heading line of its name in square
+brackets, as in TOML (e.g. ``[ginga_image]``); the settings before the
+first heading are those of the file as a whole.
+
+When Ginga saves a config file that it has read (e.g. with the "Save"
+button of the "Preferences" plugin), it keeps the comments and the order
+of the file: each setting keeps the comment lines above it, and the text
+of its value as you wrote it, unless the value has changed (a changed
+value is written on one line).  The settings that aren't in the file yet
+are added at the end of their section, and new sections at the end of
+the file.  A comment can also follow a value on its line (e.g.
+``zoom_rate = 1.4  # a comment``), but it is kept only while the value
+doesn't change.
 
 General Config Files
 --------------------
@@ -89,6 +103,51 @@ the "Image" channel and use the "Save" button, other channels will
 inherit them.  You can also manually copy the example file from
 ``.../ginga/examples/configs/channel_Image.cfg`` to your configuration
 area and edit it if you prefer.
+
+The settings of a channel are in sections:
+
+* ``[channel]``: the settings of the channel itself, e.g. the number of
+  images it keeps in memory (``numImages``), its ``sort_order``, and
+  whether it shows (``switchnew``) and makes thumbnails of
+  (``genthumb``) the images added to it.
+* ``[ginga_image]``: the settings of its image viewer, e.g. the color
+  map, the cut levels and the zoom.
+* ``[ginga_plot]`` and ``[ginga_table]``: the settings of its plot and
+  table viewers (which a channel makes when it is first given a plot or
+  a table).
+
+For example::
+
+    [channel]
+    numImages = 10
+    sort_order = 'alpha'
+
+    [ginga_image]
+    color_map = 'heat'
+    autocuts = 'override'
+
+    [ginga_table]
+    color_alternate_rows = True
+
+Files saved by older versions of Ginga have all the settings at the top,
+without headings.  They are still read: each setting goes to the
+section of the part of the channel that uses it, and the file is saved
+with the sections the next time it is saved (e.g. with the "Save"
+button of "Preferences").  Each setting moves to its section with the
+comment lines above it (a comment heading a group of settings goes with
+the first of them).  A setting that no part of the channel uses stays at
+the top.  Older versions of Ginga can't read a file with
+sections.
+
+.. note:: For plugin writers: the settings of a channel are
+          ``channel.settings`` (`~ginga.misc.Settings.SettingGroup`);
+          ``channel.channel_settings`` is its ``[channel]`` section, and
+          ``viewer.get_settings()`` the section of a viewer (named by
+          the ``settings_section`` attribute of its class).  A setting
+          that a section doesn't have is still looked for in the other
+          sections, so code that gets (or sets) e.g. ``numImages`` from
+          the settings of the image viewer keeps working, but it should
+          use the section the setting is in.
 
 .. _sec-workspaceconfig:
 

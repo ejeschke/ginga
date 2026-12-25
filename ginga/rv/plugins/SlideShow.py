@@ -101,7 +101,7 @@ class SlideShow(LocalPlugin):
         self.thumb_width = 180
         self.tg = self.get_thumb_generator()
         self.tg.name = 'slideshow-thumb-generator'
-        self._genthumb = fitsimage.get_settings().get('genthumb', True)
+        self._genthumb = True
 
         self.cover = self.dc.Polygon([(0, 0), (0, 0), (0, 0), (0, 0)],
                                      fill=True, fillcolor='brown',
@@ -425,7 +425,7 @@ class SlideShow(LocalPlugin):
 
         # record state of creating thumbnails for this channel
         # and turn it off
-        t_ = self.fitsimage.get_settings()
+        t_ = self.channel.channel_settings
         self._genthumb = t_.get('genthumb', True)
         t_.set(genthumb=False)
 
@@ -447,7 +447,7 @@ class SlideShow(LocalPlugin):
         p_canvas = self.fitsimage.get_canvas()
         if self.canvas in p_canvas:
             p_canvas.delete_object_by_tag('slideshow')
-        t_ = self.fitsimage.get_settings()
+        t_ = self.channel.channel_settings
         t_.set(genthumb=self._genthumb)
         self.fv.show_status('')
 

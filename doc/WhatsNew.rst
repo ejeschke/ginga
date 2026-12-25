@@ -4,6 +4,21 @@ What's New
 
 since 7.8.0 (unreleased)
 ========================
+- The settings files (``.cfg``) can be divided into sections, with TOML
+  style headings (e.g. ``[ginga_image]``).  The settings of a channel
+  (``channel_<NAME>.cfg``) are now in sections: ``[channel]`` for those
+  of the channel itself (e.g. ``numImages``), and ``[ginga_image]``,
+  ``[ginga_plot]`` and ``[ginga_table]`` for those of each of its
+  viewers.  Older files, without sections, are still read, and are saved
+  with the sections; Ginga versions before this one can't read the new
+  files.  For plugins, ``Channel.channel_settings`` is the ``[channel]``
+  section, and a viewer's settings are its own section; a setting not
+  found in a section is looked for in the other sections, so that older
+  code keeps working.  See "Channel Config Files" in the manual.
+- Saving a settings file that was read (e.g. with the "Save" button of
+  ``Preferences``) now keeps its comments and the order of its settings,
+  and the text of each value that hasn't changed; the settings were
+  written sorted, without the comments.
 - The help for the ``Contents`` and ``Thumbs`` plugins now explains how
   their images are sorted, and that the "Sort Order" setting of a channel
   doesn't change it (it sets the order in which the channel steps through

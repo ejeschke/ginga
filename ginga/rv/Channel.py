@@ -27,7 +27,10 @@ class Channel(Callback.Callbacks):
         for the Ginga Reference Viewer.
 
     settings : `~ginga.misc.Settings.SettingGroup`
-        Channel settings.
+        All the settings of the channel (those saved in its preferences
+        file).  The settings of the channel itself are in its "channel"
+        section (`channel_settings`); each viewer has a section of its own
+        (e.g. "ginga_image").
 
     datasrc : `~ginga.misc.Datasrc.Datasrc`
         Data cache.
@@ -39,6 +42,8 @@ class Channel(Callback.Callbacks):
         self.logger = fv.logger
         self.fv = fv
         self.settings = settings
+        # the settings of the channel itself (e.g. numImages)
+        self.channel_settings = settings.get_section('channel')
         self.logger = fv.logger
 
         # CHANNEL ATTRIBUTES
@@ -55,9 +60,9 @@ class Channel(Callback.Callbacks):
         self.viewer_dict = {}
         # the most memory (MB) the data objects in memory may use; 0 means
         # no limit
-        self.settings.add_defaults(memoryLimitMB=0)
+        self.channel_settings.add_defaults(memoryLimitMB=0)
         if datasrc is None:
-            num_images = self.settings.get('numImages', 1)
+            num_images = self.channel_settings.get('numImages', 1)
             datasrc = Datasrc.Datasrc(num_images)
         if datasrc.eject_cb is None:
             # find out when a data object is dropped from memory
@@ -66,7 +71,7 @@ class Channel(Callback.Callbacks):
             datasrc.size_fn = self._memory_use
         datasrc.set_max_bytes(self._memory_limit_bytes())
         self.datasrc = datasrc
-        self.settings.get_setting('memoryLimitMB').add_callback(
+        self.channel_settings.get_setting('memoryLimitMB').add_callback(
             'set', self._memory_limit_changed_ext_cb)
         self.cursor = -1
         self.history = []
@@ -75,7 +80,7 @@ class Channel(Callback.Callbacks):
         self.extdata = Bunch.Bunch()
 
         self._configure_sort()
-        self.settings.get_setting('sort_order').add_callback(
+        self.channel_settings.get_setting('sort_order').add_callback(
             'set', self._sort_changed_ext_cb)
 
     def connect_viewer(self, viewer):
@@ -195,7 +200,7 @@ class Channel(Callback.Callbacks):
     def _memory_limit_bytes(self):
         """Return the memory limit of this channel in bytes (0: no
         limit)."""
-        limit_mb = self.settings.get('memoryLimitMB', 0)
+        limit_mb = self.channel_settings.get('memoryLimitMB', 0)
         if limit_mb is None or limit_mb <= 0:
             return 0
         return int(limit_mb * 1024 * 1024)
@@ -458,11 +463,11 @@ class Channel(Callback.Callbacks):
             return
 
         # switch to current image?
-        if self.settings['switchnew']:
+        if self.channel_settings['switchnew']:
             self.logger.debug("switching to new image '%s'" % (curname))
             self.switch_image(image)
 
-        if self.settings['raisenew']:
+        if self.channel_settings['raisenew']:
             channel = self.fv.get_current_channel()
             if channel != self:
                 self.fv.change_channel(self.name)
@@ -839,7 +844,7 @@ class Channel(Callback.Callbacks):
     def _configure_sort(self):
         self.hist_sort = lambda info: info.time_added
         # set sorting function
-        sort_order = self.settings.get('sort_order', 'loadtime')
+        sort_order = self.channel_settings.get('sort_order', 'loadtime')
         if sort_order == 'alpha':
             # sort history alphabetically
             self.hist_sort = lambda info: info.name

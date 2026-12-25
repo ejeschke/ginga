@@ -579,7 +579,9 @@ class Preferences(GingaPlugin.LocalPlugin):
         self.settings.add_defaults(orientation=None)
         self.settings.load(onError='silent')
 
+        # the settings of the image viewer, and those of the channel itself
         self.t_ = self.fitsimage.get_settings()
+        self.ch_ = self.channel.channel_settings
         self.autocuts_cache = {}
         self.gui_up = False
 
@@ -604,9 +606,11 @@ class Preferences(GingaPlugin.LocalPlugin):
             'set', self.autocenter_changed_ext_cb)
         self.t_.get_setting('autocuts').add_callback(
             'set', self.autocuts_changed_ext_cb)
-        for key in ['switchnew', 'raisenew', 'genthumb', 'auto_orient']:
-            self.t_.get_setting(key).add_callback(
+        for key in ['switchnew', 'raisenew', 'genthumb']:
+            self.ch_.get_setting(key).add_callback(
                 'set', self.set_chprefs_ext_cb)
+        self.t_.get_setting('auto_orient').add_callback(
+            'set', self.set_chprefs_ext_cb)
 
         for key in ['pan']:
             self.t_.get_setting(key).add_callback(
@@ -639,11 +643,11 @@ class Preferences(GingaPlugin.LocalPlugin):
         self.t_.setdefault('wcs_display', 'sexagesimal')
 
         # buffer len (number of images in memory)
-        self.t_.add_defaults(numImages=4)
-        self.t_.get_setting('numImages').add_callback('set', self.set_buflen_ext_cb)
+        self.ch_.add_defaults(numImages=4)
+        self.ch_.get_setting('numImages').add_callback('set', self.set_buflen_ext_cb)
         # memory limit (MB) of the images in memory; the channel applies it
-        self.t_.add_defaults(memoryLimitMB=0)
-        self.t_.get_setting('memoryLimitMB').add_callback(
+        self.ch_.add_defaults(memoryLimitMB=0)
+        self.ch_.get_setting('memoryLimitMB').add_callback(
             'set', self.set_memory_limit_ext_cb)
 
         self.icc_profiles = list(rgb_cms.get_profiles())
@@ -1072,13 +1076,13 @@ class Preferences(GingaPlugin.LocalPlugin):
         self.w.update(b)
 
         b.num_images.set_tooltip(_tr("Maximum number of in memory images in channel (0==unlimited)"))
-        num_images = self.t_.get('numImages', 0)
+        num_images = self.ch_.get('numImages', 0)
         self.w.num_images.set_text(str(num_images))
         self.w.num_images.add_callback('activated', self.set_buffer_cb)
 
         b.memory_limit.set_tooltip(_tr("Maximum memory used by the in memory images in channel, in MB (0==unlimited)"))
         self.w.memory_limit.set_text(
-            self._format_mb(self.t_.get('memoryLimitMB', 0)))
+            self._format_mb(self.ch_.get('memoryLimitMB', 0)))
         self.w.memory_limit.add_callback('activated',
                                          self.set_memory_limit_cb)
 
@@ -1087,7 +1091,7 @@ class Preferences(GingaPlugin.LocalPlugin):
         for name in self.sort_options:
             combobox.append_text(name)
             index += 1
-        option = self.t_.get('sort_order', 'loadtime')
+        option = self.ch_.get('sort_order', 'loadtime')
         index = self.sort_options.index(option)
         combobox.set_index(index)
         combobox.add_callback('activated', self.set_sort_cb)
@@ -1720,7 +1724,7 @@ class Preferences(GingaPlugin.LocalPlugin):
         self.w.color_depth.set_value(int(self.t_.get('color_depth', 8)))
 
     def set_buflen_ext_cb(self, setting, value):
-        num_images = self.t_['numImages']
+        num_images = self.ch_['numImages']
 
         # update the datasrc length
         chinfo = self.channel
@@ -1735,7 +1739,7 @@ class Preferences(GingaPlugin.LocalPlugin):
         """This callback is invoked when the user selects a new sort order
         from the preferences pane."""
         name = self.sort_options[index]
-        self.t_.set(sort_order=name)
+        self.ch_.set(sort_order=name)
 
     def set_scrollbars_cb(self, w, tf):
         """This callback is invoked when the user checks the 'Use Scrollbars'
@@ -1850,14 +1854,15 @@ class Preferences(GingaPlugin.LocalPlugin):
         raisenew = (self.w.raise_new.get_state() != 0)
         genthumb = (self.w.create_thumbnail.get_state() != 0)
         auto_orient = (self.w.auto_orient.get_state() != 0)
-        self.t_.set(switchnew=switchnew, raisenew=raisenew,
-                    genthumb=genthumb, auto_orient=auto_orient)
+        self.ch_.set(switchnew=switchnew, raisenew=raisenew,
+                     genthumb=genthumb)
+        self.t_.set(auto_orient=auto_orient)
 
     def set_chprefs_ext_cb(self, *args):
         if self.gui_up:
-            self.w.follow_new.set_state(self.t_['switchnew'])
-            self.w.raise_new.set_state(self.t_['raisenew'])
-            self.w.create_thumbnail.set_state(self.t_['genthumb'])
+            self.w.follow_new.set_state(self.ch_['switchnew'])
+            self.w.raise_new.set_state(self.ch_['raisenew'])
+            self.w.create_thumbnail.set_state(self.ch_['genthumb'])
             self.w.auto_orient.set_state(self.t_['auto_orient'])
 
     def set_profile_cb(self, *args):
@@ -1902,7 +1907,7 @@ class Preferences(GingaPlugin.LocalPlugin):
     def set_buffer_cb(self, *args):
         num_images = int(self.w.num_images.get_text())
         self.logger.debug("setting num images {0}".format(num_images))
-        self.t_.set(numImages=num_images)
+        self.ch_.set(numImages=num_images)
 
     @staticmethod
     def _format_mb(value):
@@ -1922,7 +1927,7 @@ class Preferences(GingaPlugin.LocalPlugin):
                     text))
             return
         self.logger.debug("setting memory limit {0} MB".format(limit_mb))
-        self.t_.set(memoryLimitMB=limit_mb)
+        self.ch_.set(memoryLimitMB=limit_mb)
 
     def set_memory_limit_ext_cb(self, setting, value):
         if not self.gui_up:
@@ -2046,16 +2051,17 @@ class Preferences(GingaPlugin.LocalPlugin):
             pass
 
         # misc settings
-        prefs.setdefault('switchnew', True)
-        self.w.follow_new.set_state(prefs['switchnew'])
-        prefs.setdefault('raisenew', True)
-        self.w.raise_new.set_state(prefs['raisenew'])
-        prefs.setdefault('genthumb', True)
-        self.w.create_thumbnail.set_state(prefs['genthumb'])
+        ch_prefs = self.ch_
+        ch_prefs.setdefault('switchnew', True)
+        self.w.follow_new.set_state(ch_prefs['switchnew'])
+        ch_prefs.setdefault('raisenew', True)
+        self.w.raise_new.set_state(ch_prefs['raisenew'])
+        ch_prefs.setdefault('genthumb', True)
+        self.w.create_thumbnail.set_state(ch_prefs['genthumb'])
         prefs.setdefault('auto_orient', True)
         self.w.auto_orient.set_state(prefs['auto_orient'])
 
-        num_images = prefs.get('numImages', 0)
+        num_images = ch_prefs.get('numImages', 0)
         self.w.num_images.set_text(str(num_images))
 
         # remember settings
@@ -2087,7 +2093,8 @@ class Preferences(GingaPlugin.LocalPlugin):
         self.w.reset_color_map.set_state(prefs['viewer_restore_color_map'])
 
     def save_preferences(self):
-        self.t_.save()
+        # (saves all the settings of the channel, with their sections)
+        self.channel.settings.save()
 
     def close(self):
         self.fv.stop_local_plugin(self.chname, str(self))

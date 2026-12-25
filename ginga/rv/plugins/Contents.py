@@ -305,7 +305,7 @@ class Contents(GingaPlugin.GlobalPlugin):
         if image is not None:
             channel = self.fv.get_channel(chname)
             nothumb = (image.get('nothumb', False) or
-                       not channel.settings.get('genthumb', True))
+                       not channel.channel_settings.get('genthumb', True))
             if nothumb:
                 return
 
@@ -342,7 +342,7 @@ class Contents(GingaPlugin.GlobalPlugin):
         """Almost the same as add_image_cb(), except that the image
         may not be loaded in memory.
         """
-        if not channel.settings.get('genthumb', True):
+        if not channel.channel_settings.get('genthumb', True):
             return
 
         chname = channel.name
@@ -397,7 +397,7 @@ class Contents(GingaPlugin.GlobalPlugin):
     def add_channel_cb(self, viewer, channel):
         """Called when a channel is added from the main interface.
         Parameter is a channel (a Channel object)."""
-        if not channel.settings.get('genthumb', True):
+        if not channel.channel_settings.get('genthumb', True):
             return
 
         chname = channel.name
@@ -422,7 +422,7 @@ class Contents(GingaPlugin.GlobalPlugin):
     def delete_channel_cb(self, viewer, channel):
         """Called when a channel is deleted from the main interface.
         Parameter is a channel (a Channel object)."""
-        if not channel.settings.get('genthumb', True):
+        if not channel.channel_settings.get('genthumb', True):
             return
 
         chname = channel.name
@@ -512,7 +512,7 @@ class Contents(GingaPlugin.GlobalPlugin):
 
     def redo(self, channel, image):
         """This method is called when an image is set in a channel."""
-        if not channel.settings.get('genthumb', True):
+        if not channel.channel_settings.get('genthumb', True):
             return
 
         imname = image.get('name', 'none')

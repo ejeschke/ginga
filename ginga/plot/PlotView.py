@@ -40,6 +40,9 @@ class PlotViewBase(ViewerBase):
 
     vname = 'Ginga Plot'
     vtypes = [Plotable]
+    # the section of a channel's settings that holds the settings of this
+    # viewer (see `ginga.misc.Settings.SettingGroup.get_section`)
+    settings_section = 'ginga_plot'
 
     @classmethod
     def viewable(cls, dataobj):
