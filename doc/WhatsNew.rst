@@ -4,6 +4,17 @@ What's New
 
 since 7.8.0 (unreleased)
 ========================
+- ``TabWidget`` and ``MDIWidget`` have a new ``closable`` option, in all
+  the backends (Qt, Gtk3, Gtk4 and pg): with it, each tab (or MDI
+  window) has a close button, which makes the ``page-close`` callback;
+  the application decides whether to remove the page.  It defaults to
+  ``False`` for ``TabWidget`` (whose tabs had no close buttons) and to
+  ``True`` for ``MDIWidget`` (whose windows had them).  The workspaces of
+  the reference viewer don't set it yet.
+- Fixed closing an MDI window of the pg backend closing it at once,
+  before the ``page-close`` callback could decide: e.g. cancelling the
+  "Really delete channel?" dialog left the channel without its window.
+  This needs the pgwidgets-js and pgwidgets-python releases after 0.5.1.
 - Fixed the ``Toolbar`` plugin, and the ``Info`` plugin (which is based
   on it), failing on each added channel when it was configured not to
   start (e.g. ``Info`` in the ``twofer`` and ``ds9ish`` example layouts):

@@ -575,3 +575,25 @@ def test_set_tab_title_box(app, sent):
     box.set_tab_title(child, 'Science')
     assert child.extdata.tab_title == 'Science', \
         "the child records its new title"
+
+
+# ----- closable TabWidget / MDIWidget ------------------------------
+
+def test_tab_and_mdi_closable_reach_the_browser(app, sent):
+    """Tabs have no close button unless asked for; MDI subwindows do."""
+    def _created_options(cls_name):
+        return [m['args'][0] for m in sent
+                if isinstance(m, dict) and
+                m.get('type') == 'create' and m.get('class') == cls_name]
+
+    del sent[:]
+    Widgets.TabWidget()
+    Widgets.TabWidget(closable=True)
+    Widgets.MDIWidget()
+    Widgets.MDIWidget(closable=False)
+    tabs = [opts['closable'] for opts in _created_options('TabWidget')]
+    mdis = [opts['closable'] for opts in _created_options('MDIWidget')]
+    assert tabs == [False, True], \
+        "TabWidget should default to closable=False and pass it on"
+    assert mdis == [True, False], \
+        "MDIWidget should default to closable=True and pass it on"

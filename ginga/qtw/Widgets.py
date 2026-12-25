@@ -3167,20 +3167,23 @@ class TabWidget(TabDnDMixin, ContainerBase):
         Tabs can be dragged out of the application to a new window
     group : int
         Tabs move only between TabWidgets of the same group
+    closable : bool
+        Tabs have a close button, which makes the 'page-close' callback
+        (the application decides whether to remove the page)
 
     See `ginga.gw.tab_dnd` for the callbacks and how detached tabs are
     handled.
     """
 
     def __init__(self, tabpos='top', reorderable=False, movable=False,
-                 detachable=False, group=0):
+                 detachable=False, group=0, closable=False):
         super(TabWidget, self).__init__()
 
         w = QtHelp.TabWidget()
         w.currentChanged.connect(self._cb_redirect)
         w.tabCloseRequested.connect(self._tab_close)
         w.setUsesScrollButtons(True)
-        # w.setTabsClosable(True)
+        w.setTabsClosable(closable)
         if reorderable:
             w.setMovable(True)
         self.widget = w
@@ -3418,7 +3421,22 @@ class StackWidget(ContainerBase):
 
 
 class MDIWidget(ContainerBase):
-    def __init__(self, tabpos='top', mode='mdi'):
+    """Multiple document interface container.
+
+    Parameters
+    ----------
+    tabpos : str
+        Position of the tabs in 'tabs' mode: 'top', 'bottom', 'left' or
+        'right'
+    mode : str
+        'mdi' (subwindows) or 'tabs'
+    closable : bool
+        Subwindows (and tabs) have a close button, which makes the
+        'page-close' callback (the application decides whether to remove
+        the page)
+    """
+
+    def __init__(self, tabpos='top', mode='mdi', closable=True):
         super(MDIWidget, self).__init__()
 
         w = QtGui.QMdiArea()
@@ -3431,10 +3449,11 @@ class MDIWidget(ContainerBase):
 
         # w.setSizePolicy(QtGui.QSizePolicy(QtGui.QSizePolicy.Expanding,
         #                                   QtGui.QSizePolicy.Expanding))
-        w.setTabsClosable(True)
+        w.setTabsClosable(closable)
         w.setTabsMovable(False)
         self.widget = w
         self.true_mdi = True
+        self.closable = closable
         self.cur_index = -1
 
         for name in ('page-switch', 'page-close'):
@@ -4112,6 +4131,24 @@ class MDIWindow(TopLevelMixin, WidgetBase):
         WidgetBase.__init__(self)
         self.parent = parent
         w = QtGui.QMdiSubWindow(parent.get_widget())
+        if not parent.closable:
+            # no close button, and no Close in the system menu
+            flags = (QtCore.Qt.WindowType.CustomizeWindowHint |
+                     QtCore.Qt.WindowType.WindowTitleHint |
+                     QtCore.Qt.WindowType.WindowSystemMenuHint |
+                     QtCore.Qt.WindowType.WindowMinMaxButtonsHint)
+            w.setWindowFlags(flags)
+            menu = w.systemMenu()
+            close_keys = QtHelp.QKeySequence.keyBindings(
+                QtHelp.QKeySequence.StandardKey.Close)
+            if menu is not None and len(close_keys) > 0:
+                for action in menu.actions():
+                    if action.shortcuts() == close_keys:
+                        menu.removeAction(action)
+                # (and the separator that was above it)
+                actions = menu.actions()
+                if len(actions) > 0 and actions[-1].isSeparator():
+                    menu.removeAction(actions[-1])
         # replace Qt logo from subwindow
         if iconpath is None:
             iconpath = app_icon_path
@@ -4146,8 +4183,7 @@ class MDIWindow(TopLevelMixin, WidgetBase):
         w.resizeEvent = lambda event: self._window_resized(event, w, child)
         w._moveEvent = w.moveEvent
         w.moveEvent = lambda event: self._window_moved(event, w, child)
-        w._closeEvent = w.closeEvent
-        w.closeEvent = lambda event: self._window_closed(event, w, child)
+        # (TopLevelMixin handles the close event: see _quit())
         # attach title to child
         child.extdata.tab_title = title
 
@@ -4185,13 +4221,12 @@ class MDIWindow(TopLevelMixin, WidgetBase):
         child.extdata.mdi_pos = (x, y)
         subwin._moveEvent(event)
 
-    def _window_closed(self, event, subwin, widget):
-        # let the application deal with this if desired in page-close
-        # callback
+    def _quit(self, event):
+        # let the application deal with this if desired in the
+        # page-close callback of the MDIWidget (made from our 'close')
         event.ignore()
-        # self.widget.removeSubWindow(subwin)
-
-        self.make_callback('close')
+        if self.parent.closable:
+            self.close()
 
 
 class TopLevel(TopLevelMixin, ContainerBase):

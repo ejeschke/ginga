@@ -330,7 +330,7 @@ class MultiDragDropTreeView(Gtk.TreeView):
 
 class MDISubWindow(Callback.Callbacks):
 
-    def __init__(self, widget, label, iconpath=None):
+    def __init__(self, widget, label, iconpath=None, closable=True):
         super(MDISubWindow, self).__init__()
 
         self.widget = widget
@@ -373,7 +373,8 @@ class MDISubWindow(Callback.Callbacks):
         minim.set_image(image)
         hbox.pack_start(minim, False, False, 0)
         hbox.pack_start(maxim, False, False, 0)
-        hbox.pack_start(close, False, False, 0)
+        if closable:
+            hbox.pack_start(close, False, False, 0)
 
         vbox.pack_start(hbox, False, False, 0)
         vbox.pack_start(widget, True, True, 4)

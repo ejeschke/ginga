@@ -2344,6 +2344,9 @@ class TabWidget(TabDnDMixin, ContainerBase):
         Tabs can be dragged out of the application to a new window
     group : int
         Tabs move only between TabWidgets of the same group
+    closable : bool
+        Tabs have a close button, which makes the 'page-close' callback
+        (the application decides whether to remove the page)
 
     See `ginga.gw.tab_dnd` for the callbacks and how detached tabs are
     handled.  Dragging tabs is done by Gtk.Notebook itself; we keep our
@@ -2354,10 +2357,13 @@ class TabWidget(TabDnDMixin, ContainerBase):
     cancelled.  Detaching works under X11 (e.g. ``GDK_BACKEND=x11``).
     """
 
+    close_icon = None
+
     def __init__(self, tabpos='top', reorderable=False, movable=False,
-                 detachable=False, group=0):
+                 detachable=False, group=0, closable=False):
         super(TabWidget, self).__init__()
 
+        self.closable = closable
         nb = GtkHelp.Notebook()
         nb.set_show_border(False)
         nb.set_scrollable(True)
@@ -2416,9 +2422,11 @@ class TabWidget(TabDnDMixin, ContainerBase):
             event, _widget_move_event = _widget_move_event, None
             already_here = nchild_w in self._get_native_children()
             if not already_here and event.child.get_widget() == nchild_w:
-                # Gtk moved a page here from another of our notebooks
+                # Gtk moved a page here from another of our notebooks:
+                # give it a tab label of ours (e.g. its close button
+                # closes it here)
                 child = event.child
-                self._setup_tab(child)
+                self._setup_tab(child, child.extdata.get('tab_title', ''))
                 self.adopt_tab(event.src_widget, child)
 
     def _tab_remove_cb(self, nbw, nchild_w, page_num):
@@ -2446,9 +2454,54 @@ class TabWidget(TabDnDMixin, ContainerBase):
     def _cb_select(self, widget, event, child):
         self.make_callback('page-switch', child)
 
-    def _setup_tab(self, child):
-        """Give the page of `child` our drag settings."""
+    def _tab_close_cb(self, button, child):
+        if child in self.children:
+            self.make_callback('page-close', child)
+
+    def _make_tab_label(self, child, title):
+        label = Gtk.Label(label=title)
+        if not self.closable:
+            return label
+        if TabWidget.close_icon is None:
+            iconpath = os.path.join(icondir, 'close.svg')
+            TabWidget.close_icon = GtkHelp.pixbuf_new_from_file_at_size(
+                iconpath, 16, 16)
+        button = Gtk.Button()
+        button.set_child(GtkHelp.picture_from_pixbuf(TabWidget.close_icon))
+        button.set_has_frame(False)
+        button.set_focus_on_click(False)
+        button.set_tooltip_text("Close")
+        button.connect('clicked', WeakSignalHandler(self._tab_close_cb),
+                       child)
+        hbox = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=2)
+        label.set_hexpand(True)
+        hbox.append(label)
+        hbox.append(button)
+        return hbox
+
+    def _get_tab_text(self, child):
+        """The Gtk.Label with the title on the tab of `child`, or None
+        if the tab doesn't have one.
+        """
+        tab_w = self.widget.get_tab_label(child.get_widget())
+        if isinstance(tab_w, Gtk.Label):
+            return tab_w
+        if isinstance(tab_w, Gtk.Box):
+            w = tab_w.get_first_child()
+            while w is not None:
+                if isinstance(w, Gtk.Label):
+                    return w
+                w = w.get_next_sibling()
+        return None
+
+    def _setup_tab(self, child, title=None):
+        """Give the page of `child` our drag settings and, if `title`
+        is given, a tab label of ours.
+        """
         child_w = child.get_widget()
+        if title is not None:
+            self.widget.set_tab_label(child_w,
+                                      self._make_tab_label(child, title))
         self.widget.set_tab_reorderable(child_w, self.reorderable)
         self.widget.set_tab_detachable(child_w, self.can_start_drag())
 
@@ -2458,8 +2511,8 @@ class TabWidget(TabDnDMixin, ContainerBase):
     def insert_widget(self, idx, child, title=''):
         self.add_ref(child)
         child_w = child.get_widget()
-        label = Gtk.Label(label=title)
-        self.widget.insert_page(child_w, label, idx)
+        self.widget.insert_page(child_w, self._make_tab_label(child, title),
+                                idx)
         self._setup_tab(child)
         # attach title to child
         child.extdata.tab_title = title
@@ -2518,12 +2571,11 @@ class TabWidget(TabDnDMixin, ContainerBase):
 
     def set_tab_title(self, child, title):
         if self.index_of(child) >= 0:
-            label = self.widget.get_tab_label(child.get_widget())
-            if isinstance(label, Gtk.Label):
+            label = self._get_tab_text(child)
+            if label is not None:
                 label.set_text(title)
             else:
-                self.widget.set_tab_label(child.get_widget(),
-                                          Gtk.Label(label=title))
+                self._setup_tab(child, title)
         child.extdata.tab_title = title
 
 
@@ -2538,12 +2590,25 @@ class StackWidget(TabWidget):
 
 
 class MDIWidget(ContainerBase):
+    """Multiple document interface container.
 
-    def __init__(self, tabpos='top', mode='tabs'):
+    Parameters
+    ----------
+    tabpos : str
+        (not used)
+    mode : str
+        (not used: always 'mdi')
+    closable : bool
+        Subwindows have a close button, which makes the 'page-close'
+        callback (the application decides whether to remove the page)
+    """
+
+    def __init__(self, tabpos='top', mode='tabs', closable=True):
         super(MDIWidget, self).__init__()
 
         self.mode = 'mdi'
         self.true_mdi = True
+        self.closable = closable
 
         self.mdi_w = GtkHelp.MDIWidget()
         self.widget = self.mdi_w.sw
@@ -2665,7 +2730,8 @@ class MDIWindow(WidgetBase):
         if iconpath is None:
             iconpath = app_icon_path
 
-        subwin = GtkHelp.MDISubWindow(child_w, label, iconpath=iconpath)
+        subwin = GtkHelp.MDISubWindow(child_w, label, iconpath=iconpath,
+                                      closable=parent.closable)
         self.widget = subwin
         # attach title to child
         child.extdata.tab_title = title

@@ -269,7 +269,7 @@ class Notebook(WidgetMask, Gtk.Notebook):
 
 class MDISubWindow(Callback.Callbacks):
 
-    def __init__(self, widget, label, iconpath=None):
+    def __init__(self, widget, label, iconpath=None, closable=True):
         super(MDISubWindow, self).__init__()
 
         self.widget = widget
@@ -315,7 +315,8 @@ class MDISubWindow(Callback.Callbacks):
         minim.set_child(image)
         hbox.append(minim)
         hbox.append(maxim)
-        hbox.append(close)
+        if closable:
+            hbox.append(close)
 
         vbox.append(hbox)
         widget.set_vexpand(True)

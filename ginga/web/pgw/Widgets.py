@@ -1829,7 +1829,8 @@ class TabWidget(TabDnDMixin, ContainerWidgetMixin, PGW.TabWidget):
     detachable : bool
         Tabs can be dragged to the page background, to a new window
     closable : bool
-        Tabs have a close button
+        Tabs have a close button, which makes the 'page-close' callback
+        (the application decides whether to remove the page)
     group : int
         Tabs move only between TabWidgets of the same group
 
@@ -1935,9 +1936,24 @@ class StackWidget(ContainerWidgetMixin, PGW.StackWidget):
 
 
 class MDIWidget(ContainerWidgetMixin, PGW.MDIWidget):
-    def __init__(self, *args, tabpos='top', mode='mdi', **kwargs):
+    """Multiple document interface container.
+
+    Parameters
+    ----------
+    tabpos : str
+        (not used)
+    mode : str
+        (not used: always 'mdi')
+    closable : bool
+        Subwindows have a close button, which makes the 'page-close'
+        callback (the application decides whether to remove the page)
+    """
+
+    def __init__(self, *args, tabpos='top', mode='mdi', closable=True,
+                 **kwargs):
         ContainerWidgetMixin.__init__(self)
-        PGW.MDIWidget.__init__(self, *get_args(args), **kwargs)
+        PGW.MDIWidget.__init__(self, *get_args(args), closable=closable,
+                               **kwargs)
 
         self.true_mdi = True
         self.icon_data_uri = PgHelp.get_icon(app_icon_path, size=(16, 16))
