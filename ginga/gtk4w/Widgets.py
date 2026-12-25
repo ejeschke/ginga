@@ -11,6 +11,7 @@ import uuid
 import pathlib
 import os
 import traceback
+import weakref
 from functools import reduce
 
 from ginga.gtk4w import GtkHelp
@@ -2301,6 +2302,28 @@ class Expander(ContainerBase):
             GtkHelp.set_widget_font(lbl, font)
 
 
+class WeakSignalHandler:
+    """A Gtk signal handler that calls `method` (a bound method) while
+    its object is alive, and otherwise does nothing.
+
+    Use it for a signal that Gtk may emit while it frees the widget, e.g.
+    a Gtk.Notebook switching pages as it removes them.  When the garbage
+    collector frees a ginga widget along with its Gtk widget, a handler
+    holding the ginga widget would be called on an object that is being
+    cleared, and crash.  Python clears weak references to garbage before
+    it clears the objects, so this handler finds the object gone instead.
+    """
+
+    def __init__(self, method):
+        self.method = weakref.WeakMethod(method)
+
+    def __call__(self, *args):
+        method = self.method()
+        if method is None:
+            return False
+        return method(*args)
+
+
 class TabWidget(TabDnDMixin, ContainerBase):
     """Tabbed container.
 
@@ -2333,12 +2356,14 @@ class TabWidget(TabDnDMixin, ContainerBase):
         nb = GtkHelp.Notebook()
         nb.set_show_border(False)
         nb.set_scrollable(True)
-        nb.connect("create-window", self._tab_detach_cb)
-        nb.connect("page-added", self._tab_insert_cb)
-        nb.connect("page-removed", self._tab_remove_cb)
+        # NOTE: Gtk removes the pages of a notebook, and switches between
+        # them, while it frees it: see WeakSignalHandler
+        nb.connect("create-window", WeakSignalHandler(self._tab_detach_cb))
+        nb.connect("page-added", WeakSignalHandler(self._tab_insert_cb))
+        nb.connect("page-removed", WeakSignalHandler(self._tab_remove_cb))
         # contrary to some other widgets, we want the "tab changed" event
         # when the index is switched programmatically as well as by user
-        nb.connect("switch-page", self._cb_redirect)
+        nb.connect("switch-page", WeakSignalHandler(self._cb_redirect))
         self.widget = nb
 
         self.enable_callback('page-switch')
@@ -2401,10 +2426,17 @@ class TabWidget(TabDnDMixin, ContainerBase):
             # we were triggered by a removal that is not a move
             pass
 
-    def _cb_redirect(self, nbw, gptr, index):
-        child = self.index_to_widget(index)
-        if child is not None:
-            self.make_callback('page-switch', child)
+    def _cb_redirect(self, nbw, page_w, index):
+        # NOTE: find the child from the page widget the signal gives,
+        # without asking the notebook: Gtk also switches pages while it
+        # is freeing a notebook (removing its pages), e.g. when the
+        # garbage collector frees the GUI of a plugin that was closed, and
+        # calling the notebook (e.g. get_nth_page()) then crashes
+        try:
+            child = self._native_to_child(page_w)
+        except ValueError:
+            return
+        self.make_callback('page-switch', child)
 
     def _cb_select(self, widget, event, child):
         self.make_callback('page-switch', child)

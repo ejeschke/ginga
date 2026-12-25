@@ -4,6 +4,17 @@ What's New
 
 since 7.8.0 (unreleased)
 ========================
+- Fixed the ``Operations`` plugin in the web (pg) widget set starting a
+  local plugin in the wrong channel: after another channel was chosen
+  (with its tab, MDI title bar, the workspace's buttons or a click in its
+  viewer), the channel control showed it, but an operation was started
+  in the channel shown before.  The pg ``ComboBox.show_text()`` now keeps
+  the text and index the combo box gives, as ``set_text()`` does.
+- Fixed the reference viewer crashing in GTK 4, e.g. when a local plugin
+  was started in another channel after having been closed: when the
+  garbage collector freed a ``TabWidget`` (in the GUI of the closed
+  plugin), Gtk called its signal handlers on the half-freed widget.  Its
+  handlers are now held by weak references.
 - A viewer logs a warning when the renderer asked for (the ``renderer``
   setting, e.g. ``ginga -r vulkan``) can't be used, with the reason and the
   renderer used instead: it fell back to another renderer, saying why only

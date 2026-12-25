@@ -512,3 +512,21 @@ def test_toplevel_get_pos_unknown(app):
     unknown, which Desktop.record_sizes() handles."""
     top = Widgets.TopLevel()
     assert top.get_pos() == (None, None)
+
+
+# ----- ComboBox ----------------------------------------------------
+
+def test_combobox_show_text_keeps_the_text_and_index(app, sent):
+    # (Operations shows the current channel with show_text(), and starts
+    # a plugin in the channel get_index() gives)
+    cb = Widgets.ComboBox()
+    for text in ('B', 'C', 'Image'):
+        cb.append_text(text)
+    cb.set_index(2)
+    del sent[:]
+    cb.show_text('B')
+    assert cb.get_text() == 'B' and cb.get_index() == 0, \
+        "show_text() changes the text and index the wrapper gives: " \
+        "%r %r" % (cb.get_text(), cb.get_index())
+    assert _calls(sent, 'set_text') == [['B']], \
+        "and shows the item in the browser: %s" % (sent,)

@@ -718,6 +718,15 @@ class ComboBox(WidgetMixin, PGW.ComboBox):
         # our 'activated' callback only returns the index of the chosen thing
         self._make_callback('activated', index)
 
+    def show_text(self, text):
+        """Show the item `text`, as set_text() does (as in the other widget
+        sets)."""
+        # NOTE: pgwidgets' show_text() changes the browser only, so
+        # get_text() and get_index() would go on giving the item shown
+        # before (e.g. Operations then starting a plugin in the channel
+        # shown before); set_text() keeps them
+        self.set_text(text)
+
     def set_dropdown_limit(self, numitems):
         """Show at most `numitems` items at a time in the drop-down list,
         which scrolls to show the rest (0: no limit).  (Does nothing
