@@ -841,6 +841,10 @@ msgstr ""
 msgid "Delete Channel"
 msgstr ""
 
+#: ginga/rv/Control.py ginga/rv/plugins/Menubar.py
+msgid "Rename Channel"
+msgstr ""
+
 #: ginga/rv/plugins/Cuts.py:223
 msgid "Delete Cut"
 msgstr ""

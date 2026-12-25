@@ -120,6 +120,20 @@ def lookup_tabwidget(payload):
     return _registry.get(payload.get('src_id'), None)
 
 
+def find_tabwidget(child):
+    """Return the tab widget that holds `child` (e.g. after its tab was
+    moved to another workspace or detached into a window of its own), or
+    None if no tab widget holds it.
+    """
+    for tw in list(_registry.values()):
+        try:
+            if tw.index_of(child) >= 0:
+                return tw
+        except Exception:
+            continue
+    return None
+
+
 class TabDnDMixin:
     """Mixin for a backend ``TabWidget`` adding tab move and detach.
 

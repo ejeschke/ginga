@@ -9,7 +9,7 @@ import os.path
 import uuid
 
 from ginga.misc import Bunch, Callback
-from ginga.gw import Widgets, Viewers
+from ginga.gw import Widgets, Viewers, tab_dnd
 from ginga.util import json
 from ginga.locale.localize import _tr, N_
 
@@ -282,6 +282,55 @@ class Desktop(Callback.Callbacks):
         if (nb is not None) and (index >= 0):
             nb.remove(widget)
         self._cleanup_tab(widget)
+
+    def rename_tab(self, tabname, new_tabname):
+        """Rename the tab (or window) `tabname` to `new_tabname`, with its
+        title.
+
+        Parameters
+        ----------
+        tabname : str
+            The name of the tab.
+
+        new_tabname : str
+            The new name of the tab, which must not be in use by another
+            tab (it may differ from `tabname` only in case).
+
+        """
+        bnch = self.tab[tabname]
+        if (new_tabname in self.tab and
+                self.tab[new_tabname] is not bnch):
+            raise ValueError("Tab name already in use: '%s'" % (new_tabname))
+        del self.tab[tabname]
+        self.tab[new_tabname] = bnch
+        bnch.tabname = new_tabname
+        bnch.name = new_tabname
+
+        widget = bnch.widget
+        if bnch.enclosure == 'workspace':
+            ws = bnch.workspace
+            ws.rename_tab(widget, tabname, new_tabname)
+            if ws.nb.index_of(widget) < 0:
+                # the tab was moved to another workspace or detached into
+                # a window of its own
+                tw = tab_dnd.find_tabwidget(widget)
+                if tw is not None:
+                    tw.set_tab_title(widget, new_tabname)
+                    top = getattr(tw, '_auto_toplevel', None)
+                    if top is not None and tw.num_children() == 1:
+                        top.set_title(new_tabname)
+        else:
+            # a toplevel window or dialog
+            widget.extdata.tab_title = new_tabname
+            parent = bnch.get('parent', None)
+            if parent is not None and hasattr(parent, 'set_title'):
+                parent.set_title(new_tabname)
+
+        # recorded sizes and positions of windows
+        if tabname in self.node:
+            node = self.node.pop(tabname)
+            node.name = new_tabname
+            self.node[new_tabname] = node
 
     def highlight_tab(self, tabname, onoff):
         nb, index = self._find_nb(tabname)
@@ -1240,6 +1289,15 @@ class Workspace(Widgets.VBox):
     def remove_tab(self, child):
         self.record_position(child)
         self.nb.remove(child)
+
+    def rename_tab(self, child, title, new_title):
+        """Change the title of `child` from `title` to `new_title`,
+        keeping its recorded position and size."""
+        if title in self.child_catalog:
+            d = self.child_catalog.pop(title)
+            d['title'] = new_title
+            self.child_catalog[new_title] = d
+        self.nb.set_tab_title(child, new_title)
 
     def get_configuration(self):
         """Return the configuration of this workspace as a dictionary."""

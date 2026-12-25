@@ -530,3 +530,48 @@ def test_combobox_show_text_keeps_the_text_and_index(app, sent):
         "%r %r" % (cb.get_text(), cb.get_index())
     assert _calls(sent, 'set_text') == [['B']], \
         "and shows the item in the browser: %s" % (sent,)
+
+
+# ----- tab titles --------------------------------------------------
+
+@pytest.mark.parametrize('klass', ['TabWidget', 'StackWidget', 'MDIWidget'])
+def test_set_tab_title_reaches_the_browser(app, sent, klass):
+    nb = getattr(Widgets, klass)()
+    child = Widgets.Label('a')
+    nb.add_widget(child, title='Image')
+    if not hasattr(Widgets.PGW.TabWidget, 'set_tab_title'):
+        pytest.skip("this pgwidgets can't change a tab title")
+    del sent[:]
+    nb.set_tab_title(child, 'Science')
+    assert child.extdata.tab_title == 'Science', \
+        "the child records its new title"
+    calls = _calls(sent, 'set_tab_title')
+    assert len(calls) == 1 and calls[0][1] == 'Science', \
+        "the new title is sent to the browser: %s" % (calls,)
+
+
+def test_set_tab_title_survives_a_reconnect(app, sent):
+    if not hasattr(Widgets.PGW.TabWidget, 'set_tab_title'):
+        pytest.skip("this pgwidgets can't change a tab title")
+    nb = Widgets.TabWidget()
+    child = Widgets.Label('a')
+    nb.add_widget(child, title='Image')
+    nb.set_tab_title(child, 'Science')
+    del sent[:]
+    app.default_session.reconstruct()
+    titles = [args[2]['title'] for args in _calls(sent, 'insert_widget')
+              if args[1] == {'__wid__': child.wid}]
+    titles += [args[1]['title'] for args in _calls(sent, 'add_widget')
+               if args[0] == {'__wid__': child.wid}]
+    assert titles == ['Science'], \
+        "a reconnecting browser shows the new title: %s" % (titles,)
+
+
+def test_set_tab_title_box(app, sent):
+    # (a container that shows no titles records it)
+    box = Widgets.VBox()
+    child = Widgets.Label('a')
+    box.add_widget(child)
+    box.set_tab_title(child, 'Science')
+    assert child.extdata.tab_title == 'Science', \
+        "the child records its new title"

@@ -82,6 +82,8 @@ class WCSMatch(GingaPlugin.GlobalPlugin):
 
         fv.add_callback('add-channel', self.add_channel)
         fv.add_callback('delete-channel', self.delete_channel)
+        fv.add_callback('rename-channel',
+                        lambda *args: self.fv.gui_do(self._reset_channels_gui))
 
     def build_gui(self, container):
         top = Widgets.VBox()
@@ -190,6 +192,12 @@ class WCSMatch(GingaPlugin.GlobalPlugin):
         self.w.ref_channel.clear()
         for chname in self.chnames:
             self.w.ref_channel.append_text(chname)
+        # keep showing the reference channel (by its current name)
+        idx = 0
+        if (self.ref_channel is not None and
+                self.ref_channel.name in self.chnames):
+            idx = self.chnames.index(self.ref_channel.name)
+        self.w.ref_channel.set_index(idx)
 
     # CALLBACKS
 

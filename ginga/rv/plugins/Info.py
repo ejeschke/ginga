@@ -84,6 +84,11 @@ class Info_Common(GingaPlugin.LocalPlugin):
         # truncate names after this size
         self.maxstr = 60
 
+    def update_channel_name(self):
+        """Show the name of the channel (e.g. after it was renamed)."""
+        if self.gui_up and 'channel' in self.w:
+            self.w.channel.set_text(self.channel.name)
+
     def trunc(self, s):
         if len(s) > self.maxstr:
             return s[:self.maxstr - 3] + '...'

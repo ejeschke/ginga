@@ -79,9 +79,13 @@ class SaveImage(GlobalPlugin):
                              lambda *args: self.update_channels())
         self.fv.add_callback('delete-channel',
                              lambda *args: self.update_channels())
+        self.fv.add_callback('rename-channel',
+                             lambda *args: self.update_channels())
 
         self.chnames = []
-        self.chname = None
+        # the channel whose images are listed (by channel, which keeps its
+        # identity if it is renamed)
+        self.channel = None
 
         self.gui_up = False
 
@@ -179,7 +183,7 @@ class SaveImage(GlobalPlugin):
         self.treeview.clear()
         self.w.status.set_text('')
 
-        channel = self.fv.get_channel(self.chname)
+        channel = self.channel
         if channel is None:
             return
 
@@ -254,16 +258,16 @@ class SaveImage(GlobalPlugin):
             return
 
         self.logger.debug("channel configuration has changed--updating gui")
-        try:
-            channel = self.fv.get_channel(self.chname)
-
-        except KeyError:
+        channel = self.channel
+        if (channel is None or not self.fv.has_channel(channel.name) or
+                self.fv.get_channel(channel.name) is not channel):
+            # (no channel yet, or it was deleted)
             channel = self.fv.get_channel_info()
 
         if channel is None:
             raise ValueError('No channel available')
 
-        self.chname = channel.name
+        self.channel = channel
 
         w = self.w.channel_name
         w.clear()
@@ -283,8 +287,13 @@ class SaveImage(GlobalPlugin):
         # update the image listing
         self.redo()
 
+    @property
+    def chname(self):
+        """The name of the channel whose images are listed."""
+        return None if self.channel is None else self.channel.name
+
     def select_channel_cb(self, w, idx):
-        self.chname = self.chnames[idx]
+        self.channel = self.fv.get_channel(self.chnames[idx])
         self.logger.debug("channel name changed to '%s'" % (self.chname))
         self.redo()
 
@@ -327,7 +336,7 @@ class SaveImage(GlobalPlugin):
         Limit each HISTORY line to given number of characters.
         Subsequent lines of the same history will be indented.
         """
-        channel = self.fv.get_channel(self.chname)
+        channel = self.channel
         if channel is None:
             return
 
@@ -394,7 +403,7 @@ class SaveImage(GlobalPlugin):
 
         """
         maxsize = self.settings.get('max_mosaic_size', 1e8)  # Default 10k x 10k
-        channel = self.fv.get_channel(self.chname)
+        channel = self.channel
         image = channel.datasrc[key]
 
         # Prevent writing very large mosaic
@@ -416,7 +425,7 @@ class SaveImage(GlobalPlugin):
 
     def _write_mef(self, key, extlist, outfile):
         """Write out regular multi-extension FITS data."""
-        channel = self.fv.get_channel(self.chname)
+        channel = self.channel
         with fits.open(outfile, mode='update') as pf:
             # Process each modified data extension
             for idx in extlist:

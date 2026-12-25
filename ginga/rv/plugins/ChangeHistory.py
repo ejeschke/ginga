@@ -69,6 +69,7 @@ class ChangeHistory(GingaPlugin.GlobalPlugin):
         fv.add_callback('add-image-info', self.add_image_info_cb)
         fv.add_callback('remove-image-info', self.remove_image_info_cb)
         fv.add_callback('delete-channel', self.delete_channel_cb)
+        fv.add_callback('rename-channel', self.rename_channel_cb)
 
         self.gui_up = False
 
@@ -277,6 +278,25 @@ class ChangeHistory(GingaPlugin.GlobalPlugin):
 
         del self.name_dict[chname]
         self.logger.debug('{0} removed from ChangeHistory'.format(chname))
+
+        if not self.gui_up:
+            return False
+
+        self.clear_selected_history()
+        self.recreate_toc()
+
+    def rename_channel_cb(self, gshell, channel, old_chname):
+        """Called when a channel is renamed from `old_chname`.  Its history
+        (which is listed under its name) takes the new one."""
+        if old_chname not in self.name_dict:
+            return
+
+        file_dict = self.name_dict[old_chname]
+        del self.name_dict[old_chname]
+        for entries in file_dict.values():
+            for bnch in entries.values():
+                bnch.CHNAME = channel.name
+        self.name_dict[channel.name] = file_dict
 
         if not self.gui_up:
             return False

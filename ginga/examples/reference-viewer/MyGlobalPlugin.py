@@ -34,7 +34,8 @@ class MyGlobalPlugin(GingaPlugin.GlobalPlugin):
         # Your initialization here
 
         # Create some variables to keep track of what is happening
-        # with which channel
+        # with which channel.  NOTE: keep track of a channel by its object
+        # rather than by its name, which can change (see rename_channel())
         self.active = None
         self.gui_up = False
         self.tw = None
@@ -44,6 +45,7 @@ class MyGlobalPlugin(GingaPlugin.GlobalPlugin):
         # your plugin does
         fv.set_callback('add-channel', self.add_channel)
         fv.set_callback('delete-channel', self.delete_channel)
+        fv.set_callback('rename-channel', self.rename_channel)
         fv.set_callback('channel-change', self.focus_cb)
 
     def build_gui(self, container):
@@ -142,6 +144,18 @@ class MyGlobalPlugin(GingaPlugin.GlobalPlugin):
         """
         self.set_info("Channel '%s' has been deleted" % (
             channel.name))
+        if channel is self.active:
+            self.active = None
+        return True
+
+    def rename_channel(self, viewer, channel, old_chname):
+        """
+        Callback from the reference viewer shell when a channel is renamed.
+        ``channel.name`` is the new name.  A plugin that keeps track of
+        channels by name (e.g. as keys of a dict) must update them here.
+        """
+        self.set_info("Channel '%s' has been renamed to '%s'" % (
+            old_chname, channel.name))
         return True
 
     def focus_cb(self, viewer, channel):
@@ -149,14 +163,12 @@ class MyGlobalPlugin(GingaPlugin.GlobalPlugin):
         Callback from the reference viewer shell when the focus changes
         between channels.
         """
-        chname = channel.name
-
-        if self.active != chname:
+        if self.active is not channel:
             # focus has shifted to a different channel than our idea
             # of the active one
-            self.active = chname
+            self.active = channel
             self.set_info("Focus is now in channel '%s'" % (
-                self.active))
+                channel.name))
         return True
 
     def redo(self, channel, image):
@@ -164,14 +176,12 @@ class MyGlobalPlugin(GingaPlugin.GlobalPlugin):
         Called from the reference viewer shell when a new image has
         been added to a channel.
         """
-        chname = channel.name
-
         # Only update our GUI if the activity is in the focused
         # channel
-        if self.active == chname:
+        if self.active is channel:
             imname = image.get('name', 'NONAME')
             self.set_info("A new image '%s' has been added to channel %s" % (
-                imname, chname))
+                imname, channel.name))
         return True
 
     def start(self):

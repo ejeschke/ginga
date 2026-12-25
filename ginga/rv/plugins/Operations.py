@@ -39,6 +39,7 @@ class Operations(GingaPlugin.GlobalPlugin):
 
         fv.add_callback('add-channel', self.add_channel_cb)
         fv.add_callback('delete-channel', self.delete_channel_cb)
+        fv.add_callback('rename-channel', self.rename_channel_cb)
         fv.add_callback('channel-change', self.change_channel_cb)
 
         # Add in global plugin manager
@@ -115,6 +116,21 @@ class Operations(GingaPlugin.GlobalPlugin):
         chname = channel.name
         self.w.channel.delete_alpha(chname)
         self.logger.debug("deleted channel %s" % (chname))
+
+    def rename_channel_cb(self, viewer, channel, old_chname):
+        if not self.gui_up:
+            return
+        self.w.channel.delete_alpha(old_chname)
+        self.w.channel.insert_alpha(channel.name)
+        cur_channel = self.fv.get_channel_info()
+        if cur_channel is not None:
+            self.w.channel.show_text(cur_channel.name)
+
+        # the labels of the local plugins open in the channel
+        for bnch in channel.opmon.active.values():
+            label = bnch.get('label', None)
+            if label is not None:
+                label.set_text(bnch.lblname)
 
     def start(self):
         # get the list of channels and populate our channel control

@@ -225,6 +225,15 @@ class ContainerWidgetMixin(WidgetMixin):
         super().remove_all(destroy=delete)
         self.children = []
 
+    def set_tab_title(self, child, title):
+        """Set the title of `child` (e.g. on its tab, or its MDI window)."""
+        child.extdata.tab_title = title
+        # the pgwidgets containers that show titles (TabWidget,
+        # StackWidget and MDIWidget) can change one
+        pg_set_tab_title = getattr(super(), 'set_tab_title', None)
+        if pg_set_tab_title is not None and child in self.children:
+            pg_set_tab_title(child, title)
+
 
 # for compatibility
 class WidgetBase(WidgetMixin):

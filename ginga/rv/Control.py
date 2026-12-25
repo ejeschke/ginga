@@ -102,7 +102,8 @@ class GingaShell(GenericShell):
 
         # For callbacks
         for name in ('add-image', 'channel-change', 'remove-image',
-                     'add-channel', 'delete-channel', 'field-info',
+                     'add-channel', 'delete-channel', 'rename-channel',
+                     'field-info',
                      'add-image-info', 'remove-image-info', 'viewer-select',
                      'viewer-create'):
             self.enable_callback(name)
@@ -1479,6 +1480,94 @@ class GingaShell(GenericShell):
 
         self.make_gui_callback('delete-channel', channel)
 
+    def rename_channel(self, chname, new_chname):
+        """Rename a channel.
+
+        The channel keeps its viewer, data, settings and open plugins; its
+        tab, and those of its local plugins, take the new name, as do its
+        saved preferences (``channel_<name>.cfg``).  The ``rename-channel``
+        callback is made, with the channel and its old name, so that
+        plugins that keep track of channels by name can update.
+
+        Parameters
+        ----------
+        chname : str
+            The name of the channel.
+
+        new_chname : str
+            The new name of the channel.  It may differ from the old one
+            only in case.
+
+        Returns
+        -------
+        channel : `~ginga.rv.Channel.Channel`
+            The channel.
+
+        Raises
+        ------
+        ValueError
+            If the new name is empty or in use by another channel or tab.
+
+        """
+        new_chname = new_chname.strip()
+        if len(new_chname) == 0:
+            raise ValueError("A channel name can't be empty")
+
+        with self.lock:
+            channel = self.channel[chname]
+            old_chname = channel.name
+            if new_chname == old_chname:
+                return channel
+
+            if new_chname.lower() != old_chname.lower():
+                # (a change only in case is the same name)
+                if self.has_channel(new_chname):
+                    raise ValueError("Channel name already in use: '%s'" % (
+                        new_chname))
+                if new_chname in self.ds.get_tabnames(None):
+                    raise ValueError("Tab name already in use: '%s'" % (
+                        new_chname))
+
+            self.logger.debug("renaming channel '%s' to '%s'" % (
+                old_chname, new_chname))
+            del self.channel[old_chname]
+            self.channel[new_chname] = channel
+            self.channel_names.remove(old_chname)
+            self.channel_names.append(new_chname)
+            self.channel_names.sort()
+            channel.name = new_chname
+
+            # the tab of the channel
+            self.ds.rename_tab(old_chname, new_chname)
+            for viewer in channel.viewers:
+                # (for debugging)
+                viewer.set_name('ch:%s %s' % (new_chname, viewer.vname))
+
+            # the preferences of the channel, if they are its own (and
+            # their file, if they have been saved)
+            category = 'channel_' + old_chname
+            try:
+                settings = self.prefs.get_settings(category)
+            except KeyError:
+                settings = None
+            if settings is channel.settings:
+                try:
+                    self.prefs.rename_category(category,
+                                               'channel_' + new_chname)
+                except OSError as e:
+                    self.logger.error(
+                        "error renaming the preferences of channel '%s': "
+                        "%s" % (old_chname, e))
+
+            # the tabs of its local plugins
+            channel.opmon.rename_channel(channel, old_chname)
+
+            if channel is self.cur_channel:
+                self.set_titlebar(new_chname)
+
+        self.make_gui_callback('rename-channel', channel, old_chname)
+        return channel
+
     def get_channel_names(self):
         with self.lock:
             return self.channel_names
@@ -1916,6 +2005,33 @@ class GingaShell(GenericShell):
 
         self.ds.show_dialog(dialog)
 
+    def gui_rename_channel(self, chname=None):
+        """Ask for a new name for channel `chname` (by default the current
+        channel) and rename it."""
+        channel = self.get_channel(chname)
+        if channel is None:
+            self.show_error("There is no channel to rename.", raisetab=True)
+            return
+        chname = channel.name
+
+        captions = (('Channel:', 'label', 'Channel', 'llabel'),
+                    ('New channel name:', 'label', 'channel_name', 'entry'),
+                    )
+        w, b = Widgets.build_info(captions, orientation='vertical')
+        b.channel.set_text(chname)
+        b.channel_name.set_text(chname)
+
+        dialog = Widgets.Dialog(title=_tr("Rename Channel"),
+                                flags=0,
+                                buttons=[[_tr('Cancel'), 0], [_tr('Ok'), 1]],
+                                parent=self.w.root)
+        dialog.add_callback('activated',
+                            lambda w, rsp: self.rename_channel_cb(w, rsp, b, chname))  # noqa
+        box = dialog.get_content_area()
+        box.add_widget(w, stretch=0)
+
+        self.ds.show_dialog(dialog)
+
     def gui_delete_window(self, tabname):
         lbl = Widgets.Label(_tr("Really delete window '%s' ?") % (tabname))
         dialog = Widgets.Dialog(title=_tr("Delete Window"),
@@ -2211,6 +2327,17 @@ class GingaShell(GenericShell):
             self.delete_channel(chname)
         except Exception as e:
             self.logger.error(f"error deleting channel: {e}", exc_info=True)
+        return True
+
+    def rename_channel_cb(self, w, rsp, b, chname):
+        new_chname = b.channel_name.get_text().strip()
+        self.ds.remove_dialog(w)
+        if rsp != 1:
+            return True
+        try:
+            self.rename_channel(chname, new_chname)
+        except (ValueError, KeyError) as e:
+            self.show_error(str(e))
         return True
 
     def delete_tab_cb(self, w, rsp, tabname):

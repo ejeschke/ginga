@@ -53,9 +53,10 @@ class FollowTest(GingaPlugin.GlobalPlugin):
         of panels it holds."""
         pl = self.fv.gpmon.get_plugin(plname)
         idx = pl.w.nb.get_index()
-        shown = [key for key, vbox in pl.w.items()
-                 if key != 'nb' and vbox is not None
-                 and pl.w.nb.index_of(vbox) == idx]
+        # (the panels are kept by (channel, opname))
+        shown = ['{}_{}'.format(channel.name, opname)
+                 for (channel, opname), vbox in pl.panels.items()
+                 if vbox is not None and pl.w.nb.index_of(vbox) == idx]
         return (shown[0] if len(shown) > 0 else None), pl.w.nb.num_children()
 
     def record(self, step):

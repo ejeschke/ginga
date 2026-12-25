@@ -104,6 +104,17 @@ class caselessDict:
         k = self.lower(key)
         del self.dict[k]
 
+    def pop(self, key, *default):
+        """Remove `key` and return its value, as for a dict: if `key` is
+        not there, return `default` if it is given, otherwise raise
+        KeyError."""
+        k = self.lower(key)
+        if k in self.dict:
+            return self.dict.pop(k)[1]
+        if default:
+            return default[0]
+        raise KeyError(key)
+
     # TODO: Should deprecate this and encourage __contains__ like Python dict
     def has_key(self, key):
         k = self.lower(key)
@@ -203,6 +214,12 @@ class Bunch:
 
     def __delitem__(self, key):
         del self.tbl[key]
+
+    def pop(self, key, *default):
+        """Remove `key` and return its value, as for a dict: if `key` is
+        not there, return `default` if it is given, otherwise raise
+        KeyError."""
+        return self.tbl.pop(key, *default)
 
     def __getattr__(self, attr, *default):
         """Maps values to attributes.
@@ -421,6 +438,13 @@ class threadSafeBunch:
 
     def __delitem__(self, key):
         return self.delitem(key)
+
+    def pop(self, key, *default):
+        """Remove `key` and return its value, as for a dict: if `key` is
+        not there, return `default` if it is given, otherwise raise
+        KeyError."""
+        with self.lock:
+            return self.tbl.pop(key, *default)
 
     def __getattr__(self, key):
         """Maps values to attributes.

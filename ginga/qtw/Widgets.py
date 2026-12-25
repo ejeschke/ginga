@@ -2846,6 +2846,11 @@ class ContainerBase(WidgetBase):
             return None
         return self.children[idx]
 
+    def set_tab_title(self, child, title):
+        """Set the title of `child` (e.g. on its tab).  Containers that
+        show titles (tabs, MDI windows) show the new one."""
+        child.extdata.tab_title = title
+
     def set_border_width(self, pix):
         layout = self.widget.layout()
         if layout is None:
@@ -3360,6 +3365,12 @@ class TabWidget(TabDnDMixin, ContainerBase):
             return nchild
         return self._native_to_child(nchild)
 
+    def set_tab_title(self, child, title):
+        idx = self.index_of(child)
+        if idx >= 0:
+            self.widget.setTabText(idx, title)
+        child.extdata.tab_title = title
+
     def highlight_tab(self, idx, tf):
         tabbar = self.widget.tabBar()
         if not tf:
@@ -3530,6 +3541,12 @@ class MDIWidget(ContainerBase):
     def get_child_position(self, child):
         subwin = self._get_subwin(child.get_widget())
         return subwin.x(), subwin.y()
+
+    def set_tab_title(self, child, title):
+        subwin = self._get_subwin(child.get_widget())
+        if subwin is not None:
+            subwin.setWindowTitle(title)
+        child.extdata.tab_title = title
 
     def tile_panes(self):
         self.widget.tileSubWindows()

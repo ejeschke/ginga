@@ -43,8 +43,13 @@ class Toolbar(GingaPlugin.GlobalPlugin):
 
         fv.add_callback('add-channel', self.add_channel_cb)
         fv.add_callback('delete-channel', self.delete_channel_cb)
+        fv.add_callback('rename-channel', self.rename_channel_cb)
         fv.add_callback('channel-change', self.focus_cb)
         fv.add_callback('viewer-select', self.viewer_select_cb)
+
+        # the panels of the local plugins we manage, by (channel, opname)
+        # (a channel keeps its identity if it is renamed)
+        self.panels = {}
 
     def build_gui(self, container):
         self.w.nb = Widgets.StackWidget()
@@ -64,11 +69,19 @@ class Toolbar(GingaPlugin.GlobalPlugin):
         # with the same name would get the panel of the deleted one
         for vname in list(channel.viewer_dict.keys()):
             opname = self.opname_prefix + vname.replace(' ', '_')
-            wname = "{}_{}".format(channel.name, opname)
-            if self.w.get(wname, None) is not None:
+            if self.panels.get((channel, opname), None) is not None:
                 self.stop_local_plugin(channel, opname)
         if channel is self.channel:
             self.channel = None
+
+    def rename_channel_cb(self, fv, channel, old_chname):
+        # let the panels of the channel show its new name
+        for (_channel, opname), vbox in self.panels.items():
+            if _channel is not channel or vbox is None:
+                continue
+            p_obj = channel.opmon.get_plugin(opname)
+            if hasattr(p_obj, 'update_channel_name'):
+                p_obj.update_channel_name()
 
     def focus_cb(self, fv, channel):
         self.logger.debug("{} focused".format(channel.name))
@@ -121,8 +134,8 @@ class Toolbar(GingaPlugin.GlobalPlugin):
 
     def start_local_plugin(self, channel, opname, future=None):
         wname = "{}_{}".format(channel.name, opname)
-        if wname in self.w and self.w[wname] is not None:
-            vbox = self.w[wname]
+        vbox = self.panels.get((channel, opname), None)
+        if vbox is not None:
             idx = self.w.nb.index_of(vbox)
             self.logger.debug(f"raising {wname}")
             self.w.nb.set_index(idx)
@@ -132,7 +145,7 @@ class Toolbar(GingaPlugin.GlobalPlugin):
         vbox = Widgets.VBox()
         p_obj.build_gui(vbox)
         self.w.nb.add_widget(vbox)
-        self.w[wname] = vbox
+        self.panels[(channel, opname)] = vbox
         # NOTE: adding a widget to the stack does not show it.  This is only
         # called for the focused channel, so show its new panel.
         self.w.nb.set_index(self.w.nb.index_of(vbox))
@@ -147,9 +160,8 @@ class Toolbar(GingaPlugin.GlobalPlugin):
             pass
         wname = "{}_{}".format(channel.name, opname)
         try:
-            vbox = self.w[wname]
+            vbox = self.panels.pop((channel, opname))
             self.w.nb.remove(vbox)
-            self.w[wname] = None
             vbox.delete()
         except Exception:
             self.logger.error(f"error stopping plugin '{wname}'")

@@ -650,7 +650,8 @@ invoked from a terminal::
 
 The plugin will be started at program startup and can be seen in the
 "MyGlobalPlugin" tab in the right panel.  Watch the status message as
-you create new channels, delete channels or load images into channels.
+you create new channels, rename or delete channels or load images into
+channels.
 
 .. code-block:: python
 
@@ -684,6 +685,7 @@ you create new channels, delete channels or load images into channels.
             # your plugin does
             fv.set_callback('add-channel', self.add_channel)
             fv.set_callback('delete-channel', self.delete_channel)
+            fv.set_callback('rename-channel', self.rename_channel)
             fv.set_callback('active-image', self.focus_cb)
 
         def build_gui(self, container):
@@ -780,6 +782,15 @@ you create new channels, delete channels or load images into channels.
                     chinfo.name))
             return True
 
+        def rename_channel(self, viewer, chinfo, old_chname):
+            """
+            Callback from the reference viewer shell when a channel is
+            renamed.  ``chinfo.name`` is the new name.
+            """
+            self.set_info("Channel '%s' has been renamed to '%s'" % (
+                    old_chname, chinfo.name))
+            return True
+
         def focus_cb(self, viewer, fitsimage):
             """
             Callback from the reference viewer shell when the focus changes
@@ -835,6 +846,27 @@ you create new channels, delete channels or load images into channels.
             self.fv.stop_global_plugin(str(self))
             return True
 
+
+Keeping track of channels
+-------------------------
+The reference viewer makes these callbacks about its channels, which a
+plugin can register for with ``fv.add_callback()`` (or ``set_callback()``):
+
+* ``add-channel`` ``(viewer, channel)``: a channel has been added.
+* ``delete-channel`` ``(viewer, channel)``: a channel is being deleted.
+* ``rename-channel`` ``(viewer, channel, old_chname)``: a channel has been
+  renamed (with *Channel/Rename Channel*, or
+  ``fv.rename_channel(chname, new_chname)``); ``channel.name`` is the new
+  name.
+* ``channel-change`` ``(viewer, channel)``: another channel has become the
+  current one.
+
+A channel keeps its object, its viewer, its images and its settings when it
+is renamed, so a plugin that keeps track of channels by their objects (e.g.
+as the keys of a dict, or in an attribute) needs to do nothing.  A plugin
+that keeps track of them by name, or shows their names, should update them
+in its ``rename-channel`` callback.  In a local plugin, ``self.chname`` is
+always the current name of its channel (``self.channel.name``).
 
 Writing Separately Installable Plugins
 --------------------------------------

@@ -194,6 +194,7 @@ class Thumbs(GingaPlugin.GlobalPlugin):
         fv.set_callback('remove-image-info', self.remove_image_info_cb)
         fv.set_callback('add-channel', self.add_channel_cb)
         fv.set_callback('delete-channel', self.delete_channel_cb)
+        fv.add_callback('rename-channel', self.rename_channel_cb)
         fv.add_callback('channel-change', self.focus_cb)
         fv.add_callback('viewer-create', self.viewer_create_cb)
 
@@ -887,6 +888,46 @@ class Thumbs(GingaPlugin.GlobalPlugin):
 
             self.thumb_list = new_thumb_list
             self._tkf_highlight -= un_hilite_set  # Unhighlight
+
+        self.timer_update.set(self.update_interval)
+
+    def rename_channel_cb(self, fv, channel, old_chname):
+        """Called when a channel is renamed from `old_chname`.  The thumbs
+        of the channel, which are keyed by its name, take the new one.
+        """
+        chname = channel.name
+
+        def _new_key(thumbkey):
+            if thumbkey is not None and thumbkey[0] == old_chname:
+                return (chname,) + tuple(thumbkey[1:])
+            return thumbkey
+
+        with self.thumblock:
+            thumb_dict = {}
+            for thumbkey, bnch in self.thumb_dict.items():
+                if thumbkey[0] == old_chname:
+                    bnch.chname = chname
+                    # the canvas objects of the thumb have callbacks with
+                    # the old name: they are made again when it is shown
+                    for key in ('widget', 'image', 'namelbl'):
+                        bnch.pop(key, None)
+                thumb_dict[_new_key(thumbkey)] = bnch
+            self.thumb_dict = thumb_dict
+
+            thumb_list = [_new_key(thumbkey) for thumbkey in self.thumb_list]
+            if self.settings.get('sort_order', None) is not None:
+                # (the thumbs are sorted by their keys)
+                thumb_list.sort()
+            self.thumb_list = thumb_list
+
+            self._to_build = set(map(_new_key, self._to_build))
+            self.re_hilite_set = set(map(_new_key, self.re_hilite_set))
+            self._tkf_highlight = set(map(_new_key, self._tkf_highlight))
+            self._scroll_to_thumb = _new_key(self._scroll_to_thumb)
+            old_highlight = channel.extdata.get('thumbs_old_highlight', None)
+            if old_highlight is not None:
+                channel.extdata.thumbs_old_highlight = set(
+                    map(_new_key, old_highlight))
 
         self.timer_update.set(self.update_interval)
 

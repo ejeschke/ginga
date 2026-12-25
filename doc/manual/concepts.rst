@@ -123,7 +123,10 @@ workspace menu also adds a new channel using the name specified in the
 text box just to the left of the button, or using a default prefix, if
 no name is specified.  Clicking ``-`` removes the currently selected
 channel.  Clicking the left or right arrow buttons changes which
-channel is selected in the workspace.
+channel is selected in the workspace.  The *Channel/Rename Channel* menu
+item gives the current channel a new name: it keeps its images, its
+settings and the plugins open in it, and its saved preferences are saved
+under the new name.
 
 In the case where multiple channels are present, they are usually visually
 organized as tabs, a stack of windows, a grid, or an MDI interface

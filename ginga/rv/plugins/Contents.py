@@ -104,6 +104,7 @@ class Contents(GingaPlugin.GlobalPlugin):
         fv.add_callback('remove-image-info', self.remove_image_info_cb)
         fv.add_callback('add-channel', self.add_channel_cb)
         fv.add_callback('delete-channel', self.delete_channel_cb)
+        fv.add_callback('rename-channel', self.rename_channel_cb)
         fv.add_callback('channel-change', self.focus_cb)
 
         self.gui_up = False
@@ -430,6 +431,32 @@ class Contents(GingaPlugin.GlobalPlugin):
             self.recreate_toc()
 
         self._rebuild_channels()
+
+    def rename_channel_cb(self, viewer, channel, old_chname):
+        """Called when a channel is renamed from `old_chname`.  The entries
+        of the channel (which are listed under its name) take the new one.
+        """
+        chname = channel.name
+        if old_chname in self.name_dict:
+            file_dict = self.name_dict.pop(old_chname)
+            for dct in file_dict.values():
+                if 'CHNAME' in dct:
+                    dct['CHNAME'] = chname
+            self.name_dict[chname] = file_dict
+
+        # highlights are keyed by (chname, imname)
+        def _rekey(keys):
+            return set([(chname,) + tuple(key[1:]) if key[0] == old_chname
+                        else key for key in keys])
+
+        self._hl_path = _rekey(self._hl_path)
+        old_highlight = channel.extdata.get('contents_old_highlight', None)
+        if old_highlight is not None:
+            channel.extdata.contents_old_highlight = _rekey(old_highlight)
+
+        self._rebuild_channels()
+        if self.gui_up:
+            self.recreate_toc()
 
     def _rebuild_channels(self):
         self.chnames = self.fv.get_channel_names()

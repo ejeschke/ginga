@@ -4,6 +4,19 @@ What's New
 
 since 7.8.0 (unreleased)
 ========================
+- A channel of the reference viewer can be renamed, with the new
+  *Channel/Rename Channel* menu item or ``rename_channel(chname,
+  new_chname)``: it keeps its images, settings and open plugins, and its
+  saved preferences file is renamed too.  Plugins are told by the new
+  ``rename-channel`` callback ``(viewer, channel, old_chname)``, and the
+  plugins distributed with Ginga keep track of channels by their objects
+  where they can.  ``ParentPlugin.plugin_dct`` (of ``Pan`` and ``Header``)
+  is now keyed by the channel rather than its name.  Containers have a new
+  ``set_tab_title()`` method, the Desktop ``rename_tab()``, ``Preferences``
+  ``rename_category()`` and ``Bunch`` a ``pop()`` method (#756).  In the
+  web (pg) widget set, the titles shown on tabs and MDI windows change
+  with pgwidgets-js and pgwidgets-python releases after 0.5.1 (with
+  earlier ones they keep their old titles).
 - Fixed the ``Operations`` plugin in the web (pg) widget set starting a
   local plugin in the wrong channel: after another channel was chosen
   (with its tab, MDI title bar, the workspace's buttons or a click in its

@@ -103,13 +103,28 @@ class LocalPlugin(BasePlugin):
     def __init__(self, fv, fitsimage, ident=None):
         super().__init__(fv, ident=ident)
         self.fitsimage = fitsimage
+        self.channel = None
+        self._chname = None
 
         # find our channel info
         if self.fitsimage is not None:
-            self.chname = self.fv.get_channel_name(self.fitsimage)
-            self.channel = self.fv.get_channel(self.chname)
+            chname = self.fv.get_channel_name(self.fitsimage)
+            self.channel = self.fv.get_channel(chname)
             # TO BE DEPRECATED
             self.chinfo = self.channel
+
+    @property
+    def chname(self):
+        """The name of the channel of the plugin (its current name, if the
+        channel has been renamed)."""
+        if self.channel is not None:
+            return self.channel.name
+        return self._chname
+
+    @chname.setter
+    def chname(self, chname):
+        # (for a plugin without a channel)
+        self._chname = chname
 
     def handleable(self, dataobj):
         """Test whether `dataobj` can be handled by this plugin."""
@@ -163,6 +178,7 @@ class ParentPlugin(GlobalPlugin):
 
         fv.add_callback('add-channel', self.add_channel)
         fv.add_callback('delete-channel', self.delete_channel)
+        fv.add_callback('rename-channel', self.rename_channel)
         fv.add_callback('channel-change', self.focus_cb)
         self.gui_up = False
 
@@ -198,16 +214,14 @@ class ParentPlugin(GlobalPlugin):
         else:
             vbox = None
 
-        self.plugin_dct[channel.name] = Bunch.Bunch(plugin=plugin,
-                                                    widget=vbox)
+        # (by channel, which keeps its identity if it is renamed)
+        self.plugin_dct[channel] = Bunch.Bunch(plugin=plugin, widget=vbox)
 
     def delete_channel(self, viewer, channel):
         if not self.gui_up:
             return
-        chname = channel.name
-        self.logger.debug("deleting channel %s" % (chname))
-        bnch = self.plugin_dct[chname]
-        del self.plugin_dct[chname]
+        self.logger.debug("deleting channel %s" % (channel.name))
+        bnch = self.plugin_dct.pop(channel)
         widget = bnch.widget
         try:
             bnch.plugin.stop()
@@ -216,10 +230,17 @@ class ParentPlugin(GlobalPlugin):
         if widget is not None:
             self.w.nb.remove(widget, delete=True)
 
+    def rename_channel(self, viewer, channel, old_chname):
+        if not self.gui_up:
+            return
+        bnch = self.plugin_dct.get(channel, None)
+        if bnch is not None and bnch.widget is not None:
+            self.w.nb.set_tab_title(bnch.widget, channel.name)
+
     def focus_cb(self, viewer, channel):
         if not self.gui_up:
             return
-        bnch = self.plugin_dct[channel.name]
+        bnch = self.plugin_dct[channel]
         if bnch.widget is not None:
             index = self.w.nb.index_of(bnch.widget)
             self.w.nb.set_index(index)
@@ -257,7 +278,7 @@ class ParentPlugin(GlobalPlugin):
         return True
 
     def redo(self, channel, image):
-        bnch = self.plugin_dct[channel.name]
+        bnch = self.plugin_dct[channel]
         bnch.plugin.redo()
 
 

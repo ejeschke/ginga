@@ -109,6 +109,9 @@ class GingaMenubar(Menubar):
         item = chmenu.add_name(_tr("Add Channels"))
         item.add_callback('activated', lambda *args: self.fv.gui_add_channels())
 
+        item = chmenu.add_name(_tr("Rename Channel"))
+        item.add_callback('activated', lambda *args: self.fv.gui_rename_channel())
+
         item = chmenu.add_name(_tr("Delete Channel"))
         item.add_callback('activated', lambda *args: self.fv.gui_delete_channel())
 

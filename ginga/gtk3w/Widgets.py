@@ -4176,6 +4176,11 @@ class ContainerBase(WidgetBase):
         l = self._get_native_children()
         return l.index(nchild)
 
+    def set_tab_title(self, child, title):
+        """Set the title of `child` (e.g. on its tab).  Containers that
+        show titles (tabs, MDI windows) show the new one."""
+        child.extdata.tab_title = title
+
     def _native_to_child(self, nchild):
         idx = self._get_native_index(nchild)
         return self.children[idx]
@@ -4618,6 +4623,17 @@ class TabWidget(TabDnDMixin, ContainerBase):
         else:
             GtkHelp.modify_bg(evbox, None)
 
+    def set_tab_title(self, child, title):
+        if self.index_of(child) >= 0:
+            evbox = self.widget.get_tab_label(child.get_widget())
+            label = evbox.get_child() if evbox is not None else None
+            if isinstance(label, Gtk.Label):
+                # (a label of ours, which keeps its highlight)
+                label.set_text(title)
+            else:
+                self._setup_tab(child, title)
+        child.extdata.tab_title = title
+
 
 class StackWidget(TabWidget):
     def __init__(self):
@@ -4726,6 +4742,13 @@ class MDIWidget(ContainerBase):
 
     def get_child_position(self, child):
         return self.mdi_w.get_widget_position(child.get_widget())
+
+    def set_tab_title(self, child, title):
+        child_w = child.get_widget()
+        for subwin in self.mdi_w.children:
+            if subwin.widget is child_w:
+                subwin.label.set_text(title)
+        child.extdata.tab_title = title
 
     def tile_panes(self):
         self.mdi_w.tile_pages()

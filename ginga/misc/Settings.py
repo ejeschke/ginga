@@ -322,6 +322,40 @@ class Preferences:
                                                    preffile=path)
         return self.settings[category]
 
+    def rename_category(self, category, new_category):
+        """Rename a category of settings, and its saved file.
+
+        The settings of `category` (and its file, if it has been saved)
+        become those of `new_category`, replacing any there were.
+
+        Parameters
+        ----------
+        category : str
+            The name of the category to rename.
+
+        new_category : str
+            The new name of the category.
+
+        Returns
+        -------
+        settings : `~ginga.misc.Settings.SettingGroup`
+            The settings, under their new name.
+
+        """
+        settings = self.settings[category]
+        del self.settings[category]
+        self.settings[new_category] = settings
+        settings.name = new_category
+
+        old_path = settings.preffile
+        if old_path is not None:
+            new_path = os.path.join(os.path.dirname(old_path),
+                                    new_category + '.cfg')
+            settings.preffile = new_path
+            if old_path != new_path and os.path.exists(old_path):
+                os.replace(old_path, new_path)
+        return settings
+
     def get_base_folder(self):
         return self.folder
 

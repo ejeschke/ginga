@@ -220,6 +220,10 @@ msgstr "本当にチャンネル '%s' を削除しますか？"
 msgid "Delete Channel"
 msgstr "チャンネルを削除"
 
+#: ginga/rv/Control.py ginga/rv/plugins/Menubar.py
+msgid "Rename Channel"
+msgstr "チャンネル名を変更"
+
 #: ginga/rv/Control.py:1908
 #, python-format
 msgid "Really delete window '%s' ?"

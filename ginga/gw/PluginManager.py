@@ -208,14 +208,43 @@ class PluginManager(Callback.Callbacks):
 
         if p_info.chinfo is not None:
             # local plugin
-            tup = name.split(':')
-            bnch.lblname = ' ' + tup[0] + ':\n' + tup[1] + ' '
+            bnch.lblname = self._local_lblname(name)
 
         self.active[lname] = bnch
         if bnch.exclusive:
             self.exclusive.add(lname)
 
         self.make_callback('activate-plugin', bnch)
+
+    def _local_lblname(self, tabname):
+        """The label of a local plugin (e.g. in the Operations tray) from
+        its tab name ("CHNAME: tab")."""
+        tup = tabname.split(':')
+        return ' ' + tup[0] + ':\n' + tup[1] + ' '
+
+    def rename_channel(self, channel, old_chname):
+        """Called when `channel`, whose local plugins we manage, has been
+        renamed from `old_chname`.  The tabs and labels of its plugins
+        (titled "CHNAME: tab") take the new name.
+        """
+        old_pfx = old_chname.upper() + ':'
+        new_pfx = channel.name.upper() + ':'
+        tabnames = set(self.ds.get_tabnames(group=None))
+        for p_info in self.plugin.values():
+            if p_info.chinfo is not channel:
+                continue
+            tabname = p_info.get('tabname', None)
+            if tabname is None or not tabname.startswith(old_pfx):
+                continue
+            new_tabname = new_pfx + tabname[len(old_pfx):]
+            if tabname in tabnames:
+                self.ds.rename_tab(tabname, new_tabname)
+            p_info.tabname = new_tabname
+
+        for bnch in self.active.values():
+            p_info = bnch.p_info
+            if p_info.chinfo is channel:
+                bnch.lblname = self._local_lblname(p_info.tabname)
 
     def deactivate(self, name):
         self.logger.debug("deactivating %s" % (name))

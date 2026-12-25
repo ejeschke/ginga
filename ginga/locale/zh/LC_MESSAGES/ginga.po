@@ -220,6 +220,10 @@ msgstr "确实要删除通道 '%s' 吗？"
 msgid "Delete Channel"
 msgstr "删除通道"
 
+#: ginga/rv/Control.py ginga/rv/plugins/Menubar.py
+msgid "Rename Channel"
+msgstr "重命名通道"
+
 #: ginga/rv/Control.py:1908
 #, python-format
 msgid "Really delete window '%s' ?"
