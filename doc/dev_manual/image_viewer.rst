@@ -130,6 +130,15 @@ Get the current zoom level corresponding to the current scale::
    algorithm.
 
 
+Zoom to fit the window when it is first shown, and whenever it is resized
+(the default is to keep the scale)::
+
+  >>> v.get_settings().set(zoom_fit_on_resize=True)
+
+The user can still zoom and pan in between.  Scrollbars that appear or
+disappear around the viewer (those of a ``ScrolledView`` set to 'auto')
+don't count as a resize, so they don't undo the user's zoom.
+
 Zoom Algorithms
 ---------------
 

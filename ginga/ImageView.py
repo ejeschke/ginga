@@ -153,6 +153,8 @@ class ImageViewBase(ViewerBase):
         # autozoom options
         self.autozoom_options = ('on', 'override', 'once', 'off')
         self.t_.add_defaults(autozoom='on')
+        # zoom to fit when the window is resized?
+        self.t_.add_defaults(zoom_fit_on_resize=False)
 
         # for panning
         self.autocenter_options = ('on', 'override', 'once', 'off')
@@ -239,6 +241,13 @@ class ImageViewBase(ViewerBase):
         self._imgwin_set = False
         self._imgwin_wd = 0
         self._imgwin_ht = 0
+        # for zoom_fit_on_resize: the size of a frame with scrollbars around
+        # the window (None if there isn't one), the frame and window sizes
+        # when last configured, and the view (scale, pan) of the last fit
+        self._frame_size = None
+        self._last_frame_size = None
+        self._last_window_size = None
+        self._fit_view = None
         # desired size
         # on gtk, this seems to set a boundary on the lower size, so we
         # default to very small, set it larger with set_desired_size()
@@ -392,7 +401,64 @@ class ImageViewBase(ViewerBase):
 
         self.renderer.resize((width, height))
 
+        self._check_fit_on_resize(width, height)
+
         self.make_callback('configure', width, height)
+
+    def set_frame_size(self, width, height):
+        """Report the size of the frame around the window.
+
+        This is called by a widget that adds scrollbars around the viewer
+        (e.g. a ``ScrolledView``), before the viewer's window is resized,
+        so that the ``zoom_fit_on_resize`` setting can tell a resize by the
+        user from one caused by scrollbars that appear or disappear.
+
+        Parameters
+        ----------
+        width : int
+            The width of the frame in pixels, including any scrollbar.
+
+        height : int
+            The height of the frame in pixels, including any scrollbar.
+
+        """
+        size = (int(width), int(height))
+        if self._frame_size is None and self._last_frame_size is not None:
+            # the window was configured before we knew about the frame
+            self._last_frame_size = size
+        self._frame_size = size
+
+    def _get_fit_view(self):
+        # what the user changes by zooming or panning
+        return tuple(self.get_scale_xy()) + tuple(self.get_pan()[:2])
+
+    def _check_fit_on_resize(self, width, height):
+        """Zoom to fit a window whose size was set to `width` x `height`,
+        if the ``zoom_fit_on_resize`` setting is on.
+
+        The size of the frame (see :meth:`set_frame_size`) hasn't changed if
+        only the scrollbars appeared or disappeared; the view is then left
+        as the user set it, unless it is still as `zoom_fit` left it and
+        the window grew: it is fitted again, to use the space of the
+        scrollbars.  (Not if the window shrank, or the scrollbars could
+        appear and disappear endlessly.)
+        """
+        size = (width, height)
+        frame_size = size if self._frame_size is None else self._frame_size
+        last_frame_size, last_size = (self._last_frame_size,
+                                      self._last_window_size)
+        self._last_frame_size, self._last_window_size = frame_size, size
+
+        if not self.t_['zoom_fit_on_resize'] or not self._imgwin_set:
+            return
+
+        if frame_size == last_frame_size:
+            grew = (size != last_size and width >= last_size[0] and
+                    height >= last_size[1])
+            if not grew or self._fit_view != self._get_fit_view():
+                return
+
+        self._zoom_fit(no_reset=True)
 
     def configure(self, width, height):
         """See :meth:`set_window_size`."""
@@ -2065,6 +2131,14 @@ class ImageViewBase(ViewerBase):
             Do not reset ``autozoom`` setting.
 
         """
+        self._zoom_fit(axis=axis, no_reset=no_reset)
+
+        if self.t_['autozoom'] == 'once':
+            self.t_.set(autozoom='off')
+
+    def _zoom_fit(self, axis='lock', no_reset=False):
+        # see zoom_fit(); this doesn't use up an autozoom setting of 'once'
+
         # calculate actual width of the limits/image, considering rotation
         xy_mn, xy_mx = self.get_limits()
 
@@ -2129,8 +2203,8 @@ class ImageViewBase(ViewerBase):
 
             self._scale_to(scale_x, scale_y, no_reset=no_reset)
 
-        if self.t_['autozoom'] == 'once':
-            self.t_.set(autozoom='off')
+            # (a fit of one axis is not kept when the window is resized)
+            self._fit_view = self._get_fit_view() if axis == 'lock' else None
 
     def get_zoom(self):
         """Get zoom level.

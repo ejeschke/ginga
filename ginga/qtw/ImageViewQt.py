@@ -1089,6 +1089,9 @@ class ScrolledView(QtGui.QAbstractScrollArea):
         width = x2 - x1 + 1
         height = y2 - y1 + 1
 
+        # our size, unlike the viewport's, doesn't depend on the scrollbars
+        if hasattr(self.viewer, 'set_frame_size'):
+            self.viewer.set_frame_size(self.width(), self.height())
         self.v_w.resize(width, height)
 
     def _calc_scrollbars(self, viewer, whence):

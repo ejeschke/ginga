@@ -678,9 +678,9 @@ class ScrolledViewPg(Widgets.AbstractScrollArea):
         # callback when the user maps our scroll area
         # NOTE: does not appear to be needed with the latest pgwidgets
         # self.add_callback('map', self._map_cb)
-        # callback when the user resizes our scroll area
-        # NOTE: does not appear to be needed with the latest pgwidgets
-        # self.add_callback('area-resize', self._resize_cb)
+        # callback when our scroll area is resized (the viewer's own resize
+        # is handled by its canvas)
+        self.add_callback('area-resize', self._area_resize_cb)
 
         # callback when the viewer redraws
         self.viewer.add_callback('redraw', self._calc_scrollbars)
@@ -696,10 +696,10 @@ class ScrolledViewPg(Widgets.AbstractScrollArea):
     #     if self.viewer_w is not None:
     #         self.viewer_w.resize(wd, ht)
 
-    # def _resize_cb(self, mywidget, wd, ht, v_thmb_wd, h_thmb_wd):
-    #     """Resize the viewer widget when the ScrolledView is resized."""
-    #     if self.viewer_w is not None:
-    #         self.viewer_w.resize(wd, ht)
+    def _area_resize_cb(self, mywidget, wd, ht, vbar_wd, hbar_ht):
+        """Tell the viewer our size, which includes the scrollbars."""
+        if hasattr(self.viewer, 'set_frame_size'):
+            self.viewer.set_frame_size(wd, ht)
 
     def _scrolled_cb(self, mywidget, scroll_h_pct, scroll_v_pct):
         """Gets called when our scroll bars are manipulated."""

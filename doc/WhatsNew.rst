@@ -2,6 +2,13 @@
 What's New
 ++++++++++
 
+since 7.9.0 (unreleased)
+========================
+- Image viewers have a new setting, ``zoom_fit_on_resize`` (off by
+  default): the view is zoomed to fit whenever the window is resized, but
+  not when scrollbars set to 'auto' appear or disappear, so the user can
+  still zoom.  See "Zooming" in :ref:`ch-image-viewer-operations`.
+
 ver 7.9.0 (2026.12.24)
 ======================
 - The settings files (``.cfg``) can be divided into sections, with TOML
