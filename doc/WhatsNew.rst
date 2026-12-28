@@ -8,6 +8,8 @@ since 7.9.0 (unreleased)
   default): the view is zoomed to fit whenever the window is resized, but
   not when scrollbars set to 'auto' appear or disappear, so the user can
   still zoom.  See "Zooming" in :ref:`ch-image-viewer-operations`.
+- Fixed an error (``'DropEvent' object has no attribute 'handled'``) when
+  something is dropped on a viewer, introduced in v7.9.0.
 - pg backend: ``BrowserFileDialog`` now honors its ``mode`` and ``accept``
   options (e.g. to offer only files with certain extensions); they were
   ignored.

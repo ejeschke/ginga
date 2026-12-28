@@ -22,6 +22,7 @@ except Exception:                            # pragma: no cover
 # Import the backend directly: ginga.gw.Widgets binds a toolkit at
 # import time, so what it offers depends on whether an earlier import
 # already fixed the family.
+from ginga.events import DropEvent  # noqa: E402
 from ginga.qtw import Widgets  # noqa: E402
 from ginga.qtw.QtHelp import QtGui  # noqa: E402
 from ginga.qtw.ImageViewQt import CanvasView  # noqa: E402
@@ -133,3 +134,24 @@ def test_handled_stops_the_modeless_binding(viewer, how):
             "a scroll handled (%s) is not made for the modeless binding: " \
             "%s" % (how, viewer.calls)
         assert res, "the bindings report the scroll as handled (%s)" % how
+
+
+@pytest.mark.parametrize('how', ['accept', 'return', 'ignore'])
+def test_drop_event(viewer, how):
+    # a drop that is not handled by the canvases reaches the viewer
+    def cb(name):
+        def _cb(obj, drop):
+            assert drop.contents['body'] == ['file:///a.fits']
+            viewer.calls.append(name)
+            if how == 'accept':
+                drop.accept()
+            return how == 'return'
+        return _cb
+
+    viewer.layers['top'].add_callback('drag-drop', cb('top'))
+    viewer.add_callback('drag-drop', cb('viewer'))
+    drop = DropEvent()
+    drop.set_uris(['file:///a.fits'])
+    res = viewer.make_ui_callback_viewer(viewer, 'drag-drop', drop)
+    assert viewer.calls == (['top', 'viewer'] if how == 'ignore' else ['top'])
+    assert bool(res) == (how != 'ignore')

@@ -233,9 +233,10 @@ class PanEvent(UIEvent):
 
 class DropEvent(UIEvent):
 
-    def __init__(self, source=None, drag_type=None):
+    def __init__(self, source=None, drag_type=None, viewer=None):
+        super().__init__(viewer=viewer)
         self.source = source
-        self.drag_type = None
+        self.drag_type = drag_type
         self.contents = dict()
 
     def set_uris(self, uris):
