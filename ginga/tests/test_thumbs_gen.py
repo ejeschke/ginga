@@ -607,7 +607,8 @@ def mk_scrollable_thumbs(tmp_path, auto_scroll=True, n=30):
 
 def insert_lazy_thumb(thumbs, name):
     path = '/nonexistent/%s.fits' % name
-    thumbkey = ('Ch', name, path)
+    # (the key has the absolute path, which on Windows has a drive)
+    thumbkey = thumbs.get_thumb_key('Ch', name, path)
     thumbs._insert_lazy_thumb(thumbkey, 'Ch',
                               Bunch.Bunch(name=name, path=path), None)
     return thumbkey
@@ -708,8 +709,8 @@ def test_background_channel(tmp_path, tracks_focus):
     thumbs, fv = mk_scrollable_thumbs(tmp_path)
     thumbs.highlight_tracks_keyboard_focus = tracks_focus
     path = '/nonexistent/other.fits'
-    key_a = ('Ch', 'img00', '/nonexistent/img00.fits')
-    key_b = ('B', 'other', path)
+    key_a = thumbs.get_thumb_key('Ch', 'img00', '/nonexistent/img00.fits')
+    key_b = thumbs.get_thumb_key('B', 'other', path)
     thumbs._insert_lazy_thumb(key_b, 'B',
                               Bunch.Bunch(name='other', path=path), None)
     for bnch in thumbs.thumb_dict.values():
