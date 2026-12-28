@@ -64,7 +64,7 @@ HOME ディレクトリです:
   # they are cached in ~/.ginga/thumbs
   cache_location = 'local'
 
-  # Scroll the pane automatically when new thumbnails arrive
+  # Scroll the pane automatically to show the active image
   auto_scroll = True
 
   # Keywords to extract and show if we mouse over the thumbnail

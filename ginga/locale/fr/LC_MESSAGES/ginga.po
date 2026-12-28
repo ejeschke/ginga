@@ -3151,8 +3151,8 @@ msgid "Forget masks"
 msgstr "Oublier les masques"
 
 #: ginga/rv/plugins/Thumbs.py:237
-msgid "Scroll the thumbs window when new images arrive"
-msgstr "Faire défiler la fenêtre des miniatures à l'arrivée de nouvelles images"
+msgid "Scroll the thumbs window to show the active image"
+msgstr "Faire défiler la fenêtre des miniatures pour afficher l'image active"
 
 #: ginga/rv/plugins/Thumbs.py:238
 msgid "Remove all current thumbnails"

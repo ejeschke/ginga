@@ -2837,7 +2837,7 @@ msgid "Scroll the log window automatically"
 msgstr ""
 
 #: ginga/rv/plugins/Thumbs.py:237
-msgid "Scroll the thumbs window when new images arrive"
+msgid "Scroll the thumbs window to show the active image"
 msgstr ""
 
 #: ginga/rv/plugins/Toolbar.py:298

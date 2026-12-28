@@ -87,6 +87,10 @@ class FakeShell:
         self.gui_lock = threading.Lock()
         self.threads = []
         self.aio_tasks = []
+        self.cur_channel = None
+
+    def get_current_channel(self):
+        return self.cur_channel
 
     # -- plugin scaffolding
     def get_plugin_spec(self, name):
@@ -561,6 +565,7 @@ class FakeThumbsViewer:
     def __init__(self):
         self.pan = (0.0, 0.0)
         self.limits = None
+        self.size = (600, 300)
 
     def set_limits(self, limits, coord='data'):
         self.limits = limits
@@ -570,6 +575,13 @@ class FakeThumbsViewer:
 
     def panset_xy(self, x, y):
         self.pan = (x, y)
+
+    def get_data_rect(self):
+        (x, y), (wd, ht) = self.pan, self.size
+        return (x - wd / 2, y - ht / 2, x + wd / 2, y + ht / 2)
+
+    def redraw(self, whence=0):
+        pass
 
 
 class FakeCheckbutton:
@@ -601,59 +613,130 @@ def insert_lazy_thumb(thumbs, name):
     return thumbkey
 
 
-def test_a_newly_arrived_thumb_scrolls_the_pane(tmp_path):
-    """What "Auto scroll" is for: keep the newest frame in view."""
+def mk_scroll_channel(thumbs, name):
+    channel = Bunch.Bunch(name=name, viewer=None, fitsimage=None,
+                          channel_settings={}, image=None,
+                          extdata=Bunch.Bunch(thumbs_old_highlight=set([])))
+    channel.get_current_image = lambda: channel.image
+    # no viewer here to make thumbnails from
+    thumbs.redo_delay = lambda viewer: None
+    thumbs.have_thumbnail = lambda viewer, image: False
+    return channel
+
+
+def show_image(thumbs, fv, channel, name):
+    """Make the image the current one of the channel, as the shell does."""
+    channel.image = mk_image(name)
+    thumbs.redo(channel, channel.image)
+    fv.flush_gui()
+
+
+def is_visible(thumbs, name, chname='Ch'):
+    i = [key[:2] for key in thumbs.thumb_list].index((chname, name))
+    xt, yt, xi, yi = thumbs._calc_thumb_pos(i // thumbs.thumb_num_cols, 0)
+    _x1, y1, _x2, y2 = thumbs.c_view.get_data_rect()
+    return y1 <= yt and yi + thumbs.thumb_width <= y2
+
+
+def test_auto_scroll_follows_the_current_image(tmp_path):
     thumbs, fv = mk_scrollable_thumbs(tmp_path)
-    thumbs.c_view.pan = (0.0, 0.0)
+    fv.cur_channel = channel = mk_scroll_channel(thumbs, 'Ch')
 
-    thumbs.update_thumbs()
+    for name in ('img29', 'img28', 'img14', 'img00', 'img15'):
+        show_image(thumbs, fv, channel, name)
+        assert is_visible(thumbs, name), name
+    thumbs.timer_update.stop()
 
-    assert thumbs.c_view.get_pan() != (0.0, 0.0), "did not scroll"
+
+def test_no_scroll_if_auto_scroll_is_off(tmp_path):
+    thumbs, fv = mk_scrollable_thumbs(tmp_path, auto_scroll=False)
+    fv.cur_channel = channel = mk_scroll_channel(thumbs, 'Ch')
+
+    show_image(thumbs, fv, channel, 'img29')
+    assert thumbs.c_view.get_pan() == (0.0, 0.0)
+
+    # until it is turned on
+    thumbs.w.auto_scroll.state = True
+    thumbs.scroll_to_current()
+    fv.flush_gui()
+    assert is_visible(thumbs, 'img29')
+    thumbs.timer_update.stop()
+
+
+def test_no_scroll_if_the_thumb_is_visible(tmp_path):
+    thumbs, fv = mk_scrollable_thumbs(tmp_path)
+    fv.cur_channel = channel = mk_scroll_channel(thumbs, 'Ch')
+
+    show_image(thumbs, fv, channel, 'img15')
+    pan = thumbs.c_view.get_pan()
+    # in the same row
+    show_image(thumbs, fv, channel, 'img16')
+    assert thumbs.c_view.get_pan() == pan
     thumbs.timer_update.stop()
 
 
 def test_the_scroll_request_is_consumed_not_standing(tmp_path):
-    """A second pass must not re-apply the scroll of the last arrival.
-
-    Several things set timer_update -- a resize, a removal, a clear -- and
-    all of them land in update_thumbs().  Only an arrival may scroll.
-    """
+    """Only a change of the current image may scroll the pane: not a new
+    thumb, nor other updates, nor the same image set again."""
     thumbs, fv = mk_scrollable_thumbs(tmp_path)
-    thumbs.update_thumbs()
+    fv.cur_channel = channel = mk_scroll_channel(thumbs, 'Ch')
+    show_image(thumbs, fv, channel, 'img29')
 
     # the user scrolls back up to look at an earlier frame
     thumbs.c_view.pan = (0.0, 0.0)
     thumbs.update_thumbs()
-
-    assert thumbs.c_view.get_pan() == (0.0, 0.0), \
-        "scrolled with no new thumb"
-    thumbs.timer_update.stop()
-
-
-def test_a_resize_does_not_scroll_the_pane(tmp_path):
-    thumbs, fv = mk_scrollable_thumbs(tmp_path)
+    insert_lazy_thumb(thumbs, 'img99')
     thumbs.update_thumbs()
-    thumbs.c_view.pan = (0.0, 0.0)
-
     thumbs._resized(600, 400)
     fv.flush_gui()
     thumbs.update_thumbs()
+    show_image(thumbs, fv, channel, 'img29')
+    thumbs.focus_cb(fv, channel)
+    fv.flush_gui()
+    assert thumbs.c_view.get_pan() == (0.0, 0.0)
 
-    assert thumbs.c_view.get_pan() == (0.0, 0.0), \
-        "a resize scrolled to the end"
+    # but the next image scrolls again
+    show_image(thumbs, fv, channel, 'img99')
+    assert is_visible(thumbs, 'img99')
     thumbs.timer_update.stop()
 
 
-def test_the_next_arrival_scrolls_again(tmp_path):
-    """Consuming the request must not switch auto scroll off for good."""
+@pytest.mark.parametrize('tracks_focus', [True, False])
+def test_background_channel(tmp_path, tracks_focus):
+    """Auto scroll follows the active channel, and so does the highlight,
+    unless the current images of all the channels are highlighted."""
     thumbs, fv = mk_scrollable_thumbs(tmp_path)
-    thumbs.update_thumbs()
-    thumbs.c_view.pan = (0.0, 0.0)
+    thumbs.highlight_tracks_keyboard_focus = tracks_focus
+    path = '/nonexistent/other.fits'
+    key_a = ('Ch', 'img00', '/nonexistent/img00.fits')
+    key_b = ('B', 'other', path)
+    thumbs._insert_lazy_thumb(key_b, 'B',
+                              Bunch.Bunch(name='other', path=path), None)
+    for bnch in thumbs.thumb_dict.values():
+        bnch.namelbl = Bunch.Bunch(fillcolor='white')
 
-    insert_lazy_thumb(thumbs, 'img99')
-    thumbs.update_thumbs()
+    def highlighted():
+        keys = set([key for key, bnch in thumbs.thumb_dict.items()
+                    if bnch.namelbl.fillcolor != 'white'])
+        # thumbs drawn later get the same highlights
+        assert thumbs.re_hilite_set == keys
+        return keys
 
-    assert thumbs.c_view.get_pan() != (0.0, 0.0), "stopped following"
+    chan_a, chan_b = mk_scroll_channel(thumbs, 'Ch'), mk_scroll_channel(thumbs, 'B')
+    fv.cur_channel = chan_a
+    show_image(thumbs, fv, chan_a, 'img00')
+    pan = thumbs.c_view.get_pan()
+    assert highlighted() == {key_a}
+
+    show_image(thumbs, fv, chan_b, 'other')
+    assert thumbs.c_view.get_pan() == pan
+    assert highlighted() == ({key_a} if tracks_focus else {key_a, key_b})
+
+    fv.cur_channel = chan_b
+    thumbs.focus_cb(fv, chan_b)
+    fv.flush_gui()
+    assert is_visible(thumbs, 'other', chname='B')
+    assert highlighted() == ({key_b} if tracks_focus else {key_a, key_b})
     thumbs.timer_update.stop()
 
 

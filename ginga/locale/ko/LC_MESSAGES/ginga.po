@@ -3139,8 +3139,8 @@ msgid "Forget masks"
 msgstr "마스크 버리기"
 
 #: ginga/rv/plugins/Thumbs.py:237
-msgid "Scroll the thumbs window when new images arrive"
-msgstr "새 이미지가 도착하면 썸네일 창을 스크롤"
+msgid "Scroll the thumbs window to show the active image"
+msgstr "활성 이미지가 보이도록 썸네일 창을 스크롤"
 
 #: ginga/rv/plugins/Thumbs.py:238
 msgid "Remove all current thumbnails"

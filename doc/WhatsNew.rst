@@ -10,6 +10,15 @@ since 7.9.0 (unreleased)
   still zoom.  See "Zooming" in :ref:`ch-image-viewer-operations`.
 - Fixed an error (``'DropEvent' object has no attribute 'handled'``) when
   something is dropped on a viewer, introduced in v7.9.0.
+- The "Auto scroll" option of the ``Thumbs`` plugin now scrolls to the
+  thumbnail of the current image of the active channel, whenever that
+  changes (e.g. when stepping through the images of the channel, or
+  changing channels), if it isn't already visible.  It used to scroll only
+  when a new thumbnail was added, whether or not its image was shown.
+- ``Thumbs``: an image shown in a channel that is not the active one no
+  longer takes the highlight from the current image of the active channel;
+  and with ``highlight_tracks_keyboard_focus`` set to False, thumbnails
+  that were scrolled into view later could be missing their highlight.
 - pg backend: ``BrowserFileDialog`` now honors its ``mode`` and ``accept``
   options (e.g. to offer only files with certain extensions); they were
   ignored.

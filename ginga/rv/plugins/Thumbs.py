@@ -180,8 +180,11 @@ class Thumbs(GingaPlugin.GlobalPlugin):
         self.timer_update.add_callback('expired', self.timer_update_cb)
         self.update_interval = 0.25
         self._to_build = set([])
-        # set to a thumbkey by _insert_lazy_thumb(); consumed by the next
-        # update_thumbs().  Only a newly arrived thumb may scroll the pane.
+        # thumbkey of the current image of the active channel, or None
+        self._current_thumb = None
+        # set to a thumbkey by scroll_to_current(); consumed by the next
+        # update_thumbs().  Only a change of the current image may scroll
+        # the pane.
         self._scroll_to_thumb = None
         self.save_thumbs = self.settings.get('cache_thumbs', False)
 
@@ -193,6 +196,8 @@ class Thumbs(GingaPlugin.GlobalPlugin):
         self.keywords = self.settings.get('tt_keywords', tt_keywords)
         self.keywords.insert(0, self.settings.get('mouseover_name_key', 'NAME'))
 
+        # thumbkeys of all the thumbs that should be highlighted, including
+        # those not drawn yet
         self.re_hilite_set = set([])
         self.highlight_tracks_keyboard_focus = self.settings.get(
             'highlight_tracks_keyboard_focus', True)
@@ -263,7 +268,9 @@ class Thumbs(GingaPlugin.GlobalPlugin):
         w, b = Widgets.build_info(captions)
         self.w.update(b)
 
-        b.auto_scroll.set_tooltip(_tr("Scroll the thumbs window when new images arrive"))
+        b.auto_scroll.set_tooltip(_tr("Scroll the thumbs window to show the active image"))
+        b.auto_scroll.add_callback('activated',
+                                   lambda w, tf: self.scroll_to_current())
         b.clear.set_tooltip(_tr("Remove all current thumbnails"))
         b.clear.add_callback('activated', lambda w: self.clear())
         auto_scroll = self.settings.get('auto_scroll', False)
@@ -455,6 +462,9 @@ class Thumbs(GingaPlugin.GlobalPlugin):
             # Unhighlight
             chname = thumbkey[0]
             channel = self.fv.get_channel(chname)
+            self.re_hilite_set.discard(thumbkey)
+            if thumbkey == self._current_thumb:
+                self._current_thumb = None
             self._tkf_highlight.discard(thumbkey)
             channel.extdata.thumbs_old_highlight.discard(thumbkey)
 
@@ -497,7 +507,9 @@ class Thumbs(GingaPlugin.GlobalPlugin):
             self.thumb_list = []
             self.thumb_dict = {}
             self._displayed_thumb_dict = {}
-            self._tkf_highlight = set([])
+            # NOTE: the highlights are kept, as they tell which images are
+            # current, in case their thumbs are added again
+            self._current_thumb = None
             self.canvas.delete_all_objects(redraw=False)
             self.canvas.update_canvas(whence=0)
 
@@ -542,6 +554,7 @@ class Thumbs(GingaPlugin.GlobalPlugin):
             chname = channel.name
             thumbkey = self._get_thumb_key(chname, image)
             new_highlight = set([thumbkey])
+            self._set_current_thumb(thumbkey)
 
             if self.have_thumbnail(viewer, image):
                 # schedule an update of the thumbnail to pick up changes
@@ -549,6 +562,7 @@ class Thumbs(GingaPlugin.GlobalPlugin):
         else:
             # no image has the focus
             new_highlight = set([])
+            self._set_current_thumb(None)
 
         if self.highlight_tracks_keyboard_focus:
             self.update_highlights(self._tkf_highlight, new_highlight)
@@ -691,7 +705,6 @@ class Thumbs(GingaPlugin.GlobalPlugin):
         with self.thumblock:
             common = old_highlight_set & new_highlight_set
             un_hilite_set = old_highlight_set - common
-            re_hilite_set = new_highlight_set | common
 
             bg = self.settings.get('label_bg_color', 'lightgreen')
             fg = self.settings.get('label_font_color', 'white')
@@ -705,14 +718,16 @@ class Thumbs(GingaPlugin.GlobalPlugin):
                         namelbl.fillcolor = fg
 
             # highlight new labels that should be
-            for thumbkey in re_hilite_set:
+            for thumbkey in new_highlight_set:
                 if thumbkey in self.thumb_dict:
                     bnch = self.thumb_dict[thumbkey]
                     namelbl = bnch.get('namelbl', None)
                     if namelbl is not None:
                         namelbl.fillcolor = bg
 
-            self.re_hilite_set = re_hilite_set
+            # NOTE: there may be others, of other channels
+            self.re_hilite_set = ((self.re_hilite_set - un_hilite_set) |
+                                  new_highlight_set)
 
         if self.gui_up:
             self.c_view.redraw(whence=3)
@@ -749,15 +764,18 @@ class Thumbs(GingaPlugin.GlobalPlugin):
                 if not self._add_image(self.fv, chname, image, None):
                     return
 
-        # this would have auto scroll feature pan to most recent image
-        # loaded in channel
-        #self.auto_scroll(thumbkey)
+        # is this the active channel?  If not, focus_cb() takes care of the
+        # image when the channel becomes active
+        is_active = (channel is self.fv.get_current_channel())
+        if is_active:
+            self._set_current_thumb(thumbkey)
 
         self.logger.debug("highlighting")
         # Only highlights active image in the current channel
         if self.highlight_tracks_keyboard_focus:
-            self.update_highlights(self._tkf_highlight, new_highlight)
-            self._tkf_highlight = new_highlight
+            if is_active:
+                self.update_highlights(self._tkf_highlight, new_highlight)
+                self._tkf_highlight = new_highlight
 
         # Highlight all active images in all channels
         else:
@@ -897,6 +915,9 @@ class Thumbs(GingaPlugin.GlobalPlugin):
 
             self.thumb_list = new_thumb_list
             self._tkf_highlight -= un_hilite_set  # Unhighlight
+            self.re_hilite_set -= un_hilite_set
+            if self._current_thumb in un_hilite_set:
+                self._current_thumb = None
 
         self.timer_update.set(self.update_interval)
 
@@ -932,6 +953,7 @@ class Thumbs(GingaPlugin.GlobalPlugin):
             self._to_build = set(map(_new_key, self._to_build))
             self.re_hilite_set = set(map(_new_key, self.re_hilite_set))
             self._tkf_highlight = set(map(_new_key, self._tkf_highlight))
+            self._current_thumb = _new_key(self._current_thumb)
             self._scroll_to_thumb = _new_key(self._scroll_to_thumb)
             old_highlight = channel.extdata.get('thumbs_old_highlight', None)
             if old_highlight is not None:
@@ -1493,9 +1515,8 @@ class Thumbs(GingaPlugin.GlobalPlugin):
         if self._update_again:
             self._update_again = False
             # NOTE: another pass of *this*, not timer_update -- that timer
-            # means "the thumb list changed" and update_thumbs() honors a
-            # pending auto-scroll request, which would yank the pane to the
-            # end every time the user stopped scrolling.
+            # means "the thumb list changed", and a pan asks only for the
+            # work that a pan needs.
             self.fv.gui_do_oneshot('thumbs-visible', self.add_visible_thumbs)
 
     def _add_visible_thumbs(self):
@@ -1573,10 +1594,10 @@ class Thumbs(GingaPlugin.GlobalPlugin):
             row = n // self.thumb_num_cols
             col = n % self.thumb_num_cols
 
-            # Consume any pending auto-scroll request.  Only a thumb
-            # that has just arrived gets one: a resize, a removal, a clear
-            # or another pass over the visible thumbs must leave the user's
-            # scroll position where they put it.
+            # Consume any pending auto-scroll request.  Only a change of
+            # the current image makes one: a new thumb, a resize, a removal,
+            # a clear or another pass over the visible thumbs must leave the
+            # user's scroll position where they put it.
             thumbkey = self._scroll_to_thumb
             self._scroll_to_thumb = None
             if thumbkey not in self.thumb_dict:
@@ -1626,9 +1647,6 @@ class Thumbs(GingaPlugin.GlobalPlugin):
                 bisect.insort(self.thumb_list, thumbkey)
             else:
                 self.thumb_list.append(thumbkey)
-
-        # a new thumb has appeared: ask for the auto-scroll
-        self._scroll_to_thumb = thumbkey
 
         self.timer_update.cond_set(self.update_interval)
         #self.timer_update.set(self.update_interval)
@@ -1711,12 +1729,32 @@ class Thumbs(GingaPlugin.GlobalPlugin):
         obj.add_callback('pick-leave', self.show_tt,
                          thumbkey, chname, info, False)
 
-    def auto_scroll(self, thumbkey):
-        """Scroll the Thumbs viewer to the thumb denoted by `thumbkey`.
+    def _set_current_thumb(self, thumbkey):
+        """Note the thumb of the current image of the active channel, and if
+        it is a different one, ask to scroll to it.
+        """
+        if thumbkey != self._current_thumb:
+            self._current_thumb = thumbkey
+            self.scroll_to_current()
+
+    def scroll_to_current(self):
+        """Ask to scroll the Thumbs pane, if auto scroll is on, to show the
+        thumb of the current image of the active channel.
         """
         if not self.gui_up:
             return
-        # force scroll to bottom of thumbs, if checkbox is set
+        self._scroll_to_thumb = self._current_thumb
+        if self._current_thumb is not None:
+            # NOTE: not directly, as the thumb may have been added just now,
+            # and the limits of the pane not updated for it yet
+            self.fv.gui_do_oneshot('thumbs-update', self.update_thumbs)
+
+    def auto_scroll(self, thumbkey):
+        """Scroll the Thumbs viewer, if auto scroll is on, just enough to
+        show the thumb denoted by `thumbkey`.
+        """
+        if not self.gui_up:
+            return
         scrollp = self.w.auto_scroll.get_state()
         if not scrollp:
             return
@@ -1730,7 +1768,18 @@ class Thumbs(GingaPlugin.GlobalPlugin):
         # override X parameter because we only want to scroll vertically
         pan_x, pan_y = self.c_view.get_pan()
         xt, yt, xi, yi = self._calc_thumb_pos(row, col)
-        self.c_view.panset_xy(pan_x, yi)
+
+        # extent of the thumb, with its label (NOTE: Y axis is flipped, so
+        # smaller values are further up)
+        top, bottom = yt - self.thumb_vsep, yi + self.thumb_width
+        _x1, y1, _x2, y2 = self.c_view.get_data_rect()
+        if top < y1 or bottom - top > y2 - y1:
+            self.c_view.panset_xy(pan_x, pan_y + (top - y1))
+        elif bottom > y2:
+            # leave a margin, if there is room for it: a scroll bar may
+            # appear, which takes some of the height
+            delta = min(bottom + self.thumb_vsep - y2, top - y1)
+            self.c_view.panset_xy(pan_x, pan_y + delta)
 
     def clear_widget(self):
         """Clears the thumbnail viewer of all thumbnails, but does
