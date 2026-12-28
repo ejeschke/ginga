@@ -4740,11 +4740,17 @@ class FileDialog(TopLevelMixin, WidgetBase):
             file_ext = '.' + file_ext
         exts.append(f"*{file_ext}")
 
-        l = []
-        for category, exts in self.filter_dict.items():
-            l.append("{} ({})".format(category, ' '.join(exts)))
-        s = ';;'.join(l)
-        self.widget.setNameFilter(s)
+        # if several categories, one filter for all of them (the one shown
+        # at first), then one for each, then one for all files
+        filters = ["{} ({})".format(category, ' '.join(exts))
+                   for category, exts in self.filter_dict.items()]
+        if len(filters) > 1:
+            all_exts = [ext for exts in self.filter_dict.values()
+                        for ext in exts]
+            filters.insert(0, "{} ({})".format(', '.join(self.filter_dict),
+                                               ' '.join(all_exts)))
+        filters.append("All files (*)")
+        self.widget.setNameFilters(filters)
 
     def _cb_redirect(self, paths):
         if len(paths) > 0:

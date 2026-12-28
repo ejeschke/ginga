@@ -8,6 +8,15 @@ since 7.9.0 (unreleased)
   default): the view is zoomed to fit whenever the window is resized, but
   not when scrollbars set to 'auto' appear or disappear, so the user can
   still zoom.  See "Zooming" in :ref:`ch-image-viewer-operations`.
+- pg backend: ``BrowserFileDialog`` now honors its ``mode`` and ``accept``
+  options (e.g. to offer only files with certain extensions); they were
+  ignored.
+- ``FileDialog`` with several file filters (see ``add_ext_filter()``): the
+  qt and gtk3 backends now work like the gtk4 one, starting with the files
+  that match any of the filters, and letting the user choose a single
+  filter or all files.  Before, qt started with the first filter only, and
+  gtk3 had no choice of filters.  The filters of the gtk backends now
+  ignore case, as those of the other backends do.
 
 ver 7.9.0 (2026.12.24)
 ======================

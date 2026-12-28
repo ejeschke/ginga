@@ -6036,10 +6036,9 @@ class FileDialog(Dialog):
 
     def clear_filters(self):
         self.filter_dict = dict()
-        filt = Gtk.FileFilter()
-        filt.set_name("All files (*.*)")
-        filt.add_pattern("*")
-        self.chooser.set_filter(filt)
+        # (without a filter, all files are shown)
+        for filt in self.chooser.list_filters():
+            self.chooser.remove_filter(filt)
 
     def add_ext_filter(self, category, file_ext):
         exts = self.filter_dict.setdefault(category, [])
@@ -6047,14 +6046,28 @@ class FileDialog(Dialog):
             file_ext = '.' + file_ext
         exts.append(f"*{file_ext}")
 
-        filt = Gtk.FileFilter()
-        res = []
-        for category, exts in self.filter_dict.items():
-            res.append(f"{category} ({','.join(list(exts))})")
+        # if several categories, one filter for all of them (the one shown
+        # at first), then one for each, then one for all files
+        choices = [(f"{category} ({','.join(exts)})", exts)
+                   for category, exts in self.filter_dict.items()]
+        if len(choices) > 1:
+            choices.insert(0, (", ".join(name for name, exts in choices),
+                               [ext for name, exts in choices
+                                for ext in exts]))
+        choices.append(("All files (*)", ["*"]))
+
+        for filt in self.chooser.list_filters():
+            self.chooser.remove_filter(filt)
+        for name, exts in choices:
+            filt = Gtk.FileFilter()
+            filt.set_name(name)
             for ext in exts:
-                filt.add_pattern(ext)
-        filt.set_name(", ".join(res))
-        self.chooser.set_filter(filt)
+                # GTK's patterns are case-sensitive: match either case
+                filt.add_pattern(''.join(
+                    f"[{c.lower()}{c.upper()}]" if c.isalpha() else c
+                    for c in ext))
+            self.chooser.add_filter(filt)
+        self.chooser.set_filter(self.chooser.list_filters()[0])
 
     def _cb_redirect(self, widget, val):
         if self.auto_close:

@@ -2197,10 +2197,20 @@ class FileDialog(ContainerWidgetMixin, FileBrowser):
 
 
 class BrowserFileDialog(ContainerWidgetMixin, PGW.FileDialog):
-    """File browser for uploading files to a remote instance."""
-    def __init__(self, *args, parent=None, **kwargs):
+    """File browser for uploading files to a remote instance.
+
+    This is the web browser's own file picker.  `mode` is 'file' or
+    'files', and `accept` the types of files to offer, as a string of
+    comma-separated extensions and/or MIME types (e.g. ".csv,.ope"); by
+    default, all files.
+    """
+    # NOTE: `title` and `parent` are accepted for parity with FileDialog,
+    # but there is no way to set them in the browser's picker
+    def __init__(self, *args, title='', parent=None, mode='file', accept='',
+                 **kwargs):
         ContainerWidgetMixin.__init__(self)
-        PGW.FileDialog.__init__(self, *get_args(args))
+        PGW.FileDialog.__init__(self, *get_args(args), mode=mode,
+                                accept=accept)
 
     def popup(self, *args):
         self.show()

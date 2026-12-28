@@ -65,3 +65,17 @@ def test_file_dialog_modes(app, tmp_path, mode):
                 'save': QtGui.QFileDialog.AnyFile,
                 'directory': QtGui.QFileDialog.Directory}[mode]
     assert fs.widget.fileMode() == expected
+
+
+def test_file_dialog_filters(app):
+    fs = Widgets.FileDialog(title='Choose')
+    fs.add_ext_filter('CSV', '.csv')
+    # a single category: no combined filter
+    assert fs.widget.nameFilters() == ['CSV (*.csv)', 'All files (*)']
+    fs.add_ext_filter('Text', 'txt')
+    fs.add_ext_filter('Text', 'md')
+    assert fs.widget.nameFilters() == ['CSV, Text (*.csv *.txt *.md)',
+                                       'CSV (*.csv)', 'Text (*.txt *.md)',
+                                       'All files (*)']
+    # starts with the combined one
+    assert fs.widget.selectedNameFilter() == fs.widget.nameFilters()[0]

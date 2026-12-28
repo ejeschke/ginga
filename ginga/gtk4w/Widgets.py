@@ -4057,8 +4057,10 @@ class FileDialog(Callback.Callbacks):
             filt_c = Gtk.FileFilter()
             filt_c.set_name(f"{category} ({','.join(list(exts))})")
             for ext in exts:
-                filt.add_pattern(ext)
-                filt_c.add_pattern(ext)
+                # NOTE: unlike a pattern, a suffix ignores case
+                suffix = ext[2:]
+                filt.add_suffix(suffix)
+                filt_c.add_suffix(suffix)
             filters.append(filt_c)
         filt.set_name(", ".join(res))
         if len(self.filter_dict) > 1:

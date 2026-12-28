@@ -597,3 +597,14 @@ def test_tab_and_mdi_closable_reach_the_browser(app, sent):
         "TabWidget should default to closable=False and pass it on"
     assert mdis == [True, False], \
         "MDIWidget should default to closable=True and pass it on"
+
+
+# ----- BrowserFileDialog -------------------------------------------
+
+def test_browser_file_dialog_options(app, sent):
+    """The mode and the types of files to offer reach the browser."""
+    Widgets.BrowserFileDialog(title='Load', mode='files',
+                              accept='.ope,.csv')
+    create = [m for m in sent if m.get('type') == 'create'][-1]
+    assert create['class'] == 'FileDialog'
+    assert create['args'] == [{'mode': 'files', 'accept': '.ope,.csv'}]
