@@ -2,6 +2,11 @@
 What's New
 ++++++++++
 
+since 7.9.1 (unreleased)
+========================
+- ``Mosaic``: with the 'warp' method, tiles are no longer misplaced by the
+  number of pixels trimmed from their edges.
+
 ver 7.9.1 (2026.12.28)
 ======================
 - Image viewers have a new setting, ``zoom_fit_on_resize`` (off by

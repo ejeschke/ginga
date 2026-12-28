@@ -337,6 +337,20 @@ class _ThreadWCS:
         return self._local.wcs
 
 
+class _TrimmedWCS:
+    """The WCS of an image that had ``trim`` pixels removed from each edge."""
+
+    def __init__(self, wcs, trim):
+        self._wcs = wcs
+        self._trim = trim
+
+    def datapt_to_wcspt(self, datapt):
+        return self._wcs.datapt_to_wcspt(np.asarray(datapt) + self._trim)
+
+    def wcspt_to_datapt(self, wcspt):
+        return np.asarray(self._wcs.wcspt_to_datapt(wcspt)) - self._trim
+
+
 def _map_ordered(fn, items, num_threads, ev_intr=None):
     """Call ``fn(item)`` for each of ``items`` in a pool of ``num_threads``
     threads, yielding the results in the order of ``items``.
@@ -843,7 +857,9 @@ class ImageMosaicer(Callback.Callbacks):
             self.logger.debug("plotting by warping image according to WCS")
             # CASE 2: user wants precise transformation of image using WCS
             # (this also takes care of any difference in scale)
-            rotdata, (xlo, ylo) = warp_image(data_np, image.wcs, ref_wcs)
+            trim = self.t_['trim_px'] or 0
+            wcs_in = image.wcs if trim == 0 else _TrimmedWCS(image.wcs, trim)
+            rotdata, (xlo, ylo) = warp_image(data_np, wcs_in, ref_wcs)
 
         else:
             raise ValueError(f"don't understand mosaic method '{method}'")

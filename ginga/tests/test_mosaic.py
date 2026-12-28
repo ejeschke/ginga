@@ -235,11 +235,12 @@ def test_collage_orientation(method, name, ref_keywordless):
                                    ref.radectopix(*RADEC), rtol=0, atol=0.6)
 
 
-def test_trim():
+@pytest.mark.parametrize('method', ['simple', 'warp'])
+def test_trim(method):
     from ginga.tests.test_orientation import make_cd
 
     tile = _star_tile(RADEC, **make_cd(0, parity=1))
-    _, img = _mosaic([tile], trim_px=5)
+    _, img = _mosaic([tile], mosaic_method=method, trim_px=5)
     np.testing.assert_allclose(_centroid(img._get_data()[..., 0]),
                                img.radectopix(*RADEC), rtol=0, atol=0.6)
 
