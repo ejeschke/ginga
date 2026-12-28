@@ -2,8 +2,8 @@
 What's New
 ++++++++++
 
-since 7.9.0 (unreleased)
-========================
+ver 7.9.1 (2026.12.28)
+======================
 - Image viewers have a new setting, ``zoom_fit_on_resize`` (off by
   default): the view is zoomed to fit whenever the window is resized, but
   not when scrollbars set to 'auto' appear or disappear, so the user can
