@@ -6,7 +6,8 @@ from unittest import mock
 import numpy as np
 import pytest
 
-from ginga.util import dp
+from ginga import trcalc
+from ginga.util import dp, mosaic
 from ginga.util.mosaic import ImageMosaicer, fill_value
 
 logger = logging.getLogger('test_mosaic')
@@ -273,3 +274,238 @@ def test_skew_limit(skew):
     _, img = _mosaic([_star_tile(RADEC, **kwds)], mosaic_method='warp')
     np.testing.assert_allclose(_centroid(img._get_data()[..., 0]),
                                img.radectopix(*RADEC), rtol=0, atol=0.6)
+
+
+# --- placing tiles to a fraction of a pixel ---
+
+@pytest.fixture(params=['opencv', 'numpy'])
+def interpolator(request, monkeypatch):
+    if request.param == 'numpy':
+        monkeypatch.setattr(trcalc, 'have_opencv', False)
+    elif not trcalc.have_opencv:
+        pytest.skip("OpenCV is not installed")
+    return request.param
+
+
+def _sky_tile(x0, y0=0.0, wd=20, ht=16, func=None, dtype=np.float32,
+              angle=0.0):
+    """A tile whose first pixel is at (x0, y0) on a plane with pixels of the
+    size of those of the mosaic.  Pixels have the value ``func(x, y)``."""
+    from ginga.AstroImage import AstroImage
+
+    t = np.radians(angle)
+    header = dict(NAXIS=2, NAXIS1=wd, NAXIS2=ht, CTYPE1='RA---TAN',
+                  CTYPE2='DEC--TAN', CRVAL1=RA, CRVAL2=DEC,
+                  CD1_1=-SCALE * np.cos(t), CD1_2=SCALE * np.sin(t),
+                  CD2_1=SCALE * np.sin(t), CD2_2=SCALE * np.cos(t),
+                  CUNIT1='deg', CUNIT2='deg', EQUINOX=2000.0, RADESYS='ICRS')
+    # position of the center of the plane (its (0, 0)) in the tile
+    cx, cy = np.array([[np.cos(t), np.sin(t)],
+                       [-np.sin(t), np.cos(t)]]) @ (-x0, -y0)
+    header.update(CRPIX1=cx + 1, CRPIX2=cy + 1)
+    yi, xi = np.mgrid[:ht, :wd]
+    x = x0 + xi * np.cos(t) - yi * np.sin(t)
+    y = y0 + xi * np.sin(t) + yi * np.cos(t)
+    data = np.ones((ht, wd)) * func(x, y)
+    if np.issubdtype(dtype, np.integer):
+        data = np.rint(data)
+    img = AstroImage(logger=logger)
+    img.set_data(data.astype(dtype))
+    img.update_keywords(header)
+    return img
+
+
+def _plane_coords(img):
+    """The position on the plane of ``_sky_tile`` of a mosaic's pixels."""
+    x, y = img.radectopix(RADEC0[0], RADEC0[1])
+    yi, xi = np.indices(img._get_data().shape[:2])
+    return xi - x, yi - y
+
+
+RADEC0 = (RA, DEC)
+
+
+def _covered(mosaicer):
+    return mosaicer._covered / 255.0
+
+
+@pytest.mark.parametrize('method', ['simple', 'warp'])
+@pytest.mark.parametrize('name', list(_orientations()))
+def test_subpixel_orientation(method, name, interpolator):
+    """A star is in the right place, to a small fraction of a pixel."""
+    from ginga.tests.test_orientation import make_cd
+
+    blank = _star_tile(RADEC, **make_cd(0))
+    blank.set_data(np.zeros((2, 2)))
+    tiles = [blank, _star_tile(RADEC, **_orientations()[name])]
+    _, img = _mosaic(tiles, mosaic_method=method, subpixel=True)
+    data = img._get_data()
+    x, y = _centroid(data[..., 0] * (data[..., 1] > 0))
+    np.testing.assert_allclose((x, y), img.radectopix(*RADEC), rtol=0,
+                               atol=0.02)
+
+
+@pytest.mark.parametrize('method', ['simple', 'warp'])
+@pytest.mark.parametrize('merge', [False, True])
+@pytest.mark.parametrize('alpha_layer', [False, True])
+@pytest.mark.parametrize('dtype', [np.float32, np.float64, np.int16,
+                                   np.int32])
+def test_subpixel_seam(method, merge, alpha_layer, dtype, interpolator):
+    """There is no trace of the seam of tiles that touch between pixels."""
+    def sky(x, y):
+        return 1000 + 10 * x + 4 * y
+
+    # (the first tile is the reference, so it is on whole pixels)
+    tiles = [_sky_tile(0, func=sky, dtype=dtype),
+             _sky_tile(20.0, func=sky, dtype=dtype),
+             _sky_tile(-20.4, 0.3, func=sky, dtype=dtype),
+             _sky_tile(-40.4, 0.3, func=sky, dtype=dtype)]
+    mosaicer, img = _mosaic(tiles, mosaic_method=method, merge=merge,
+                            alpha_layer=alpha_layer, subpixel=True)
+    data = img._get_data()
+    assert data.dtype == dtype
+    assert data.ndim == (3 if alpha_layer else 2)
+    if alpha_layer:
+        data = data[..., 0]
+    x, y = _plane_coords(img)
+    cov = _covered(mosaicer)
+
+    # the pixels of the seam between the last two tiles are whole again
+    row = (np.abs(y - 8) < 0.1)
+    inside = row & (x > -40.1) & (x < -20.9)
+    assert np.count_nonzero(inside) == 20
+    np.testing.assert_allclose(cov[inside], 1.0, atol=0.005)
+    # (a slope is unchanged by interpolating it)
+    np.testing.assert_allclose(data[inside], sky(x, y)[inside],
+                               atol=0.3 if dtype(0.5) else 1.1)
+    # the first two tiles are not interpolated
+    inside = (x > -0.1) & (x < 39.1) & (y > -0.1) & (y < 15.1)
+    if not merge:
+        inside &= (cov == 1.0) & (x > 0.1)
+        np.testing.assert_allclose(data[inside], sky(x, y)[inside],
+                                   atol=0.01)
+
+
+@pytest.mark.parametrize('method', ['simple', 'warp'])
+@pytest.mark.parametrize('angle', [0.0, 20.0])
+def test_subpixel_coverage(method, angle, interpolator):
+    """Edge pixels are covered by the part of them that is on the tile, and
+    have the value of the tile (not mixed with a fill value)."""
+    tiles = [_sky_tile(0, wd=2, ht=2, func=lambda x, y: 100.0),
+             _sky_tile(10.3, 5.6, func=lambda x, y: 100.0, angle=angle)]
+    mosaicer, img = _mosaic(tiles, mosaic_method=method, subpixel=True)
+    data = img._get_data()
+    cov = _covered(mosaicer)
+    # area of the two tiles
+    assert abs(cov.sum() - (4 + 320)) < 1.5
+    if angle == 0:
+        assert sorted(np.unique(np.round(cov, 1))) == \
+            [0.0, 0.1, 0.2, 0.3, 0.4, 0.6, 0.7, 1.0]
+    np.testing.assert_allclose(data[..., 0][cov > 0], 100.0, rtol=1e-5)
+    np.testing.assert_array_equal(data[..., 1] > 0, cov > 0)
+
+
+@pytest.mark.parametrize('merge', [False, True])
+def test_subpixel_overlap(merge):
+    """The first tile stays on top, but only gets its part of the pixels at
+    its edges; with merge the data is added."""
+    tiles = [_sky_tile(0, func=lambda x, y: 100.0),
+             _sky_tile(10.25, func=lambda x, y: 200.0)]
+    _, img = _mosaic(tiles[::-1], merge=merge, subpixel=True)
+    data = img._get_data()
+    # (the other one is now the reference, on whole pixels)
+    x, y = img.radectopix(*tiles[0].pixtoradec(0, 8))
+    x, y = int(np.floor(x + 0.01)), int(round(y))
+    row = data[y, x:x + 31, 0]
+    assert abs(x + 0.75 - img.radectopix(*tiles[0].pixtoradec(0, 8))[0]) < 0.01
+    np.testing.assert_allclose(row[:11], 100.0, rtol=1e-3)
+    if merge:
+        np.testing.assert_allclose(row[11:20], 300.0, rtol=1e-3)
+        # the last pixel of the tile covers 0.75 of this one
+        assert abs(row[20] - (200 + 0.75 * 100)) < 0.5
+    else:
+        np.testing.assert_allclose(row[11:21], 200.0, rtol=1e-3)
+    np.testing.assert_allclose(row[21:], 200.0, rtol=1e-3)
+
+
+@pytest.mark.parametrize('method', ['simple', 'warp'])
+def test_subpixel_trim(method):
+    def sky(x, y):
+        return 1000 + 10 * x + 4 * y
+
+    tiles = [_sky_tile(0, func=sky), _sky_tile(30.4, 0.7, func=sky)]
+    mosaicer, img = _mosaic(tiles, mosaic_method=method, trim_px=3,
+                            subpixel=True)
+    x, y = _plane_coords(img)
+    whole = _covered(mosaicer) == 1.0
+    assert np.count_nonzero(whole) == 14 * 10 + 13 * 9
+    np.testing.assert_allclose(img._get_data()[..., 0][whole],
+                               sky(x, y)[whole], atol=0.05)
+
+
+def test_subpixel_tile_alpha():
+    """Transparent pixels of a tile are not used."""
+    tile = _sky_tile(10.3, 5.6, func=lambda x, y: 100.0)
+    data = trcalc.add_alpha(tile.get_data(), alpha=1.0)
+    data[:, :10] = (-9999.0, 0.0)
+    tile.set_data(data)
+    tiles = [_sky_tile(0, wd=2, ht=2, func=lambda x, y: 100.0), tile]
+    mosaicer, img = _mosaic(tiles, subpixel=True)
+    cov = _covered(mosaicer)
+    np.testing.assert_allclose(img._get_data()[..., 0][cov > 0], 100.0,
+                               rtol=1e-5)
+    assert 4 + 9 * 16 < cov.sum() < 4 + 10 * 16
+
+
+def test_subpixel_keeps_reference_image():
+    """The reference image isn't interpolated, wherever its reference
+    pixel is."""
+    rng = np.random.default_rng(1)
+    noise = rng.normal(0, 1, (16, 20))
+    tile = _sky_tile(-3.3, 5.6, func=lambda x, y: noise)
+    mosaicer, img = _mosaic([tile], subpixel=True)
+    whole = _covered(mosaicer) > 0
+    assert np.all(_covered(mosaicer)[whole] == 1.0)
+    np.testing.assert_array_equal(img._get_data()[..., 0][whole],
+                                  tile.get_data().ravel())
+
+
+def test_subpixel_setting_is_for_new_mosaics():
+    """Changing the setting doesn't affect the current mosaic."""
+    tiles = [_sky_tile(i * 20.4, func=lambda x, y: 100.0) for i in range(3)]
+    mosaicer, _ = _mosaic(tiles[:1], subpixel=False)
+    mosaicer.get_settings().set(subpixel=True)
+    mosaicer.mosaic(tiles[1:2])
+    assert mosaicer._covered is None
+    mosaicer.reset()
+    mosaicer.mosaic(tiles[:1])
+    assert mosaicer._covered.dtype == np.uint8
+    mosaicer.get_settings().set(subpixel=False)
+    mosaicer.mosaic(tiles[1:])
+    assert 0 < np.count_nonzero(np.abs(_covered(mosaicer) - 0.6) < 0.01)
+
+
+@pytest.mark.parametrize('dtype', [np.uint8, np.uint16, np.int16, np.float32,
+                                   np.float64])
+def test_interpolators_agree(dtype, monkeypatch):
+    if not trcalc.have_opencv:
+        pytest.skip("OpenCV is not installed")
+    rng = np.random.default_rng(1)
+    data = rng.integers(0, 250, (30, 40)).astype(dtype)
+    in_x, in_y = rng.uniform(-3, 43, (2, 25, 35)).astype(np.float32)
+    res = mosaic.interpolate(data, in_x, in_y)
+    monkeypatch.setattr(trcalc, 'have_opencv', False)
+    res2 = mosaic.interpolate(data, in_x, in_y)
+    assert res.dtype == res2.dtype == dtype
+    # (some versions of OpenCV round the positions to 1/32 pixel)
+    np.testing.assert_allclose(res.astype(float), res2.astype(float),
+                               atol=250 / 32 + 1)
+
+
+@pytest.mark.parametrize('shape', [(1, 1), (1, 9), (9, 1)])
+def test_interpolate_thin(shape, interpolator):
+    data = np.full(shape, 7.0, dtype=np.float32)
+    in_y, in_x = np.mgrid[-1:shape[0] + 1, -1:shape[1] + 1] + 0.3
+    res = mosaic.interpolate(data, in_x.astype(np.float32),
+                             in_y.astype(np.float32))
+    np.testing.assert_allclose(res, 7.0)

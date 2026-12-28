@@ -38,6 +38,17 @@ immagini del mosaico.  Ha due valori: 'simple' e 'warp':
   corregge le differenze di scala e di rotazione, e la distorsione descritta
   dal WCS.  Di solito è un po' più lento del metodo semplice.
 
+Entrambi i metodi posizionano ogni tessera sul pixel intero più vicino, a meno
+che « Subpixel » non sia selezionato.  In tal caso le tessere vengono interpolate
+(in modo bilineare), così da essere posizionate con la precisione di una piccola
+frazione di pixel.  Un pixel al bordo di una tessera che ne è coperto solo in
+parte viene condiviso con la tessera adiacente, in base a quanto del pixel copre
+ciascuna.  Si noti che l'interpolazione attenua un po' i dettagli dei dati: il
+rumore è minore e correlato tra i pixel, e un pixel difettoso può influire su un
+massimo di quattro pixel.  L'immagine che orienta il mosaico non viene
+modificata, se è una delle tessere.  « Subpixel » ha effetto con il prossimo
+nuovo mosaico.
+
 La casella « Numero di thread » imposta quanti thread vengono usati per caricare
 i file e trasformare le tessere.  Il pulsante « Ferma » interrompe il
 caricamento o la composizione del mosaico; le tessere composte fino a quel

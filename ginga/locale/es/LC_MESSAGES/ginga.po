@@ -3616,6 +3616,16 @@ msgid ""
 msgstr ""
 "Hacer el mosaico transparente donde no hay ninguna tesela (se aplica a partir de un nuevo mosaico)"
 
+#: ginga/rv/plugins/Mosaic.py:184
+msgid "Sub-pixel"
+msgstr "Subpíxel"
+
+#: ginga/rv/plugins/Mosaic.py:264
+msgid ""
+"Place tiles to a fraction of a pixel, by interpolating them (takes effect with a new mosaic)"
+msgstr ""
+"Colocar las teselas con una precisión de una fracción de píxel, interpolándolas (se aplica a partir de un nuevo mosaico)"
+
 #: ginga/rv/plugins/Preferences.py:691
 msgid ""
 "Bit depth used for distributing pseudocolor; higher values give smoother gradients (output stays at the display depth)"

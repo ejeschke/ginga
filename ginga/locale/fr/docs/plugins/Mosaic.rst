@@ -42,6 +42,16 @@ la mosaïque.  Il a deux valeurs : 'simple' et 'warp' :
   décrite par le WCS.  Elle est généralement un peu plus lente que la méthode
   simple.
 
+Les deux méthodes placent chaque tuile au pixel entier le plus proche, sauf si
+« Sous-pixel » est coché.  Les tuiles sont alors interpolées (de façon
+bilinéaire), de sorte qu'elles sont placées à une petite fraction de pixel près.
+Un pixel au bord d'une tuile qui n'est que partiellement couvert par celle-ci
+est partagé avec la tuile voisine, selon la part du pixel que chacune couvre.
+Notez que l'interpolation lisse un peu les données : le bruit est plus faible et
+corrélé entre les pixels, et un pixel défectueux peut affecter jusqu'à quatre
+pixels.  L'image qui oriente la mosaïque n'est pas modifiée, si elle est l'une
+des tuiles.  « Sous-pixel » prend effet avec la prochaine nouvelle mosaïque.
+
 La case « Nombre de threads » fixe combien de threads sont utilisés pour
 charger les fichiers et transformer les tuiles.  Le bouton « Arrêter » arrête le
 chargement ou la mosaïque ; les tuiles mosaïquées jusque-là sont conservées.

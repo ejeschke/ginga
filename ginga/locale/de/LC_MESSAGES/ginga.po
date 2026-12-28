@@ -3607,6 +3607,16 @@ msgid ""
 msgstr ""
 "Das Mosaik dort transparent machen, wo keine Kachel ist (wirkt ab einem neuen Mosaik)"
 
+#: ginga/rv/plugins/Mosaic.py:184
+msgid "Sub-pixel"
+msgstr "Subpixel"
+
+#: ginga/rv/plugins/Mosaic.py:264
+msgid ""
+"Place tiles to a fraction of a pixel, by interpolating them (takes effect with a new mosaic)"
+msgstr ""
+"Kacheln durch Interpolation auf Bruchteile eines Pixels genau platzieren (wirkt ab einem neuen Mosaik)"
+
 #: ginga/rv/plugins/Preferences.py:691
 msgid ""
 "Bit depth used for distributing pseudocolor; higher values give smoother gradients (output stays at the display depth)"

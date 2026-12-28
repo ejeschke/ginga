@@ -1761,6 +1761,15 @@ msgstr ""
 msgid "Merge data instead of overlay"
 msgstr ""
 
+#: ginga/rv/plugins/Mosaic.py:184
+msgid "Sub-pixel"
+msgstr ""
+
+#: ginga/rv/plugins/Mosaic.py:264
+msgid ""
+"Place tiles to a fraction of a pixel, by interpolating them (takes effect with a new mosaic)"
+msgstr ""
+
 #: ginga/rv/plugins/Collage.py:141
 msgid "Method:"
 msgstr ""

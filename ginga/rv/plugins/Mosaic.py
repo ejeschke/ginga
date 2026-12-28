@@ -52,6 +52,16 @@ the mosaic.  It has two values: 'simple' and 'warp':
   for differences in scale and rotation, and for distortion described by
   the WCS.  It is usually somewhat slower than the simple method.
 
+Both methods place each tile to the nearest whole pixel, unless "Sub-pixel"
+is checked.  Then the tiles are interpolated (bilinearly), so that they are
+placed to a small fraction of a pixel.  A pixel at the edge of a tile that is
+only partly covered by it is shared with the tile next to it, according to
+how much of the pixel each covers.  Note that interpolating smooths the data
+a little: the noise is lower, and correlated between pixels, and a bad pixel
+can affect up to four pixels.  The image that orients the mosaic is not
+changed, if it is one of the tiles.  "Sub-pixel" takes effect with the next
+new mosaic.
+
 The "Num Threads" box sets how many threads are used to load the files and
 to transform the tiles.  The "Stop" button stops the loading or mosaicing;
 the tiles mosaiced until then are kept.
@@ -108,7 +118,7 @@ class Mosaic(GingaPlugin.LocalPlugin):
                                    max_center_deg_delta=2.0,
                                    make_thumbs=True, reuse_image=False,
                                    mosaic_method='simple', ann_fits_kwd=None,
-                                   alpha_layer=True)
+                                   alpha_layer=True, subpixel=False)
         self.settings.load(onError='silent')
 
         self.mosaicer = ImageMosaicer(self.logger, settings=self.settings)
@@ -171,7 +181,7 @@ class Mosaic(GingaPlugin.LocalPlugin):
              'set_num_threads', 'entryset'),
             ("Merge data", 'checkbutton', "Drop new", 'checkbutton',
              "Allow expansion", 'checkbutton'),
-            ("Alpha layer", 'checkbutton'),
+            ("Alpha layer", 'checkbutton', "Sub-pixel", 'checkbutton'),
         ]
         w, b = Widgets.build_info(captions, orientation=orientation)
         self.w.update(b)
@@ -249,6 +259,13 @@ class Mosaic(GingaPlugin.LocalPlugin):
                                       "with a new mosaic)"))
         b.alpha_layer.set_state(alpha_layer)
         b.alpha_layer.add_callback('activated', self.alpha_layer_cb)
+
+        subpixel = self.settings.get('subpixel', False)
+        b.sub_pixel.set_tooltip(_tr("Place tiles to a fraction of a pixel, "
+                                    "by interpolating them (takes effect "
+                                    "with a new mosaic)"))
+        b.sub_pixel.set_state(subpixel)
+        b.sub_pixel.add_callback('activated', self.subpixel_cb)
 
         # (how to add images)
         fr_vbox = Widgets.VBox()
@@ -689,6 +706,9 @@ class Mosaic(GingaPlugin.LocalPlugin):
 
     def alpha_layer_cb(self, w, tf):
         self.settings.set(alpha_layer=tf)
+
+    def subpixel_cb(self, w, tf):
+        self.settings.set(subpixel=tf)
 
     def set_mosaic_method_cb(self, w, idx):
         method = w.get_text()

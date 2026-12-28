@@ -4,6 +4,11 @@ What's New
 
 since 7.9.1 (unreleased)
 ========================
+- ``Mosaic``: a new "Sub-pixel" option (off by default) places the tiles to
+  a small fraction of a pixel, by interpolating them, instead of to the
+  nearest whole pixel; pixels at the edges of tiles are shared according to
+  how much of them each tile covers.  It is the ``subpixel`` setting of the
+  plugin and of ``ginga.util.mosaic.ImageMosaicer``.
 - ``Mosaic``: with the 'warp' method, tiles are no longer misplaced by the
   number of pixels trimmed from their edges.
 

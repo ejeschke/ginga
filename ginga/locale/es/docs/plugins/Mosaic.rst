@@ -39,6 +39,16 @@ mosaico.  Tiene dos valores: 'simple' y 'warp':
   las diferencias de escala y rotación, y la distorsión descrita por el WCS.
   Suele ser algo más lento que el método simple.
 
+Ambos métodos colocan cada tesela en el píxel entero más cercano, salvo que se
+marque «Subpíxel».  En ese caso las teselas se interpolan (bilinealmente), de
+modo que se colocan con una precisión de una pequeña fracción de píxel.  Un
+píxel del borde de una tesela que solo está cubierto en parte por ella se
+comparte con la tesela contigua, según cuánto del píxel cubre cada una.  Tenga
+en cuenta que la interpolación suaviza un poco los datos: el ruido es menor y
+está correlacionado entre píxeles, y un píxel defectuoso puede afectar hasta a
+cuatro píxeles.  La imagen que orienta el mosaico no se modifica, si es una de
+las teselas.  «Subpíxel» se aplica a partir del siguiente mosaico nuevo.
+
 El cuadro «Número de hilos» establece cuántos hilos se usan para cargar los
 archivos y transformar las teselas.  El botón «Detener» detiene la carga o el
 mosaicado; las teselas mosaicadas hasta entonces se conservan.

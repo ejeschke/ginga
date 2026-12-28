@@ -86,6 +86,48 @@ def _interp_grid(grid, step, ht, wd):
     return rows[j0] * (1.0 - fy) + rows[j0 + 1] * fy
 
 
+def _warp_extent(wd, ht, wcs_in, wcs_out, step, border=0.0):
+    """Get the extent, in pixels of ``wcs_out``, of an image of size
+    (wd, ht), by mapping points along its edges.
+
+    The edges go through the centers of the outermost pixels, or ``border``
+    pixels outside of these.  Returns ((xmin, ymin), (xmax, ymax)).
+    """
+    xs = np.unique(np.append(np.arange(0, wd, step), wd - 1)).astype(float)
+    ys = np.unique(np.append(np.arange(0, ht, step), ht - 1)).astype(float)
+    if border != 0:
+        xs = np.concatenate([[-border], xs, [wd - 1 + border]])
+        ys = np.concatenate([[-border], ys, [ht - 1 + border]])
+    edge = np.concatenate([np.array((xs, np.full_like(xs, ys[0]))).T,
+                           np.array((xs, np.full_like(xs, ys[-1]))).T,
+                           np.array((np.full_like(ys, xs[0]), ys)).T,
+                           np.array((np.full_like(ys, xs[-1]), ys)).T])
+    out_edge = wcs_out.wcspt_to_datapt(wcs_in.datapt_to_wcspt(edge))
+    return np.nanmin(out_edge, axis=0), np.nanmax(out_edge, axis=0)
+
+
+def _warp_coords(wcs_in, wcs_out, pos, wd, ht, step):
+    """Get the position in the input image of every pixel of an output
+    image of size (wd, ht), whose first pixel is at ``pos`` in ``wcs_out``.
+
+    The mapping is computed exactly with the WCS on a grid every ``step``
+    pixels and interpolated in between.
+
+    Returns a 3-tuple (in_x, in_y, in_pts): two (ht, wd) arrays (float32)
+    and the exact positions of the grid, as a (rows, columns, 2) array.
+    """
+    gw = max(2, int(math.ceil((wd - 1) / step)) + 1)
+    gh = max(2, int(math.ceil((ht - 1) / step)) + 1)
+    gyi, gxi = np.mgrid[0:gh, 0:gw]
+    grid_pts = np.array(((gxi.ravel() * step) + pos[0],
+                         (gyi.ravel() * step) + pos[1])).T
+    in_pts = wcs_in.wcspt_to_datapt(wcs_out.datapt_to_wcspt(grid_pts))
+    in_pts = np.asarray(in_pts).reshape(gh, gw, 2)
+    in_x = _interp_grid(in_pts[..., 0], step, ht, wd)
+    in_y = _interp_grid(in_pts[..., 1], step, ht, wd)
+    return in_x, in_y, in_pts
+
+
 def warp_image(data_in, wcs_in, wcs_out, fill=None, step=16):
     """Warp image in 2D numpy array ``data_in`` to a new array.
 
@@ -126,27 +168,14 @@ def warp_image(data_in, wcs_in, wcs_out, fill=None, step=16):
     ht, wd = data_in.shape[:2]
     step = max(int(step), 1)
 
-    # footprint of the input in the output: map the edges of the input
-    xs = np.unique(np.append(np.arange(0, wd, step), wd - 1))
-    ys = np.unique(np.append(np.arange(0, ht, step), ht - 1))
-    edge = np.concatenate([np.array((xs, np.full_like(xs, 0))).T,
-                           np.array((xs, np.full_like(xs, ht - 1))).T,
-                           np.array((np.full_like(ys, 0), ys)).T,
-                           np.array((np.full_like(ys, wd - 1), ys)).T])
-    out_edge = wcs_out.wcspt_to_datapt(wcs_in.datapt_to_wcspt(edge))
-    (x0, y0) = np.floor(np.nanmin(out_edge, axis=0)).astype(int)
-    (x1, y1) = np.ceil(np.nanmax(out_edge, axis=0)).astype(int)
+    # footprint of the input in the output
+    (xmin, ymin), (xmax, ymax) = _warp_extent(wd, ht, wcs_in, wcs_out, step)
+    x0, y0 = int(math.floor(xmin)), int(math.floor(ymin))
+    x1, y1 = int(math.ceil(xmax)), int(math.ceil(ymax))
     new_wd, new_ht = x1 - x0 + 1, y1 - y0 + 1
 
-    # exact inverse mapping (output -> input pixel) on a coarse grid
-    gw = max(2, int(math.ceil((new_wd - 1) / step)) + 1)
-    gh = max(2, int(math.ceil((new_ht - 1) / step)) + 1)
-    gyi, gxi = np.mgrid[0:gh, 0:gw]
-    grid_pts = np.array(((gxi.ravel() * step) + x0,
-                         (gyi.ravel() * step) + y0)).T
-    in_pts = wcs_in.wcspt_to_datapt(wcs_out.datapt_to_wcspt(grid_pts))
-    in_x = _interp_grid(in_pts[:, 0].reshape(gh, gw), step, new_ht, new_wd)
-    in_y = _interp_grid(in_pts[:, 1].reshape(gh, gw), step, new_ht, new_wd)
+    in_x, in_y, _ = _warp_coords(wcs_in, wcs_out, (x0, y0), new_wd, new_ht,
+                                 step)
 
     # nearest input pixel for each output pixel
     with np.errstate(invalid='ignore'):
@@ -287,6 +316,275 @@ def orient_tile(data_np, matrix, alpha=None, logger=None):
         data_np = rotate_tile(data_np, -rot_deg)
 
     return data_np, (x, y)
+
+
+# Sub-pixel placement
+#
+# A tile is interpolated to the pixel grid of the mosaic, and comes with the
+# coverage of each pixel: how much of its area is on the tile.  Coverage is
+# kept as uint8, where FULL_COVERAGE means that all of the pixel is covered.
+FULL_COVERAGE = 255
+
+# offsets smaller than this (in pixels) are not worth interpolating for; a
+# pixel covered by less than this is not covered (as uint8 coverage)
+_MIN_OFFSET = 0.5 / FULL_COVERAGE
+
+# cv2.remap() has this limit on the size of its input and output
+_MAX_REMAP_SIZE = 32766
+
+
+def _float_type(dtype):
+    """Get the type in which to interpolate data of type ``dtype``."""
+    dtype = np.dtype(dtype)
+    if issubclass(dtype.type, np.floating):
+        return np.result_type(dtype, np.float32)
+    return np.dtype(np.float32 if dtype.itemsize <= 2 else np.float64)
+
+
+def _to_type(data_np, dtype):
+    """Convert interpolated data to ``dtype`` (rounding for integers)."""
+    if issubclass(np.dtype(dtype).type, np.integer):
+        data_np = np.rint(data_np)
+    return data_np.astype(dtype, copy=False)
+
+
+def _to_coverage(area):
+    """Convert the covered fraction of pixels (0-1) to uint8 coverage."""
+    return np.rint(area * FULL_COVERAGE).astype(np.uint8)
+
+
+def interpolate(data_np, in_x, in_y):
+    """Interpolate ``data_np`` bilinearly at the given positions.
+
+    Outside of the data the value is that of the closest point on its
+    edge, so a pixel partly outside isn't mixed with some fill value.
+
+    Parameters
+    ----------
+    data_np : numpy 2D ndarray
+        The data to be interpolated
+
+    in_x, in_y : numpy 2D ndarray of float32
+        The positions, which must be finite
+
+    Returns
+    -------
+    data_out : numpy 2D ndarray
+        An array of the type of ``data_np``, in the shape of ``in_x``
+    """
+    ht, wd = data_np.shape
+    dtype = data_np.dtype
+
+    if (trcalc.have_opencv and trcalc._use in (None, 'opencv') and
+            dtype.isnative and dtype.name in ('uint8', 'uint16', 'int16',
+                                              'float32', 'float64') and
+            max(data_np.shape + in_x.shape) <= _MAX_REMAP_SIZE):
+        cv2 = trcalc.cv2
+        return cv2.remap(np.ascontiguousarray(data_np), in_x, in_y,
+                         cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+
+    ftype = _float_type(dtype)
+    data_out = np.empty(in_x.shape, dtype=dtype)
+    # step to the next pixel along x and y (there is none if the size is 1)
+    dx, dy = min(1, wd - 1), min(1, ht - 1) * wd
+    flat = data_np.ravel()
+
+    # a few rows at a time, so that the work arrays fit in the CPU's cache
+    num_rows = max(1, 2**18 // max(1, in_x.shape[1]))
+    for row in range(0, in_x.shape[0], num_rows):
+        rows = slice(row, row + num_rows)
+        x = np.clip(in_x[rows], 0, wd - 1)
+        y = np.clip(in_y[rows], 0, ht - 1)
+        xi = np.minimum(x.astype(np.intp), max(0, wd - 2))
+        yi = np.minimum(y.astype(np.intp), max(0, ht - 2))
+        fx, fy = (x - xi).astype(ftype), (y - yi).astype(ftype)
+
+        idx = yi * wd + xi
+        lo = flat[idx].astype(ftype)
+        lo += (flat[idx + dx].astype(ftype) - lo) * fx
+        idx += dy
+        hi = flat[idx].astype(ftype)
+        hi += (flat[idx + dx].astype(ftype) - hi) * fx
+        hi -= lo
+        hi *= fy
+        lo += hi
+        data_out[rows] = _to_type(lo, dtype)
+
+    return data_out
+
+
+def _get_coverage(in_x, in_y, wd, ht, step_x, step_y):
+    """Get how much of each pixel is covered by a tile.
+
+    Parameters
+    ----------
+    in_x, in_y : numpy 2D ndarray
+        The position in the tile of the center of each pixel
+
+    wd, ht : `int`
+        The size of the tile
+
+    step_x, step_y : `float`
+        The size of a pixel, in pixels of the tile, across the edges of
+        the tile that are parallel to its Y and X axes
+
+    Returns
+    -------
+    coverage : numpy 2D ndarray of uint8
+    """
+    def covered(pos, size, step):
+        # distance of the pixel center from the closest edge of the tile
+        # (which is half a pixel out from the center of its last pixel)
+        half = np.float32(size / 2.0)
+        area = np.abs(pos - np.float32((size - 1) / 2.0))
+        np.subtract(half, area, out=area)
+        area *= np.float32(1.0 / step)
+        area += np.float32(0.5)
+        return np.clip(area, 0, 1, out=area)
+
+    area = covered(in_x, wd, step_x)
+    area *= covered(in_y, ht, step_y)
+    return _to_coverage(area)
+
+
+def shift_tile(data_np, pos):
+    """Shift a tile by a fraction of a pixel.
+
+    Parameters
+    ----------
+    data_np : numpy 2D ndarray
+        The data of the tile
+
+    pos : tuple of `float`
+        The (x, y) position in the mosaic of the first pixel of the tile
+
+    Returns
+    -------
+    Returns a 3-tuple (data_out, coverage, (x0, y0)).  ``(x0, y0)`` is the
+    integer position in the mosaic of ``data_out[0, 0]``.
+    """
+    dtype = data_np.dtype
+    ftype = _float_type(dtype)
+    origin, areas = [], []
+    data = data_np
+
+    # x, then y
+    for axis, p in ((1, pos[0]), (0, pos[1])):
+        i = int(math.floor(p + _MIN_OFFSET))
+        frac = p - i
+        size = data.shape[axis]
+        origin.append(i)
+        if frac < _MIN_OFFSET:
+            areas.append(np.ones(size, dtype=np.float32))
+            continue
+
+        # each pixel gets a part of two pixels of the tile, except the
+        # first and last, which are only partly covered, by one
+        area = np.ones(size + 1, dtype=np.float32)
+        area[0], area[-1] = 1.0 - frac, frac
+        areas.append(area)
+
+        data = np.moveaxis(data, axis, 0)
+        out = np.empty((size + 1,) + data.shape[1:], dtype=ftype)
+        out = np.moveaxis(out, 0, axis)
+        dst = np.moveaxis(out, axis, 0)
+        dst[0], dst[-1] = data[0], data[-1]
+        dst[1:-1] = data[1:]
+        dst[1:-1] *= float(1.0 - frac)
+        dst[1:-1] += data[:-1].astype(ftype, copy=False) * float(frac)
+        data = out
+
+    coverage = _to_coverage(areas[1][:, np.newaxis] * areas[0])
+    return _to_type(data, dtype), coverage, tuple(origin)
+
+
+def _pixel_range(lo, hi):
+    """Get the first and last pixel that are covered by at least
+    ``_MIN_OFFSET`` by something extending from ``lo`` to ``hi``."""
+    first = int(math.floor(lo + 0.5 + _MIN_OFFSET))
+    last = int(math.ceil(hi - 0.5 - _MIN_OFFSET))
+    return first, max(first, last)
+
+
+def orient_tile_subpixel(data_np, matrix, ctr, pos):
+    """Scale, flip, rotate and shift a tile to match a reference image.
+
+    This does what `orient_tile` does, but with a single interpolation, that
+    also places it to a fraction of a pixel.
+
+    Parameters
+    ----------
+    data_np : numpy 2D ndarray
+        The data of the tile
+
+    matrix : numpy ndarray
+        See `orient_tile`
+
+    ctr : tuple of `float`
+        An (x, y) position in the tile
+
+    pos : tuple of `float`
+        The (x, y) position of ``ctr`` in the reference image
+
+    Returns
+    -------
+    Returns a 3-tuple (data_out, coverage, (x0, y0)), as `shift_tile`.
+    """
+    ht, wd = data_np.shape
+    matrix = np.asarray(matrix, dtype=float)
+    corners = np.array(((-0.5, -0.5), (wd - 0.5, -0.5), (-0.5, ht - 0.5),
+                        (wd - 0.5, ht - 0.5))) - ctr
+    out_corners = corners @ matrix.T
+
+    # if the corners move by a small part of a pixel then just shift it
+    if np.abs(out_corners - corners).max() < 0.05:
+        return shift_tile(data_np, (pos[0] - ctr[0], pos[1] - ctr[1]))
+
+    out_corners += pos
+    x0, x1 = _pixel_range(out_corners[:, 0].min(), out_corners[:, 0].max())
+    y0, y1 = _pixel_range(out_corners[:, 1].min(), out_corners[:, 1].max())
+
+    # position in the tile of each output pixel
+    inv = np.linalg.inv(matrix)
+    xs = np.arange(x0, x1 + 1) - pos[0]
+    ys = (np.arange(y0, y1 + 1) - pos[1])[:, np.newaxis]
+    in_x = ((xs * inv[0, 0] + ctr[0]).astype(np.float32) +
+            (ys * inv[0, 1]).astype(np.float32))
+    in_y = ((xs * inv[1, 0] + ctr[1]).astype(np.float32) +
+            (ys * inv[1, 1]).astype(np.float32))
+
+    step_x, step_y = np.hypot(inv[:, 0], inv[:, 1])
+    coverage = _get_coverage(in_x, in_y, wd, ht, step_x, step_y)
+    return interpolate(data_np, in_x, in_y), coverage, (x0, y0)
+
+
+def warp_tile_subpixel(data_np, wcs_in, wcs_out, step=16):
+    """Warp a tile to the pixels of a reference image, interpolating it.
+
+    This does what `warp_image` does (see that for the parameters), but
+    interpolates instead of taking the nearest pixel.
+
+    Returns a 3-tuple (data_out, coverage, (x0, y0)), as `shift_tile`.
+    """
+    ht, wd = data_np.shape
+    lo, hi = _warp_extent(wd, ht, wcs_in, wcs_out, step, border=0.5)
+    x0, x1 = _pixel_range(lo[0], hi[0])
+    y0, y1 = _pixel_range(lo[1], hi[1])
+    in_x, in_y, in_pts = _warp_coords(wcs_in, wcs_out, (x0, y0),
+                                      x1 - x0 + 1, y1 - y0 + 1, step)
+
+    if not np.all(np.isfinite(in_pts)):
+        # (somewhere off the tile that the WCS can't handle)
+        bad = ~(np.isfinite(in_x) & np.isfinite(in_y))
+        in_x[bad] = in_y[bad] = -10.0 * max(wd, ht)
+
+    # size of an output pixel, in pixels of the tile
+    dx = np.diff(in_pts, axis=1)[:-1] / step
+    dy = np.diff(in_pts, axis=0)[:, :-1] / step
+    step_x, step_y = np.nanmedian(np.hypot(dx, dy), axis=(0, 1))
+
+    coverage = _get_coverage(in_x, in_y, wd, ht, step_x, step_y)
+    return interpolate(data_np, in_x, in_y), coverage, (x0, y0)
 
 
 def _get_reference(image):
@@ -664,7 +962,7 @@ class ImageMosaicer(Callback.Callbacks):
                              annotate_images=False, annotate_color='pink',
                              annotate_fontsize=10.0, ann_fits_kwd=None,
                              ann_tag_pfx='ann_', num_threads=1,
-                             alpha_layer=True)
+                             alpha_layer=True, subpixel=False)
 
         # these are updated in prepare_mosaic() and represent measurements
         # on the reference image
@@ -675,8 +973,10 @@ class ImageMosaicer(Callback.Callbacks):
         # the value of pixels not covered by a tile
         self.fill = np.nan
         # which pixels are covered by a tile, when the mosaic has no
-        # alpha layer to tell
+        # alpha layer to tell; or, if tiles are placed to a fraction of a
+        # pixel, how much of each pixel is covered (uint8)
         self._covered = None
+        self._subpixel = False
 
         for name in ['progress', 'finished']:
             self.enable_callback(name)
@@ -750,9 +1050,20 @@ class ImageMosaicer(Callback.Callbacks):
                              logger=self.logger,
                              pfx='mosaic', alpha=alpha, fill=fill)
 
-        if alpha is None:
+        # (this can't change for tiles added later)
+        self._subpixel = bool(self.t_['subpixel'])
+        if self._subpixel:
+            # line up the pixels with those of the reference image, so that
+            # it doesn't have to be interpolated
+            crpix1, crpix2 = self.baseimage.get_keywords_list('CRPIX1',
+                                                              'CRPIX2')
+            self.baseimage.update_keywords(
+                dict(CRPIX1=crpix1 + float(x - np.rint(x)),
+                     CRPIX2=crpix2 + float(y - np.rint(y))))
+        if self._subpixel or alpha is None:
             wd, ht = self.baseimage.get_size()
-            self._covered = np.zeros((ht, wd), dtype=bool)
+            self._covered = np.zeros((ht, wd), dtype=(
+                np.uint8 if self._subpixel else bool))
         else:
             self._covered = None
 
@@ -819,8 +1130,13 @@ class ImageMosaicer(Callback.Callbacks):
             minval = np.nanmin(data_np)
 
         method = self.t_['mosaic_method']
+        coverage = None
 
-        if method == 'simple':
+        if self._subpixel:
+            rotdata, coverage, (xlo, ylo) = self._transform_subpixel(
+                image, data_np.astype(dtype), ref_wcs, method)
+
+        elif method == 'simple':
             self.logger.debug("plotting by rotating/flipping image by WCS")
             # CASE 1: simple rotation and flips
             # convert to same type as basedata
@@ -865,8 +1181,47 @@ class ImageMosaicer(Callback.Callbacks):
             raise ValueError(f"don't understand mosaic method '{method}'")
 
         return dict(name=name, ra=ra, dec=dec, data=rotdata,
-                    xlo=int(xlo), ylo=int(ylo),
+                    coverage=coverage, xlo=int(xlo), ylo=int(ylo),
                     minval=minval, maxval=maxval)
+
+    def _transform_subpixel(self, image, data_np, ref_wcs, method):
+        """Interpolate a tile to the pixels of the mosaic.
+
+        ``data_np`` is the data of ``image``, trimmed.  Returns a 3-tuple
+        (data, coverage, (x, y)), as `shift_tile`.
+        """
+        trim = self.t_['trim_px'] or 0
+        mask = None
+        if data_np.ndim == 3:
+            # tile has its own alpha layer
+            mask = (data_np[..., 1] > 0).astype(np.float32)
+            data_np = data_np[..., 0]
+
+        if method == 'simple':
+            ctr_x, ctr_y = trcalc.get_center(data_np)
+            x, y = ctr_x + trim, ctr_y + trim
+            pos = ref_wcs.radectopix(*image.pixtoradec(x, y, coords='data'),
+                                     coords='data')
+            matrix = image.wcs.get_relative_matrix(
+                [x, y] + image.revnaxis, ref_wcs, pos)
+
+            def transform(data):
+                return orient_tile_subpixel(data, matrix, (ctr_x, ctr_y), pos)
+
+        elif method == 'warp':
+            wcs_in = image.wcs if trim == 0 else _TrimmedWCS(image.wcs, trim)
+
+            def transform(data):
+                return warp_tile_subpixel(data, wcs_in, ref_wcs)
+
+        else:
+            raise ValueError(f"don't understand mosaic method '{method}'")
+
+        res = transform(data_np)
+        if mask is not None:
+            # leave out pixels that got something from a transparent one
+            res[1][transform(mask)[0] < 1.0 - _MIN_OFFSET] = 0
+        return res
 
     def _place_tile(self, tile, crpix_ref):
         """Merge a tile made by ``_transform_tile`` into the mosaic image,
@@ -896,6 +1251,12 @@ class ImageMosaicer(Callback.Callbacks):
         xlo, xhi = xlo + nx1_off, xhi + nx1_off
         ylo, yhi = ylo + ny1_off, yhi + ny1_off
         mydata = self.baseimage._get_data()
+
+        if self._subpixel:
+            self._blend_tile(mydata[ylo:yhi, xlo:xhi, ...],
+                             self._covered[ylo:yhi, xlo:xhi],
+                             rotdata, tile['coverage'])
+            return (xlo, ylo, xhi, yhi)
 
         # fit image piece into our array
         try:
@@ -930,6 +1291,53 @@ class ImageMosaicer(Callback.Callbacks):
             raise
 
         return (xlo, ylo, xhi, yhi)
+
+    def _blend_tile(self, dst, dst_cov, data_np, coverage):
+        """Merge an interpolated tile into part of the mosaic.
+
+        Pixels only partly covered so far (at the edges of tiles) become
+        the average of what is there and this tile, weighted by how much of
+        the pixel each covers.  A pixel that is entirely covered keeps its
+        value, unless merging, where the data is added.
+
+        Parameters
+        ----------
+        dst, dst_cov : numpy ndarray
+            The part of the mosaic, and of its coverage, to be modified
+
+        data_np, coverage : numpy 2D ndarray
+            The data of the tile and its coverage
+        """
+        dst_data = dst[..., 0] if dst.ndim == 3 else dst
+        on_tile = coverage > 0
+        new = on_tile & (dst_cov == 0)
+
+        # NOTE: indexes, because few pixels are blended unless merging
+        idx = on_tile & (dst_cov > 0)
+        if not self.t_['merge']:
+            idx &= (dst_cov < FULL_COVERAGE)
+        idx = np.nonzero(idx)
+        if len(idx[0]) > 0:
+            ftype = _float_type(dst_data.dtype)
+            old_wt = dst_cov[idx].astype(ftype)
+            wt = coverage[idx].astype(ftype)
+            if not self.t_['merge']:
+                # this tile only gets what is left of the pixel
+                wt = np.minimum(wt, FULL_COVERAGE - old_wt)
+            total = np.minimum(old_wt + wt, FULL_COVERAGE)
+            value = (dst_data[idx] * old_wt + data_np[idx] * wt) / total
+            if issubclass(dst_data.dtype.type, np.integer):
+                # (a sum can be too large)
+                info = np.iinfo(dst_data.dtype)
+                value = np.clip(value, info.min, info.max)
+            dst_data[idx] = _to_type(value, dst_data.dtype)
+            dst_cov[idx] = total.astype(np.uint8)
+
+        np.copyto(dst_data, data_np, where=new)
+        np.copyto(dst_cov, coverage, where=new)
+        if dst.ndim == 3:
+            _, maxv = trcalc.get_minmax_dtype(dst.dtype)
+            dst[..., 1][new] = maxv
 
     def _expand(self, xlo, ylo, xhi, yhi):
         """Expand the mosaic image, if necessary and allowed, so that it
@@ -985,7 +1393,7 @@ class ImageMosaicer(Callback.Callbacks):
         self.baseimage._data = new_data
 
         if self._covered is not None:
-            new_cov = np.zeros((new_ht, new_wd), dtype=bool)
+            new_cov = np.zeros((new_ht, new_wd), dtype=self._covered.dtype)
             new_cov[ny1_off:ny1_off + myht,
                     nx1_off:nx1_off + mywd] = self._covered
             self._covered = new_cov

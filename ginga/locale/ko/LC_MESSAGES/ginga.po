@@ -3602,6 +3602,16 @@ msgid ""
 "Make the mosaic transparent where there is no tile (takes effect with a new mosaic)"
 msgstr "타일이 없는 곳의 모자이크를 투명하게 함 (새 모자이크부터 적용)"
 
+#: ginga/rv/plugins/Mosaic.py:184
+msgid "Sub-pixel"
+msgstr "서브픽셀"
+
+#: ginga/rv/plugins/Mosaic.py:264
+msgid ""
+"Place tiles to a fraction of a pixel, by interpolating them (takes effect with a new mosaic)"
+msgstr ""
+"타일을 보간하여 1픽셀 미만의 정밀도로 배치함 (새 모자이크부터 적용)"
+
 #: ginga/rv/plugins/Preferences.py:691
 msgid ""
 "Bit depth used for distributing pseudocolor; higher values give smoother gradients (output stays at the display depth)"

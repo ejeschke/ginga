@@ -38,6 +38,17 @@ Bilder im Mosaik.  Es hat zwei Werte: 'simple' und 'warp':
   korrigiert Unterschiede in Maßstab und Drehung sowie die vom WCS beschriebene
   Verzeichnung.  Es ist meist etwas langsamer als die einfache Methode.
 
+Beide Methoden platzieren jede Kachel auf das nächste ganze Pixel, sofern nicht
+„Subpixel“ aktiviert ist.  Dann werden die Kacheln (bilinear) interpoliert,
+sodass sie auf einen kleinen Bruchteil eines Pixels genau platziert werden.  Ein
+Pixel am Rand einer Kachel, das nur teilweise von ihr bedeckt ist, wird mit der
+benachbarten Kachel geteilt, je nachdem, wie viel des Pixels jede bedeckt.
+Beachten Sie, dass das Interpolieren die Daten etwas glättet: Das Rauschen ist
+geringer und zwischen den Pixeln korreliert, und ein defektes Pixel kann bis zu
+vier Pixel beeinflussen.  Das Bild, das das Mosaik ausrichtet, wird nicht
+verändert, falls es eine der Kacheln ist.  „Subpixel“ wirkt ab dem nächsten
+neuen Mosaik.
+
 Das Feld „Anzahl Threads“ legt fest, wie viele Threads zum Laden der Dateien und
 zum Transformieren der Kacheln verwendet werden.  Die Schaltfläche „Stopp“
 beendet das Laden oder Mosaizieren; die bis dahin mosaizierten Kacheln bleiben
