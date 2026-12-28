@@ -63,16 +63,27 @@ def _menu_state(ts, monkeypatch, trigger=None):
     triggering one of the actions."""
     seen = {}
 
-    def fake_exec(menu, *args):
-        for action in menu.actions():
-            name = action.objectName()
-            if name in ('edit-undo', 'edit-redo'):
-                seen[name] = action.isEnabled()
-                if name == trigger:
-                    action.trigger()
+    tw = ts.widget.tw
+    create_menu = type(tw).createStandardContextMenu
 
-    monkeypatch.setattr(QtGui.QMenu, 'exec', fake_exec)
-    vp = ts.widget.tw.viewport()
+    def fake_create_menu(*args):
+        menu = create_menu(tw, *args)
+
+        def fake_exec(*args):
+            for action in menu.actions():
+                name = action.objectName()
+                if name in ('edit-undo', 'edit-redo'):
+                    seen[name] = action.isEnabled()
+                    if name == trigger:
+                        action.trigger()
+
+        # (replaced in the instance, because PySide6 ignores a replacement
+        # in the QMenu class, and would wait for the user to close the menu)
+        menu.exec = fake_exec
+        return menu
+
+    monkeypatch.setattr(tw, 'createStandardContextMenu', fake_create_menu)
+    vp = tw.viewport()
     pt = QtCore.QPoint(5, 5)
     ev = QContextMenuEvent(QContextMenuEvent.Reason.Mouse, pt,
                            vp.mapToGlobal(pt))
