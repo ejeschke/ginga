@@ -376,12 +376,15 @@ def interpolate(data_np, in_x, in_y):
     dtype = data_np.dtype
 
     if (trcalc.have_opencv and trcalc._use in (None, 'opencv') and
-            dtype.isnative and dtype.name in ('uint8', 'uint16', 'int16',
+            dtype.name in ('uint8', 'uint16', 'int16',
                                               'float32', 'float64') and
             max(data_np.shape + in_x.shape) <= _MAX_REMAP_SIZE):
         cv2 = trcalc.cv2
-        return cv2.remap(np.ascontiguousarray(data_np), in_x, in_y,
-                         cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+        # (data from a FITS file is usually not in the native byte order)
+        data_np = np.ascontiguousarray(data_np, dtype=dtype.newbyteorder('='))
+        data_out = cv2.remap(data_np, in_x, in_y, cv2.INTER_LINEAR,
+                             borderMode=cv2.BORDER_REPLICATE)
+        return data_out.astype(dtype, copy=False)
 
     ftype = _float_type(dtype)
     data_out = np.empty(in_x.shape, dtype=dtype)

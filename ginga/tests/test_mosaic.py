@@ -486,7 +486,7 @@ def test_subpixel_setting_is_for_new_mosaics():
 
 
 @pytest.mark.parametrize('dtype', [np.uint8, np.uint16, np.int16, np.float32,
-                                   np.float64])
+                                   np.float64, '>i2', '>f4', '>f8'])
 def test_interpolators_agree(dtype, monkeypatch):
     if not trcalc.have_opencv:
         pytest.skip("OpenCV is not installed")
@@ -496,7 +496,7 @@ def test_interpolators_agree(dtype, monkeypatch):
     res = mosaic.interpolate(data, in_x, in_y)
     monkeypatch.setattr(trcalc, 'have_opencv', False)
     res2 = mosaic.interpolate(data, in_x, in_y)
-    assert res.dtype == res2.dtype == dtype
+    assert res.dtype == res2.dtype == np.dtype(dtype)
     # (some versions of OpenCV round the positions to 1/32 pixel)
     np.testing.assert_allclose(res.astype(float), res2.astype(float),
                                atol=250 / 32 + 1)
