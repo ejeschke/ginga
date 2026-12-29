@@ -670,3 +670,44 @@ def test_insert_widget_children(app, sent, name):
     box.insert_widget(-1, c)
     box.insert_widget(1, d)
     assert box.get_children() == [b, d, a, c]
+
+
+def test_toplevel_window_state(app, sent):
+    top = Widgets.TopLevel()
+    assert not (top.is_maximized() or top.is_fullscreen())
+    top.fullscreen()
+    assert top.is_fullscreen() and not top.is_maximized()
+    # not maximized, so this does nothing
+    top.unmaximize()
+    assert top.is_fullscreen()
+    top.unfullscreen()
+    assert not top.is_fullscreen()
+    top.maximize()
+    assert top.is_maximized()
+    top.unmaximize()
+    assert _calls(sent, 'set_window_state') == [
+        ['fullscreen'], ['normal'], ['maximized'], ['normal']]
+
+
+def test_viewer_has_no_size_until_shown(app, caplog):
+    """A viewer isn't given a size before the browser reports it, so an
+    image that is loaded before is fitted to the real size."""
+    import numpy as np
+    from ginga.web.pgw.ImageViewPg import CanvasView
+    viewer = CanvasView(logger=logging.getLogger('test'))
+    viewer.enable_autocuts('off')
+    widget = viewer.get_widget()
+    viewer.set_data(np.zeros((1000, 1000), dtype=np.float32))
+    viewer.redraw_now()
+    # a widget that is hidden in the browser
+    viewer.canvas_map_cb(widget, dict(width=0, height=0))
+    assert viewer.get_window_size() == (0, 0)
+    viewer.canvas_map_cb(widget, dict(width=500, height=500))
+    assert viewer.get_window_size() == (500, 500)
+    assert viewer.get_scale() == pytest.approx(0.5)
+    # hidden again: keeps its size
+    viewer.canvas_map_cb(widget, dict(width=0, height=0))
+    assert viewer.get_window_size() == (500, 500)
+    viewer.choose_renderer(viewer.possible_renderers[0])
+    assert viewer.get_window_size() == (500, 500)
+    assert not [r for r in caplog.records if r.levelno >= logging.WARNING]

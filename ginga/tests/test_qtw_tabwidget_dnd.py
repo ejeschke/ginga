@@ -210,6 +210,19 @@ class TestDetach:
         assert tw._auto_toplevel is None
 
 
+def _make_drag_move_event(data):
+    """Make a drag move event at (1, 1), carrying the mime data `data`."""
+    from qtpy.QtGui import QDragMoveEvent
+    args = (QtCore.Qt.DropAction.MoveAction, data,
+            QtCore.Qt.MouseButton.LeftButton,
+            QtCore.Qt.KeyboardModifier.NoModifier)
+    try:
+        return QDragMoveEvent(QtCore.QPointF(1, 1), *args)
+    except TypeError:
+        # <-- older versions of Qt only take whole pixels
+        return QDragMoveEvent(QtCore.QPoint(1, 1), *args)
+
+
 class TestDragWatcher:
     """The drag watcher decides whether a drop that nobody accepted was
     outside of the application (detach) or inside it (cancel).
@@ -219,7 +232,7 @@ class TestDragWatcher:
         QtGui.QApplication.instance().sendEvent(obj, event)
 
     def test_tracks_our_windows(self, app):
-        from qtpy.QtGui import QWindow, QDragMoveEvent
+        from qtpy.QtGui import QWindow
         from ginga.qtw import QtHelp
         qapp = QtGui.QApplication.instance()
         win = QWindow()
@@ -229,11 +242,8 @@ class TestDragWatcher:
             assert watcher.in_app
             self._send(win, QtCore.QEvent(QtCore.QEvent.Type.DragLeave))
             assert not watcher.in_app
-            ev = QDragMoveEvent(QtCore.QPoint(1, 1),
-                                QtCore.Qt.DropAction.MoveAction,
-                                QtCore.QMimeData(),
-                                QtCore.Qt.MouseButton.LeftButton,
-                                QtCore.Qt.KeyboardModifier.NoModifier)
+            data = QtCore.QMimeData()
+            ev = _make_drag_move_event(data)
             self._send(win, ev)
             assert watcher.in_app
         finally:
@@ -275,13 +285,9 @@ class TestDragWatcher:
             qapp.removeEventFilter(watcher)
 
     def _move_event(self, mime_type):
-        from qtpy.QtGui import QDragMoveEvent
         data = QtCore.QMimeData()
         data.setData(mime_type, b'{}')
-        ev = QDragMoveEvent(QtCore.QPoint(1, 1),
-                            QtCore.Qt.DropAction.MoveAction, data,
-                            QtCore.Qt.MouseButton.LeftButton,
-                            QtCore.Qt.KeyboardModifier.NoModifier)
+        ev = _make_drag_move_event(data)
         ev.ignore()
         # NOTE: the event does not own its mime data, so keep it alive
         ev._mime_data = data

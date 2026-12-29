@@ -207,3 +207,74 @@ def test_qt_auto_scrollbars(shape):
         sv.close()
         sv.deleteLater()
         pump()
+
+
+# -- zoom_fit() before the size of the window is known --
+
+def test_fit_before_size():
+    # fitted when the size is known, but only the first time
+    viewer = _viewer(fit=False)
+    viewer.configure(100, 100)
+    assert viewer.get_scale() == pytest.approx(0.1)
+    viewer.configure(500, 500)
+    assert viewer.get_scale() == pytest.approx(0.1)
+
+
+def test_fit_before_size_desired_size():
+    # the desired size isn't the size of the window
+    viewer = CanvasView(logger=logger)
+    viewer.enable_autocuts('off')
+    viewer.set_desired_size(50, 50)
+    _set_image(viewer)
+    assert viewer.get_scale() == pytest.approx(0.05)
+    viewer.set_desired_size(60, 60)
+    viewer.configure(500, 500)
+    assert viewer.get_scale() == pytest.approx(0.5)
+
+
+def test_fit_before_size_autozoom_once():
+    viewer = CanvasView(logger=logger)
+    viewer.enable_autocuts('off')
+    viewer.enable_autozoom('once')
+    _set_image(viewer)
+    viewer.configure(100, 100)
+    assert viewer.get_scale() == pytest.approx(0.1)
+    # used up
+    _set_image(viewer, shape=(200, 200))
+    assert viewer.get_scale() == pytest.approx(0.1)
+
+
+@pytest.mark.parametrize('scale', [2.0, 1.0, 0.3])
+def test_fit_before_size_scale_set(scale):
+    # (1.0 is the scale it has already)
+    viewer = _viewer(fit=False)
+    viewer.scale_to(scale, scale)
+    assert viewer.get_scale() == scale
+    viewer.configure(100, 100)
+    assert viewer.get_scale() == scale
+
+
+def test_fit_before_size_setting_changed():
+    viewer = _viewer(fit=False)
+    viewer.get_settings().set(scale=(3.0, 3.0))
+    viewer.configure(100, 100)
+    assert viewer.get_scale() == 3.0
+
+
+def test_fit_before_size_pan_set():
+    viewer = _viewer(fit=False)
+    viewer.set_pan(10.0, 20.0)
+    scale = viewer.get_scale()
+    viewer.configure(100, 100)
+    assert tuple(viewer.get_pan()[:2]) == (10.0, 20.0)
+    assert viewer.get_scale() == scale
+
+
+def test_fit_before_size_axis():
+    viewer = CanvasView(logger=logger)
+    viewer.enable_autocuts('off')
+    viewer.enable_autozoom('off')
+    _set_image(viewer, shape=(1000, 500))
+    viewer.zoom_fit(axis='x')
+    viewer.configure(100, 100)
+    assert viewer.get_scale_xy()[0] == pytest.approx(0.2)

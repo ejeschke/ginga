@@ -5689,11 +5689,8 @@ class TopLevelMixin:
         return True
 
     def _window_event(self, widget, event):
-        if ((event.changed_mask & Gdk.WindowState.FULLSCREEN) or
-                (event.changed_mask & Gdk.WindowState.MAXIMIZED)):
-            self._fullscreen = True
-        else:
-            self._fullscreen = False
+        self._fullscreen = bool(event.new_window_state &
+                                Gdk.WindowState.FULLSCREEN)
 
     def _configure_event(self, widget, event):
         x, y, width, height = event.x, event.y, event.width, event.height
@@ -5727,9 +5724,18 @@ class TopLevelMixin:
         width, height : int
             The size in pixels, or -1 to not change it
         """
+        self._drop_contents_size(width, height)
         cur_width, cur_height = self.widget.get_size()
         self.widget.resize(width if width > 0 else cur_width,
                            height if height > 0 else cur_height)
+
+    def _drop_contents_size(self, width, height):
+        # the size that resize() gave the contents to start with would keep
+        # the window from being smaller: the last call counts
+        contents = self.widget.get_child()
+        if contents is not None:
+            GtkHelp.drop_start_size(contents, width=width > 0,
+                                    height=height > 0)
 
     def get_pos(self):
         res = None

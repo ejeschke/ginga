@@ -2217,6 +2217,27 @@ class TopLevel(SingleChildMixin, PGW.TopLevel):
         # move() => set_position() in pgwidgets
         self.set_position(x, y)
 
+    def maximize(self):
+        self.set_window_state('maximized')
+
+    def unmaximize(self):
+        if self.is_maximized():
+            self.set_window_state('normal')
+
+    def is_maximized(self):
+        return self.get_window_state() == 'maximized'
+
+    def fullscreen(self):
+        """Fill the web page with the window, without its title bar."""
+        self.set_window_state('fullscreen')
+
+    def unfullscreen(self):
+        if self.is_fullscreen():
+            self.set_window_state('normal')
+
+    def is_fullscreen(self):
+        return self.get_window_state() == 'fullscreen'
+
 
 class Dialog(ContainerWidgetMixin, PGW.Dialog):
     def __init__(self, *args, parent=None, flags=None, **kwargs):

@@ -355,6 +355,8 @@ def release_size_request(widget, frames=3):
     """
     size = tuple(widget.get_size_request())
     handler_id = None
+    # (for drop_start_size())
+    widget._start_size = size
 
     def finish():
         nonlocal handler_id
@@ -382,6 +384,7 @@ def release_size_request(widget, frames=3):
             if count < frames:
                 return GLib.SOURCE_CONTINUE
             finish()
+            widget._start_size = None
             widget.set_size_request(-1, -1)
             return GLib.SOURCE_REMOVE
 
@@ -389,6 +392,29 @@ def release_size_request(widget, frames=3):
 
     handler_id = widget.connect('hierarchy-changed', watch)
     watch()
+
+
+def drop_start_size(widget, width=True, height=True):
+    """Remove the size request of a widget now, if it is one that
+    `release_size_request` would remove later.
+
+    Parameters
+    ----------
+    widget : `Gtk.Widget`
+        The widget
+
+    width, height : bool (optional, default to True)
+        Which dimensions to remove; the other one is still removed later
+    """
+    size = tuple(widget.get_size_request())
+    if getattr(widget, '_start_size', None) != size:
+        # <-- there is none, or it is a lasting limit set by the program
+        return
+    widget._start_size = None
+    size = (-1 if width else size[0], -1 if height else size[1])
+    widget.set_size_request(*size)
+    if size != (-1, -1):
+        release_size_request(widget)
 
 
 class MDISubWindow(Callback.Callbacks):

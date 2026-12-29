@@ -120,9 +120,8 @@ class ImageViewPg(ImageView.ImageViewBase):
         klass = render.get_render_class(name)
         self.renderer = klass(self)
 
-        if self.pgcanvas is not None:
-            wd, ht = self.pgcanvas_w.get_size()
-            self.configure_window(wd, ht)
+        if self._imgwin_set:
+            self.configure_window(*self.get_window_size())
 
     def choose_best_renderer(self):
         if self.choose_renderer_from(self.possible_renderers) is not None:
@@ -132,7 +131,8 @@ class ImageViewPg(ImageView.ImageViewBase):
 
     def update_widget(self):
         self.logger.debug("update_widget pgcanvas=%s" % self.pgcanvas)
-        if self.pgcanvas is None:
+        if self.pgcanvas is None or not self._imgwin_set:
+            # (nothing to show until the size of the window is known)
             return
 
         try:
@@ -187,6 +187,9 @@ class ImageViewPg(ImageView.ImageViewBase):
         self.onscreen_message(None)
 
     def configure_window(self, width, height):
+        if width <= 0 or height <= 0:
+            # the widget isn't shown in the browser (yet), so it has no size
+            return
         self.configure(width, height)
 
     def canvas_map_cb(self, canvas_w, event):

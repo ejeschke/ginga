@@ -302,3 +302,18 @@ def test_radiobutton_group(app):
     assert calls == []
     buttons[2].get_widget().click()
     assert sorted(calls) == [(1, False), (2, True)]
+
+
+def test_viewer_scene_render_type_deprecated(app, caplog):
+    """The 'scene' render type gives a 'widget' type viewer, and says so."""
+    import logging
+    from ginga.qtw.ImageViewQt import CanvasView
+    logger = logging.getLogger('test_scene')
+    viewer = CanvasView(logger=logger, render='scene')
+    assert viewer.wtype == 'widget'
+    assert [r.levelno for r in caplog.records
+            if 'deprecated' in r.getMessage()] == [logging.WARNING]
+    caplog.clear()
+    viewer2 = CanvasView(logger=logger, render='widget')
+    assert type(viewer.get_widget()) is type(viewer2.get_widget())
+    assert not caplog.records

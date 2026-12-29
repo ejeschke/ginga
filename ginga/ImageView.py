@@ -248,6 +248,9 @@ class ImageViewBase(ViewerBase):
         self._last_frame_size = None
         self._last_window_size = None
         self._fit_view = None
+        # if zoom_fit() was called before our size was set: the axis to fit,
+        # and the view it left (see _do_pending_fit())
+        self._pending_fit = None
         # desired size
         # on gtk, this seems to set a boundary on the lower size, so we
         # default to very small, set it larger with set_desired_size()
@@ -401,6 +404,7 @@ class ImageViewBase(ViewerBase):
 
         self.renderer.resize((width, height))
 
+        self._do_pending_fit()
         self._check_fit_on_resize(width, height)
 
         self.make_callback('configure', width, height)
@@ -431,6 +435,21 @@ class ImageViewBase(ViewerBase):
     def _get_fit_view(self):
         # what the user changes by zooming or panning
         return tuple(self.get_scale_xy()) + tuple(self.get_pan()[:2])
+
+    def _do_pending_fit(self):
+        """Repeat a `zoom_fit` that was done before the size of the window
+        was known, now that it is.
+
+        This is done only once, and not if the view was changed since then
+        (e.g. by a program that sets the scale).
+        """
+        if not self._imgwin_set or self._pending_fit is None:
+            return
+
+        axis, view = self._pending_fit
+        self._pending_fit = None
+        if view == self._get_fit_view():
+            self._zoom_fit(axis=axis, no_reset=True)
 
     def _check_fit_on_resize(self, width, height):
         """Zoom to fit a window whose size was set to `width` x `height`,
@@ -1868,6 +1887,10 @@ class ImageViewBase(ViewerBase):
         """Do a sanity check on the proposed scale vs. window size.
         Raises an exception if there will be a problem.
         """
+        if not self._imgwin_set:
+            # the size of the window is not known yet
+            return
+
         win_wd, win_ht = self.get_window_size()
         if (win_wd <= 0) or (win_ht <= 0):
             raise ImageViewError("window size undefined")
@@ -1969,6 +1992,9 @@ class ImageViewBase(ViewerBase):
         except Exception as e:
             self.logger.warning("Error in scaling: %s" % (str(e)))
             return
+
+        # (zoom_fit() sets this again, if it is the caller)
+        self._pending_fit = None
 
         with self.suppress_redraw:
             self.t_.set(scale=(scale_x, scale_y))
@@ -2122,6 +2148,9 @@ class ImageViewBase(ViewerBase):
         'lock' then all axes are scaled in such a way as to keep the
         scale factor uniform between axes.  Also see :meth:`zoom_to`.
 
+        If the size of the window is not known yet, the view is fitted
+        when it is, unless the scale or pan position is changed before.
+
         Parameters
         ----------
         axis : str
@@ -2132,6 +2161,9 @@ class ImageViewBase(ViewerBase):
 
         """
         self._zoom_fit(axis=axis, no_reset=no_reset)
+
+        if not self._imgwin_set:
+            self._pending_fit = (axis, self._get_fit_view())
 
         if self.t_['autozoom'] == 'once':
             self.t_.set(autozoom='off')
@@ -2175,7 +2207,7 @@ class ImageViewBase(ViewerBase):
             max_x, max_y = np.max(x0), np.max(y0)
 
             width, height = max_x - min_x, max_y - min_y
-            if min(width, height) <= 0:
+            if min(width, height) <= 0 or min(wwidth, wheight) <= 0:
                 return
 
             # Calculate optimum zoom level to still fit the window size

@@ -1598,3 +1598,68 @@ def test_exit_after_deleting_tabs():
     proc = subprocess.run([sys.executable, '-c', EXIT_SCRIPT,
                            Widgets.__name__], capture_output=True, timeout=60)
     assert proc.returncode == 0, proc.stderr.decode()
+
+
+def test_window_is_fullscreen(top):
+    """is_fullscreen() follows the state of the window, and isn't confused
+    by maximizing it."""
+    def wait_for(func, value):
+        # it is up to the window manager when (and if) this happens
+        end = time.time() + 3.0
+        while func() != value and time.time() < end:
+            _settle(0.05)
+        return func() == value
+
+    assert not top.is_fullscreen()
+    for _ in range(2):
+        top.fullscreen()
+        if not wait_for(top.is_fullscreen, True):
+            pytest.skip("no window manager that does fullscreen")
+        top.unfullscreen()
+        assert wait_for(top.is_fullscreen, False)
+        _settle(0.2)
+    top.maximize()
+    if wait_for(top.is_maximized, True):
+        assert not top.is_fullscreen()
+        top.unmaximize()
+        assert wait_for(top.is_maximized, False)
+    assert not top.is_fullscreen()
+
+
+@pytest.mark.parametrize('size,expected', [
+    ((300, 250), (300, 250)), ((600, 500), (600, 500)),
+    ((300, -1), (300, 400)), ((-1, 250), (500, 250))])
+def test_window_resize_after_contents(app, size, expected):
+    """The size given to the window last counts, not the one its contents
+    were given before (the -g option of the reference viewer)."""
+    top = app.make_window("test")
+    vbox = Widgets.VBox()
+    vbox.add_widget(Widgets.Label("x"), stretch=1)
+    vbox.resize(500, 400)
+    top.resize(500, 400)
+    top.set_widget(vbox)
+    top.show()
+    top.resize(*size)
+    try:
+        # (_wait_size() isn't used, as it repeats the resize)
+        _settle(0.8)
+        assert tuple(top.get_size()) == expected
+        assert tuple(vbox.get_widget().get_size_request()) == (-1, -1)
+    finally:
+        top.delete()
+
+
+def test_window_resize_keeps_min_size(app):
+    top = app.make_window("test")
+    vbox = Widgets.VBox()
+    vbox.set_min_size(400, 300)
+    top.set_widget(vbox)
+    top.show()
+    top.resize(200, 150)
+    try:
+        _settle(0.5)
+        wd, ht = top.get_size()
+        assert wd >= 400 and ht >= 300
+        assert tuple(vbox.get_widget().get_size_request()) == (400, 300)
+    finally:
+        top.delete()

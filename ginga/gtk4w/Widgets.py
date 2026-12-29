@@ -3524,12 +3524,9 @@ class Menubar(ContainerBase):
 class TopLevelMixin:
 
     def __init__(self, title=None):
-        self._fullscreen = False
-
         self._destroy_id = self.widget.connect("destroy", self._quit)
         # TODO
         self.widget.connect("close-request", self._close_event)
-        #self.widget.connect("window_state_event", self._window_event)
         #self.widget.connect("configure-event", self._configure_event)
 
         if title is not None:
@@ -3556,13 +3553,6 @@ class TopLevelMixin:
 
         # don't automatically destroy window
         return True
-
-    def _window_event(self, widget, event):
-        if ((event.changed_mask & Gdk.WindowState.FULLSCREEN) or
-                (event.changed_mask & Gdk.WindowState.MAXIMIZED)):
-            self._fullscreen = True
-        else:
-            self._fullscreen = False
 
     def _configure_event(self, widget, event):
         x, y, width, height = event.x, event.y, event.width, event.height
@@ -3624,11 +3614,20 @@ class TopLevelMixin:
         width, height : int
             The size in pixels, or -1 to not change it
         """
+        self._drop_contents_size(width, height)
         cur_width, cur_height = self.widget.get_default_size()
         # NOTE: this also works when the window is already shown, and then
         # the default size follows the actual one
         self.widget.set_default_size(width if width > 0 else cur_width,
                                      height if height > 0 else cur_height)
+
+    def _drop_contents_size(self, width, height):
+        # the size that resize() gave the contents to start with would keep
+        # the window from being smaller: the last call counts
+        contents = self.widget.get_child()
+        if contents is not None:
+            GtkHelp.drop_start_size(contents, width=width > 0,
+                                    height=height > 0)
 
     def get_pos(self):
         res = None
@@ -3689,7 +3688,7 @@ class TopLevelMixin:
             window.unfullscreen()
 
     def is_fullscreen(self):
-        return self._fullscreen
+        return self.widget.is_fullscreen()
 
     def iconify(self):
         window = self.widget.get_root()
@@ -3710,7 +3709,6 @@ class TopLevel(TopLevelMixin, ContainerBase):
     def __init__(self, title=None, iconpath=None, closeable=True):
         ContainerBase.__init__(self)
 
-        self._fullscreen = False
         self.dialogs = []
 
         widget = GtkHelp.TopLevel()

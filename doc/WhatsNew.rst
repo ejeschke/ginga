@@ -47,6 +47,12 @@ since 7.9.1 (unreleased)
     keyword.  ``halign`` and ``set_halign()`` of a ``Label`` now place the
     text within the label; as this is 'left' by default, labels wider than
     their text now show it on the left, and not in the center.
+  * gtk3 and gtk4: ``is_fullscreen()`` of a ``TopLevel`` is right after
+    leaving fullscreen (gtk3) and in fullscreen (gtk4), so the "f" key of
+    the reference viewer always toggles it.  Resizing a ``TopLevel`` takes
+    precedence over the size its contents were given before, so the ``-g``
+    option of the reference viewer can make the window smaller than the
+    layout says.
   * The contents of a ``Frame``, ``Expander``, ``ScrollArea`` or ``TopLevel``
     can be replaced or removed, and widgets can be removed from a
     ``Splitter`` or ``Toolbar``.  Depending on the toolkit, some of these
@@ -83,6 +89,9 @@ since 7.9.1 (unreleased)
     ``insert_widget()``, and for a ``GridBox`` after deleting a row or
     replacing a widget; a ``Slider`` or ``Dial`` starts at its minimum, as
     with the other toolkits; and ``Dial.set_limits()`` works.
+  * pg: a ``TopLevel`` can be maximized or fill the web page, so the "f",
+    "F" and "m" keys of the reference viewer work.  (This needs a newer
+    pgwidgets-js than 0.5.3.)
   * qt: a ``ScrollBar`` can get to 1.0, instead of 0.99.
   * ``set_limits()`` of ``SpinBox``, ``Slider`` and ``Dial`` keeps the
     value if it is within the new limits, or else takes the nearest limit,
@@ -145,6 +154,14 @@ since 7.9.1 (unreleased)
 - gtk3 and gtk4: a ``Dial`` can be turned with the keyboard, when it has the
   focus (arrow, page up, page down, home and end keys), and honors
   ``wrap``: turning it further from one limit goes to the other one.
+- Image viewers: ``zoom_fit()`` (also when done by the ``autozoom``
+  setting) before the size of the window is known is repeated when it is.
+  An image loaded before the browser connects to a pg program is no longer
+  too small to be seen.  ``scale_to()`` also works before the size is
+  known, and then takes precedence.
+- qt: the 'scene' render type of the image viewer is deprecated: it logs a
+  warning and gives a 'widget' type viewer, which is as fast and shows the
+  image exactly.
 
 ver 7.9.1 (2026.12.28)
 ======================

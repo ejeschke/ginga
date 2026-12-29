@@ -40,46 +40,6 @@ class ImageViewQtError(ImageView.ImageViewError):
     pass
 
 
-class RenderGraphicsView(QtGui.QGraphicsView):
-
-    def __init__(self, *args, **kwdargs):
-        super(RenderGraphicsView, self).__init__(*args, **kwdargs)
-
-        self.viewer = None
-        self.setAttribute(QtCore.Qt.WA_DeleteOnClose, True)
-
-    def drawBackground(self, painter, rect):
-        """When an area of the window is exposed, we just copy out of the
-        server-side, off-screen pixmap to that area.
-        """
-        pixmap = self.viewer.pixmap
-        if pixmap is None:
-            return
-        x1, y1, x2, y2 = rect.getCoords()
-        x1, y1, x2, y2 = int(x1), int(y1), int(x2), int(y2)
-        width = x2 - x1 + 1
-        height = y2 - y1 + 1
-
-        # redraw the screen from backing pixmap
-        rect = QtCore.QRect(x1, y1, width, height)
-        painter.drawPixmap(rect, pixmap, rect)
-
-    def resizeEvent(self, event):
-        rect = self.geometry()
-        x1, y1, x2, y2 = rect.getCoords()
-        x1, y1, x2, y2 = int(x1), int(y1), int(x2), int(y2)
-        width = x2 - x1 + 1
-        height = y2 - y1 + 1
-
-        self.viewer.configure_window(width, height)
-
-    def sizeHint(self):
-        width, height = 300, 300
-        if self.viewer is not None:
-            width, height = self.viewer.get_desired_size()
-        return QtCore.QSize(width, height)
-
-
 class RenderWidget(QtGui.QWidget):
 
     def __init__(self, *args, **kwdargs):
@@ -174,14 +134,14 @@ class ImageViewQt(ImageView.ImageViewBase):
         self.needs_scrolledview = True
         if render is None:
             render = self.t_.get('render_widget', 'widget')
+        if render == 'scene':
+            # TODO: remove this in a future release
+            self.logger.warning("render type 'scene' is deprecated and will "
+                                "be removed; using 'widget' instead")
+            render = 'widget'
         self.wtype = render
         if self.wtype == 'widget':
             self.imgwin = RenderWidget()
-        elif self.wtype == 'scene':
-            self.scene = QtGui.QGraphicsScene()
-            self.imgwin = RenderGraphicsView(self.scene)
-            self.imgwin.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOff)
-            self.imgwin.setVerticalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOff)
         elif self.wtype == 'opengl':
             if not have_opengl:
                 raise ImageViewQtError("Please install 'pyopengl' to use render: '%s'" % (render))
@@ -253,15 +213,6 @@ class ImageViewQt(ImageView.ImageViewBase):
     def configure_window(self, width, height):
         self.logger.debug("window size reconfigured to %dx%d" % (
             width, height))
-
-        if hasattr(self, 'scene'):
-            # By default, a QGraphicsView comes with a 1-pixel margin
-            # You will get scrollbars unless you account for this
-            # See http://stackoverflow.com/questions/3513788/qt-qgraphicsview-without-scrollbar
-            width, height = width - 2, height - 2
-            self.scene.setSceneRect(1, 1, width - 2, height - 2)
-            self.imgwin.fitInView(self.scene.sceneRect(),
-                                  QtCore.Qt.IgnoreAspectRatio)
 
         if self.wtype == 'opengl':
             pass
@@ -366,12 +317,7 @@ class ImageViewQt(ImageView.ImageViewBase):
                 save_debug_image(qimage, 'offscreen_image.png', format='png')
 
         self.logger.debug("updating window from pixmap")
-        if hasattr(self, 'scene'):
-            imgwin_wd, imgwin_ht = self.get_window_size()
-            self.scene.invalidate(0, 0, imgwin_wd, imgwin_ht,
-                                  QtGui.QGraphicsScene.BackgroundLayer)
-        else:
-            self.imgwin.update()
+        self.imgwin.update()
 
     def _get_qimage(self, rgb_data, format):
         rgb_data = np.ascontiguousarray(rgb_data)
@@ -500,10 +446,6 @@ class RenderMixin:
 
 
 class RenderWidgetZoom(RenderMixin, RenderWidget):
-    pass
-
-
-class RenderGraphicsViewZoom(RenderMixin, RenderGraphicsView):
     pass
 
 
@@ -960,9 +902,6 @@ class ImageViewEvent(Mixins.UIMixin, QtEventMixin, ImageViewQt):
         # replace the widget our parent provided
         if self.wtype == 'opengl':
             imgwin = RenderGLWidgetZoom()
-        elif self.wtype == 'scene':
-            imgwin = RenderGraphicsViewZoom()
-            imgwin.setScene(self.scene)
         else:
             imgwin = RenderWidgetZoom()
 
