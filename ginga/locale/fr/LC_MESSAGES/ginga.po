@@ -3615,7 +3615,7 @@ msgid ""
 msgstr ""
 "Rendre la mosaïque transparente là où il n'y a pas de tuile (prend effet avec une nouvelle mosaïque)"
 
-#: ginga/rv/plugins/Mosaic.py:184
+#: ginga/rv/plugins/Collage.py:156 ginga/rv/plugins/Mosaic.py:184
 msgid "Sub-pixel"
 msgstr "Sous-pixel"
 
@@ -3624,6 +3624,12 @@ msgid ""
 "Place tiles to a fraction of a pixel, by interpolating them (takes effect with a new mosaic)"
 msgstr ""
 "Placer les tuiles à une fraction de pixel près, en les interpolant (prend effet avec une nouvelle mosaïque)"
+
+#: ginga/rv/plugins/Collage.py:195
+msgid ""
+"Place tiles to a fraction of a pixel, by interpolating them (takes effect for tiles added after this)"
+msgstr ""
+"Placer les tuiles à une fraction de pixel près, en les interpolant (prend effet pour les tuiles ajoutées ensuite)"
 
 #: ginga/rv/plugins/Preferences.py:691
 msgid ""

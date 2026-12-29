@@ -3616,7 +3616,7 @@ msgid ""
 msgstr ""
 "Hacer el mosaico transparente donde no hay ninguna tesela (se aplica a partir de un nuevo mosaico)"
 
-#: ginga/rv/plugins/Mosaic.py:184
+#: ginga/rv/plugins/Collage.py:156 ginga/rv/plugins/Mosaic.py:184
 msgid "Sub-pixel"
 msgstr "Subpíxel"
 
@@ -3625,6 +3625,12 @@ msgid ""
 "Place tiles to a fraction of a pixel, by interpolating them (takes effect with a new mosaic)"
 msgstr ""
 "Colocar las teselas con una precisión de una fracción de píxel, interpolándolas (se aplica a partir de un nuevo mosaico)"
+
+#: ginga/rv/plugins/Collage.py:195
+msgid ""
+"Place tiles to a fraction of a pixel, by interpolating them (takes effect for tiles added after this)"
+msgstr ""
+"Colocar las teselas con una precisión de una fracción de píxel, interpolándolas (se aplica a las teselas añadidas después)"
 
 #: ginga/rv/plugins/Preferences.py:691
 msgid ""

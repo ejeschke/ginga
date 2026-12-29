@@ -3607,7 +3607,7 @@ msgid ""
 msgstr ""
 "Das Mosaik dort transparent machen, wo keine Kachel ist (wirkt ab einem neuen Mosaik)"
 
-#: ginga/rv/plugins/Mosaic.py:184
+#: ginga/rv/plugins/Collage.py:156 ginga/rv/plugins/Mosaic.py:184
 msgid "Sub-pixel"
 msgstr "Subpixel"
 
@@ -3616,6 +3616,12 @@ msgid ""
 "Place tiles to a fraction of a pixel, by interpolating them (takes effect with a new mosaic)"
 msgstr ""
 "Kacheln durch Interpolation auf Bruchteile eines Pixels genau platzieren (wirkt ab einem neuen Mosaik)"
+
+#: ginga/rv/plugins/Collage.py:195
+msgid ""
+"Place tiles to a fraction of a pixel, by interpolating them (takes effect for tiles added after this)"
+msgstr ""
+"Kacheln durch Interpolation auf Bruchteile eines Pixels genau platzieren (wirkt für danach hinzugefügte Kacheln)"
 
 #: ginga/rv/plugins/Preferences.py:691
 msgid ""

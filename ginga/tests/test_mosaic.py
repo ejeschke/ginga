@@ -509,3 +509,95 @@ def test_interpolate_thin(shape, interpolator):
     res = mosaic.interpolate(data, in_x.astype(np.float32),
                              in_y.astype(np.float32))
     np.testing.assert_allclose(res, 7.0)
+
+
+# --- the same, for a collage ---
+
+def _collage(ref, tiles, **settings):
+    from ginga.util.mosaic import CanvasMosaicer
+
+    collager = CanvasMosaicer(logger)
+    collager.get_settings().set(subpixel=True, **settings)
+    collager.prepare_mosaic(ref)
+    return [collager.transform_image(tile) for tile in tiles]
+
+
+@pytest.mark.parametrize('method', ['simple', 'warp'])
+@pytest.mark.parametrize('name', list(_orientations()))
+@pytest.mark.parametrize('ref_keywordless', [False, True])
+def test_collage_subpixel_orientation(method, name, ref_keywordless,
+                                      interpolator):
+    """A star is in the right place, to a small fraction of a pixel."""
+    from ginga.tests.test_orientation import make_cd
+
+    ref = _star_tile(RADEC, keywordless=ref_keywordless, **make_cd(0))
+    tile = _star_tile(RADEC, **_orientations()[name])
+    img, = _collage(ref, [tile], collage_method=method)
+    data = img._get_data()
+    if data.ndim == 3:
+        data = data[..., 0] * (data[..., 1] > 0)
+    xpos, ypos = img.get_list('xpos', 'ypos')
+    assert (xpos, ypos) == (int(xpos), int(ypos))
+    x, y = _centroid(data)
+    np.testing.assert_allclose((x + xpos, y + ypos),
+                               ref.radectopix(*RADEC), rtol=0, atol=0.02)
+
+
+@pytest.mark.parametrize('method', ['simple', 'warp'])
+@pytest.mark.parametrize('match_bg', [False, True])
+@pytest.mark.parametrize('dtype', [np.uint16, np.int32, np.float32, '>f4'])
+def test_collage_subpixel_values(method, match_bg, dtype, interpolator):
+    """Tiles that touch between pixels leave no gap, and have the right
+    values, also at their edges."""
+    dtype = np.dtype(dtype)
+    ref = _sky_tile(0, func=lambda x, y: 1000.0, dtype=dtype)
+    # (flat, so that values at the edges are the same)
+    tiles = [_sky_tile(30.4, 0.3, func=lambda x, y: 1000.0, dtype=dtype),
+             _sky_tile(50.4, 0.3, func=lambda x, y: 1000.0, dtype=dtype)]
+    imgs = _collage(ref, tiles, collage_method=method, match_bg=match_bg)
+    for img in imgs:
+        # all pixels are covered, so there is no need for an alpha layer
+        assert img._get_data().shape == (17, 21)
+        np.testing.assert_allclose(img._get_data(), 1000, rtol=1e-6)
+        if not match_bg:
+            assert img._get_data().dtype == dtype
+    # they share a column of pixels
+    assert imgs[0].get('xpos') + 20 == imgs[1].get('xpos')
+
+
+@pytest.mark.parametrize('method', ['simple', 'warp'])
+@pytest.mark.parametrize('dtype', [np.uint16, np.float32])
+def test_collage_subpixel_alpha(method, dtype):
+    """Pixels off a rotated tile are transparent, as are those that were in
+    the tile itself."""
+    ref = _sky_tile(0, func=lambda x, y: 0.0)
+    tile = _sky_tile(10.3, 5.6, func=lambda x, y: 100.0, angle=20.0,
+                     dtype=dtype)
+    img, = _collage(ref, [tile], collage_method=method)
+    data = img._get_data()
+    _, maxv = trcalc.get_minmax_dtype(np.dtype(dtype))
+    assert data.dtype == dtype
+    assert img.get('ignore_alpha')
+    assert set(np.unique(data[..., 1])) == {0, maxv}
+    num = np.count_nonzero(data[..., 1])
+    assert 320 < num < 320 + 2 * (20 + 16) + 4
+    np.testing.assert_allclose(data[..., 0][data[..., 1] > 0], 100, rtol=1e-5)
+
+    arr = trcalc.add_alpha(tile._get_data(), alpha=maxv)
+    arr[:, :10] = (0, 0)
+    tile.set_data(arr)
+    img, = _collage(ref, [tile], collage_method=method)
+    data = img._get_data()
+    assert 9 * 16 - 20 < np.count_nonzero(data[..., 1]) < num / 2 + 10
+    np.testing.assert_allclose(data[..., 0][data[..., 1] > 0], 100, rtol=1e-5)
+
+
+def test_collage_subpixel_rgb():
+    """Color images are interpolated in each band."""
+    ref = _sky_tile(0, func=lambda x, y: 0.0)
+    tile = _sky_tile(10.3, 5.6, func=lambda x, y: 1.0, dtype=np.uint8)
+    rgb = np.dstack([tile._get_data() * k for k in (50, 100, 200)])
+    tile.set_data(rgb)
+    img, = _collage(ref, [tile])
+    assert img._get_data().shape == (17, 21, 3)
+    assert np.all(img._get_data() == (50, 100, 200))

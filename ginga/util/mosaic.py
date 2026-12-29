@@ -590,6 +590,66 @@ def warp_tile_subpixel(data_np, wcs_in, wcs_out, step=16):
     return interpolate(data_np, in_x, in_y), coverage, (x0, y0)
 
 
+def _get_subpixel_transform(image, shape, ref_wcs, method, trim=0,
+                            ref_revnaxis=()):
+    """Get a function to interpolate a tile to a reference image's pixels.
+
+    Parameters
+    ----------
+    image : `~ginga.AstroImage.AstroImage`
+        The image that the tile is from
+
+    shape : tuple of `int`
+        The (height, width) of the tile
+
+    ref_wcs : `~ginga.util.wcsmod.common.BaseWCS`
+        The WCS of the reference image
+
+    method : `str`
+        'simple' or 'warp'
+
+    trim : `int` (optional, defaults to 0)
+        The number of pixels that were removed from each edge of the image
+
+    ref_revnaxis : sequence of `int` (optional)
+        The position of the reference image in its axes above the first two
+
+    Returns
+    -------
+    A function that takes a 2D array of the given shape and returns a 3-tuple
+    (data_out, coverage, (x0, y0)), as `shift_tile`.
+    """
+    if method == 'simple':
+        ctr_y, ctr_x = (shape[0] // 2, shape[1] // 2)
+        x, y = ctr_x + trim, ctr_y + trim
+        pos = ref_wcs.radectopix(*image.pixtoradec(x, y, coords='data'),
+                                 coords='data')
+        matrix = image.wcs.get_relative_matrix(
+            [x, y] + image.revnaxis, ref_wcs, list(pos) + list(ref_revnaxis))
+
+        def transform(data):
+            return orient_tile_subpixel(data, matrix, (ctr_x, ctr_y), pos)
+
+    elif method == 'warp':
+        wcs_in = image.wcs if trim == 0 else _TrimmedWCS(image.wcs, trim)
+
+        def transform(data):
+            return warp_tile_subpixel(data, wcs_in, ref_wcs)
+
+    else:
+        raise ValueError(f"don't understand mosaic method '{method}'")
+
+    return transform
+
+
+def _mask_coverage(coverage, mask, transform):
+    """Set ``coverage`` to 0 for pixels that got something from a pixel of
+    the tile where ``mask`` is `False`.  ``transform`` is the function that
+    the tile was transformed with."""
+    part = transform(mask.astype(np.float32))[0]
+    coverage[part < 1.0 - _MIN_OFFSET] = 0
+
+
 def _get_reference(image):
     """Get the point of ``image`` to use as the reference for a mosaic.
 
@@ -1197,33 +1257,14 @@ class ImageMosaicer(Callback.Callbacks):
         mask = None
         if data_np.ndim == 3:
             # tile has its own alpha layer
-            mask = (data_np[..., 1] > 0).astype(np.float32)
+            mask = data_np[..., 1] > 0
             data_np = data_np[..., 0]
 
-        if method == 'simple':
-            ctr_x, ctr_y = trcalc.get_center(data_np)
-            x, y = ctr_x + trim, ctr_y + trim
-            pos = ref_wcs.radectopix(*image.pixtoradec(x, y, coords='data'),
-                                     coords='data')
-            matrix = image.wcs.get_relative_matrix(
-                [x, y] + image.revnaxis, ref_wcs, pos)
-
-            def transform(data):
-                return orient_tile_subpixel(data, matrix, (ctr_x, ctr_y), pos)
-
-        elif method == 'warp':
-            wcs_in = image.wcs if trim == 0 else _TrimmedWCS(image.wcs, trim)
-
-            def transform(data):
-                return warp_tile_subpixel(data, wcs_in, ref_wcs)
-
-        else:
-            raise ValueError(f"don't understand mosaic method '{method}'")
-
+        transform = _get_subpixel_transform(image, data_np.shape, ref_wcs,
+                                            method, trim=trim)
         res = transform(data_np)
         if mask is not None:
-            # leave out pixels that got something from a transparent one
-            res[1][transform(mask)[0] < 1.0 - _MIN_OFFSET] = 0
+            _mask_coverage(res[1], mask, transform)
         return res
 
     def _place_tile(self, tile, crpix_ref):
@@ -1576,7 +1617,8 @@ class CanvasMosaicer(Callback.Callbacks):
                              annotate_fontsize=10.0, ann_fits_kwd=None,
                              ann_tag_pfx='ann_',
                              match_bg=False, collage_method='simple',
-                             center_image=False, num_threads=1)
+                             center_image=False, num_threads=1,
+                             subpixel=False)
 
         self.ingest_count = 0
         # holds processed images to be inserted into mosaic image
@@ -1657,7 +1699,20 @@ class CanvasMosaicer(Callback.Callbacks):
 
         method = self.t_['collage_method']
 
-        if method == 'simple':
+        if self.t_['subpixel']:
+            self.logger.debug("plotting by interpolating image")
+            dst, (xlo, ylo) = self._transform_subpixel(image, data_np,
+                                                       ref_wcs, method)
+
+            # (an alpha layer that was added isn't part of the data)
+            metadata = dict(header=header,
+                            ignore_alpha=(dst.ndim > data_np.ndim))
+            new_image = AstroImage.AstroImage(data_np=dst, metadata=metadata)
+
+            new_ht, new_wd = dst.shape[:2]
+            xhi, yhi = xlo + new_wd, ylo + new_ht
+
+        elif method == 'simple':
             self.logger.debug("plotting by rotating/flipping image by WCS")
             # CASE 1: simple rotation and flips
             # Transform piece into our orientation and scale, according to wcs
@@ -1716,6 +1771,40 @@ class CanvasMosaicer(Callback.Callbacks):
         new_image.set(xpos=xlo, ypos=ylo, name=name, tag=tag)
 
         return (new_image, ra, dec, (xlo, ylo, xhi, yhi))
+
+    def _transform_subpixel(self, image, data_np, ref_wcs, method):
+        """Interpolate a tile to the pixels of the reference image.
+
+        A pixel that is partly covered by the tile has the value of the
+        tile there, and hides what is below it.
+
+        Returns a 2-tuple (data, (x, y)), where the data has an alpha layer
+        if there are pixels that are not covered.
+        """
+        transform = _get_subpixel_transform(
+            image, data_np.shape[:2], ref_wcs, method,
+            ref_revnaxis=self.ref_image.revnaxis)
+
+        if data_np.ndim == 2:
+            bands, mask = [data_np], None
+        else:
+            # interpolate each band, except for an alpha layer
+            bands = [data_np[..., i] for i in range(data_np.shape[2])]
+            mask = bands.pop() > 0 if len(bands) in (2, 4) else None
+
+        res = [transform(band) for band in bands]
+        _, coverage, pos = res[0]
+        bands = [data for data, _, _ in res]
+        if mask is not None:
+            _mask_coverage(coverage, mask, transform)
+
+        covered = coverage > 0
+        if mask is not None or not covered.all():
+            _, maxv = trcalc.get_minmax_dtype(data_np.dtype)
+            bands.append(np.where(covered, maxv, 0).astype(data_np.dtype))
+
+        data = bands[0] if len(bands) == 1 else np.dstack(bands)
+        return data, pos
 
     def transform_image(self, image):
         """Prepare ``image`` to be plotted in the right place according to

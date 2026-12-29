@@ -40,6 +40,15 @@ collage.  Tiene dos valores: 'simple' y 'warp':
   las diferencias de escala y rotación, y la distorsión descrita por el WCS.
   Suele ser algo más lento que el método simple.
 
+Si «Subpíxel» está marcado, las teselas se interpolan (bilinealmente) a los
+píxeles de la primera imagen, de modo que se colocan con una precisión de una
+pequeña fracción de píxel con cualquiera de los métodos.  Donde las teselas
+comparten un píxel en sus bordes, se muestra la que está encima (el complemento
+«Mosaic» puede combinarlas).  Tenga en cuenta que la interpolación suaviza un
+poco los datos: el ruido es menor y está correlacionado entre píxeles, y un
+píxel defectuoso puede afectar hasta a cuatro píxeles.  «Subpíxel» se aplica a
+las teselas añadidas después de cambiarlo.
+
 Marque el botón «HDU del collage» para que `Collage` intente representar todas
 las HDU de imagen de un archivo arrastrado en lugar de solo la primera
 encontrada.
@@ -89,6 +98,9 @@ directorio HOME:
   # Method for placing tiles: 'simple' (rotate/flip according to the WCS)
   # or 'warp' (map every pixel through the WCS)
   collage_method = 'simple'
+
+  # Place tiles to a fraction of a pixel, by interpolating them
+  subpixel = False
 
   # Number of threads to devote to opening images and transforming tiles
   num_threads = 4

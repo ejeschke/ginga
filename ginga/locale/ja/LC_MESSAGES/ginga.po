@@ -3678,7 +3678,7 @@ msgid ""
 "Make the mosaic transparent where there is no tile (takes effect with a new mosaic)"
 msgstr "タイルのない部分のモザイクを透明にする（新しいモザイクから有効）"
 
-#: ginga/rv/plugins/Mosaic.py:184
+#: ginga/rv/plugins/Collage.py:156 ginga/rv/plugins/Mosaic.py:184
 msgid "Sub-pixel"
 msgstr "サブピクセル"
 
@@ -3687,6 +3687,12 @@ msgid ""
 "Place tiles to a fraction of a pixel, by interpolating them (takes effect with a new mosaic)"
 msgstr ""
 "タイルを補間して、1 ピクセル未満の精度で配置する（新しいモザイクから有効）"
+
+#: ginga/rv/plugins/Collage.py:195
+msgid ""
+"Place tiles to a fraction of a pixel, by interpolating them (takes effect for tiles added after this)"
+msgstr ""
+"タイルを補間して、1 ピクセル未満の精度で配置する（これ以降に追加するタイルに有効）"
 
 #: ginga/rv/plugins/Preferences.py:691
 msgid ""

@@ -41,6 +41,15 @@ collage.  Il a deux valeurs : 'simple' et 'warp' :
   décrite par le WCS.  Elle est généralement un peu plus lente que la méthode
   simple.
 
+Si « Sous-pixel » est coché, les tuiles sont interpolées (de façon bilinéaire)
+sur les pixels de la première image, de sorte qu'elles sont placées à une petite
+fraction de pixel près avec l'une ou l'autre méthode.  Là où des tuiles
+partagent un pixel à leurs bords, celle du dessus est affichée (le plugin
+« Mosaic » peut les combiner).  Notez que l'interpolation lisse un peu les
+données : le bruit est plus faible et corrélé entre les pixels, et un pixel
+défectueux peut affecter jusqu'à quatre pixels.  « Sous-pixel » prend effet pour
+les tuiles ajoutées après sa modification.
+
 Cochez le bouton « HDU du collage » pour que `Collage` tente de tracer toutes
 les HDU d'image d'un fichier glissé au lieu de seulement la première trouvée.
 
@@ -90,6 +99,9 @@ votre répertoire HOME :
   # Method for placing tiles: 'simple' (rotate/flip according to the WCS)
   # or 'warp' (map every pixel through the WCS)
   collage_method = 'simple'
+
+  # Place tiles to a fraction of a pixel, by interpolating them
+  subpixel = False
 
   # Number of threads to devote to opening images and transforming tiles
   num_threads = 4

@@ -41,6 +41,14 @@ the collage.  It has two values: 'simple' and 'warp':
   for differences in scale and rotation, and for distortion described by
   the WCS.  It is usually somewhat slower than the simple method.
 
+If "Sub-pixel" is checked, the tiles are interpolated (bilinearly) to the
+pixels of the first image, so that they are placed to a small fraction of a
+pixel with either method.  Where tiles share a pixel at their edges, the one
+on top is shown (the "Mosaic" plugin can combine them).  Note that
+interpolating smooths the data a little: the noise is lower, and correlated
+between pixels, and a bad pixel can affect up to four pixels.  "Sub-pixel"
+takes effect for tiles added after it is changed.
+
 Check the "Collage HDUs" button to have `Collage` attempt to plot all the
 image HDUs in a dragged file instead of just the first found one.
 
@@ -94,7 +102,8 @@ class Collage(GingaPlugin.LocalPlugin):
                                    num_threads=4,
                                    collage_hdus=False,
                                    collage_method='simple',
-                                   center_image=True)
+                                   center_image=True,
+                                   subpixel=False)
         self.settings.load(onError='silent')
 
         self.mosaicer = CanvasMosaicer(self.logger, settings=self.settings)
@@ -144,6 +153,7 @@ class Collage(GingaPlugin.LocalPlugin):
              "Match bg", 'checkbutton'),
             ("Num Threads:", 'label', 'Num Threads', 'llabel',
              'set_num_threads', 'entryset'),
+            ("Sub-pixel", 'checkbutton'),
         ]
         w, b = Widgets.build_info(captions, orientation=orientation)
         self.w.update(b)
@@ -180,6 +190,13 @@ class Collage(GingaPlugin.LocalPlugin):
         b.set_num_threads.set_text(str(num_threads))
         b.set_num_threads.set_tooltip(_tr("Number of threads to use for mosaicing"))
         b.set_num_threads.add_callback('activated', self.set_num_threads_cb)
+
+        subpixel = self.settings.get('subpixel', False)
+        b.sub_pixel.set_tooltip(_tr("Place tiles to a fraction of a pixel, "
+                                    "by interpolating them (takes effect "
+                                    "for tiles added after this)"))
+        b.sub_pixel.set_state(subpixel)
+        b.sub_pixel.add_callback('activated', self.subpixel_cb)
 
         # (how to add images)
         fr_vbox = Widgets.VBox()
@@ -478,6 +495,9 @@ class Collage(GingaPlugin.LocalPlugin):
 
     def match_bg_cb(self, w, tf):
         self.settings.set(match_bg=tf)
+
+    def subpixel_cb(self, w, tf):
+        self.settings.set(subpixel=tf)
 
     def collage_hdus_cb(self, w, tf):
         self.settings.set(collage_hdus=tf)

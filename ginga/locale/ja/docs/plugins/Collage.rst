@@ -37,6 +37,14 @@
   および WCS で記述された歪みが補正されます。通常、シンプルな方法より少し遅く
   なります。
 
+「サブピクセル」をチェックすると、タイルは最初の画像のピクセルに合わせて（双線形で）
+補間され、どちらの方法でも 1 ピクセルよりずっと細かい精度で配置されます。タイルの
+端で 1 つのピクセルが共有される場合は、一番上のタイルが表示されます（「Mosaic」
+プラグインではそれらを合成できます）。補間によってデータが少し平滑化されることに
+注意してください: ノイズは小さくなり、ピクセル間で相関を持ち、1 つの不良ピクセルが
+最大 4 つのピクセルに影響することがあります。「サブピクセル」は、変更した後に追加
+するタイルに有効です。
+
 「コラージュ HDU」ボタンをチェックすると、`Collage` は、ドラッグしたファイル内の
 最初に見つかった 1 つだけでなく、すべての画像 HDU をプロットしようとします。
 
@@ -81,6 +89,9 @@ HOME ディレクトリです:
   # Method for placing tiles: 'simple' (rotate/flip according to the WCS)
   # or 'warp' (map every pixel through the WCS)
   collage_method = 'simple'
+
+  # Place tiles to a fraction of a pixel, by interpolating them
+  subpixel = False
 
   # Number of threads to devote to opening images and transforming tiles
   num_threads = 4

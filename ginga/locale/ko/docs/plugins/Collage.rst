@@ -37,6 +37,13 @@
   매핑합니다(가장 가까운 픽셀을 취함). 이를 통해 배율과 회전의 차이, 그리고
   WCS로 기술된 왜곡이 보정됩니다. 보통 단순한 방법보다 약간 느립니다.
 
+「서브픽셀」을 선택하면 타일이 첫 번째 이미지의 픽셀에 맞게 (쌍선형으로) 보간되어,
+어느 방법에서든 1픽셀보다 훨씬 작은 정밀도로 배치됩니다. 타일들이 가장자리에서
+픽셀을 공유하는 곳에는 맨 위의 타일이 표시됩니다(「Mosaic」 플러그인은 이들을
+결합할 수 있음). 보간하면 데이터가 약간 평활화된다는 점에 유의하십시오: 노이즈가
+작아지고 픽셀 간에 상관관계가 생기며, 불량 픽셀 하나가 최대 네 개의 픽셀에 영향을
+줄 수 있습니다. 「서브픽셀」은 변경한 후에 추가하는 타일부터 적용됩니다.
+
 「콜라주 HDU」 버튼을 선택하면 `Collage` 이 끌어다 놓은 파일에서 처음 발견된 하나만
 이 아니라 모든 이미지 HDU를 플롯하려고 시도합니다.
 
@@ -81,6 +88,9 @@
   # Method for placing tiles: 'simple' (rotate/flip according to the WCS)
   # or 'warp' (map every pixel through the WCS)
   collage_method = 'simple'
+
+  # Place tiles to a fraction of a pixel, by interpolating them
+  subpixel = False
 
   # Number of threads to devote to opening images and transforming tiles
   num_threads = 4

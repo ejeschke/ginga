@@ -29,6 +29,12 @@
   的像素），从而校正比例和旋转的差异，以及 WCS 所描述的畸变。它通常比简单方法
   稍慢一些。
 
+如果勾选「亚像素」，图块会（以双线性方式）插值到第一幅图像的像素上，因此无论使用
+哪种方法，都能以远小于一个像素的精度放置。当图块在边缘共享一个像素时，显示位于
+最上面的图块（「Mosaic」插件可以将它们合并）。请注意，插值会使数据略微平滑：噪声
+会降低，并在像素之间产生相关性，而一个坏像素最多可能影响四个像素。「亚像素」对
+更改之后添加的图块生效。
+
 勾选「拼贴 HDU」按钮，让 `Collage` 尝试绘制拖动文件中的所有图像 HDU，而不仅仅是
 找到的第一个。
 
@@ -70,6 +76,9 @@
   # Method for placing tiles: 'simple' (rotate/flip according to the WCS)
   # or 'warp' (map every pixel through the WCS)
   collage_method = 'simple'
+
+  # Place tiles to a fraction of a pixel, by interpolating them
+  subpixel = False
 
   # Number of threads to devote to opening images and transforming tiles
   num_threads = 4

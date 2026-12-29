@@ -40,6 +40,15 @@ Bilder in der Collage.  Es hat zwei Werte: 'simple' und 'warp':
   korrigiert Unterschiede in Maßstab und Drehung sowie die vom WCS beschriebene
   Verzeichnung.  Es ist meist etwas langsamer als die einfache Methode.
 
+Ist „Subpixel“ aktiviert, werden die Kacheln (bilinear) auf die Pixel des ersten
+Bildes interpoliert, sodass sie mit beiden Methoden auf einen kleinen Bruchteil
+eines Pixels genau platziert werden.  Wo sich Kacheln an ihren Rändern ein Pixel
+teilen, wird die oberste angezeigt (das Plugin „Mosaic“ kann sie kombinieren).
+Beachten Sie, dass das Interpolieren die Daten etwas glättet: Das Rauschen ist
+geringer und zwischen den Pixeln korreliert, und ein defektes Pixel kann bis zu
+vier Pixel beeinflussen.  „Subpixel“ wirkt für Kacheln, die nach der Änderung
+hinzugefügt werden.
+
 Aktivieren Sie die Schaltfläche „Collage-HDUs“, damit `Collage` versucht, alle
 Bild-HDUs in einer gezogenen Datei zu plotten, statt nur der ersten gefundenen.
 
@@ -87,6 +96,9 @@ HOME-Verzeichnis ist:
   # Method for placing tiles: 'simple' (rotate/flip according to the WCS)
   # or 'warp' (map every pixel through the WCS)
   collage_method = 'simple'
+
+  # Place tiles to a fraction of a pixel, by interpolating them
+  subpixel = False
 
   # Number of threads to devote to opening images and transforming tiles
   num_threads = 4

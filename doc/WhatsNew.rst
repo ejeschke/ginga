@@ -9,6 +9,10 @@ since 7.9.1 (unreleased)
   nearest whole pixel; pixels at the edges of tiles are shared according to
   how much of them each tile covers.  It is the ``subpixel`` setting of the
   plugin and of ``ginga.util.mosaic.ImageMosaicer``.
+- ``Collage``: a new "Sub-pixel" option (off by default) interpolates the
+  tiles, to place them to a small fraction of a pixel.  It is the
+  ``subpixel`` setting of the plugin and of
+  ``ginga.util.mosaic.CanvasMosaicer``.
 - ``Mosaic``: with the 'warp' method, tiles are no longer misplaced by the
   number of pixels trimmed from their edges.
 - Images drawn on a canvas at a fractional position (e.g. the tiles of a
