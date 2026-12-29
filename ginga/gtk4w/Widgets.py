@@ -211,13 +211,19 @@ class WidgetBase(Callback.Callbacks):
         self.widget.grab_focus()
 
     def resize(self, width, height):
-        self.widget.set_size_request(width, height)
+        """Give this widget a size to start with.
 
-        # hackish way to allow the widget to be resized down again later
-        # NOTE: this may cause some problems for sizing certain widgets
-        if width > 0 and height > 0:
-            #GLib.idle_add(self.widget.set_size_request, -1, -1)
-            pass
+        Once the widget was laid out with that size it can also become
+        smaller, e.g. if the user resizes the window.  For a lasting lower
+        limit use `set_min_size`.
+
+        Parameters
+        ----------
+        width, height : int
+            The size in pixels, or -1 for the natural one
+        """
+        self.widget.set_size_request(width, height)
+        GtkHelp.release_size_request(self.widget)
 
     def set_min_size(self, wd, ht):
         if wd is None:
@@ -2755,12 +2761,6 @@ class MDIWindow(WidgetBase):
         self.parent = parent
         mdi_w = parent.mdi_w
 
-        # does child have a previously saved size?
-        size = child.extdata.get('mdi_size', None)
-        if size is not None:
-            wd, ht = size
-            child.resize(wd, ht)
-
         child_w = child.get_widget()
         label = Gtk.Label(label=title)
         if iconpath is None:
@@ -2774,6 +2774,12 @@ class MDIWindow(WidgetBase):
 
         self.enable_callback('close')
         subwin.add_callback('close', self._window_close)
+
+        # does child have a previously saved size?
+        size = child.extdata.get('mdi_size', None)
+        if size is not None:
+            subwin.width, subwin.height = size
+            mdi_w.size_frame(subwin, *size)
 
         # does child have a previously saved position?
         pos = child.extdata.get('mdi_pos', None)
@@ -2889,7 +2895,7 @@ class Splitter(ContainerBase):
         # which is usually a slightly lighter shade than the rest
         # of the window.
         if self.orientation == 'horizontal':
-            w = Gtk.Paned(orientation=Gtk.Orientation.HORIZONTAL)
+            w = GtkHelp.SplitterPane(orientation=Gtk.Orientation.HORIZONTAL)
             iconfile = pathlib.Path(icondir) / 'vdots.png'
             content = ("background-image: url('file://%s'); "
                        "background-color: transparent; "
@@ -2897,7 +2903,7 @@ class Splitter(ContainerBase):
                        "background-position: center center; "
                        "background-size: 10px 30px;" % (iconfile))
         else:
-            w = Gtk.Paned(orientation=Gtk.Orientation.VERTICAL)
+            w = GtkHelp.SplitterPane(orientation=Gtk.Orientation.VERTICAL)
             iconfile = pathlib.Path(icondir) / 'hdots.png'
             content = ("background-image: url('file://%s'); "
                        "background-color: transparent; "
@@ -3180,7 +3186,8 @@ class Toolbar(ContainerBase):
 
         self.box = Box(orientation=orientation)
         #w.set_style(Gtk.ToolbarStyle.ICONS)
-        self.widget = self.box.get_widget()
+        # NOTE: this lets the toolbar be smaller than its contents
+        self.widget = GtkHelp.ToolbarScroller(self.box.get_widget())
         # our children are those of the box
         self.children = self.box.children
         # if orientation == 'horizontal':
@@ -3228,6 +3235,9 @@ class Toolbar(ContainerBase):
 
         child.add_callback('activated', lambda w: menu.popup(child))
         return menu
+
+    def _remove(self, childw, delete=False):
+        self.box._remove(childw, delete=delete)
 
     def add_separator(self):
         #sep_w = Gtk.SeparatorToolItem()
@@ -3528,6 +3538,23 @@ class TopLevelMixin:
             wd, ht = ed.get('width', wd), ed.get('height', ht)
 
         return wd, ht
+
+    def resize(self, width, height):
+        """Resize the window.
+
+        The user can still make it smaller (unlike with the size request
+        that other widgets use).
+
+        Parameters
+        ----------
+        width, height : int
+            The size in pixels, or -1 to not change it
+        """
+        cur_width, cur_height = self.widget.get_default_size()
+        # NOTE: this also works when the window is already shown, and then
+        # the default size follows the actual one
+        self.widget.set_default_size(width if width > 0 else cur_width,
+                                     height if height > 0 else cur_height)
 
     def get_pos(self):
         res = None

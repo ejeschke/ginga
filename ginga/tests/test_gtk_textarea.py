@@ -7,6 +7,7 @@ to cover both.  Everything is skipped when gi or a display is missing.
 
 import importlib
 import os
+import time
 
 import pytest
 
@@ -32,12 +33,15 @@ from gi.repository import GLib            # noqa: E402
 NUM_LINES = 200
 
 
-def _pump():
+def _pump(secs=0.4):
     """Let gtk lay the view out; scroll_to_mark() is queued until then."""
     ctx = GLib.MainContext.default()
-    for i in range(200):
+    # NOTE: this takes some updates of the screen, not just iterations
+    t0 = time.time()
+    while time.time() - t0 < secs:
         while ctx.pending():
             ctx.iteration(False)
+        time.sleep(0.01)
 
 
 @pytest.fixture(scope='module')

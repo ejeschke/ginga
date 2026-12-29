@@ -194,12 +194,19 @@ class WidgetBase(Callback.Callbacks):
         self.widget.grab_focus()
 
     def resize(self, width, height):
-        self.widget.set_size_request(width, height)
+        """Give this widget a size to start with.
 
-        # hackish way to allow the widget to be resized down again later
-        # NOTE: this may cause some problems for sizing certain widgets
-        if width > 0 and height > 0:
-            GLib.idle_add(self.widget.set_size_request, -1, -1)
+        Once the widget was laid out with that size it can also become
+        smaller, e.g. if the user resizes the window.  For a lasting lower
+        limit use `set_min_size`.
+
+        Parameters
+        ----------
+        width, height : int
+            The size in pixels, or -1 for the natural one
+        """
+        self.widget.set_size_request(width, height)
+        GtkHelp.release_size_request(self.widget)
 
     def set_min_size(self, wd, ht):
         if wd is None:
@@ -4861,12 +4868,6 @@ class MDIWindow(WidgetBase):
         self.parent = parent
         mdi_w = parent.mdi_w
 
-        # does child have a previously saved size?
-        size = child.extdata.get('mdi_size', None)
-        if size is not None:
-            wd, ht = size
-            child.resize(wd, ht)
-
         child_w = child.get_widget()
         label = Gtk.Label(label=title)
         if iconpath is None:
@@ -4880,6 +4881,12 @@ class MDIWindow(WidgetBase):
 
         self.enable_callback('close')
         subwin.add_callback('close', self._window_close)
+
+        # does child have a previously saved size?
+        size = child.extdata.get('mdi_size', None)
+        if size is not None:
+            subwin.width, subwin.height = size
+            mdi_w.size_frame(subwin, *size)
 
         # does child have a previously saved position?
         pos = child.extdata.get('mdi_pos', None)
@@ -5003,7 +5010,7 @@ class Splitter(ContainerBase):
         # which is usually a slightly lighter shade than the rest
         # of the window.
         if self.orientation == 'horizontal':
-            w = Gtk.HPaned()
+            w = GtkHelp.SplitterPane(orientation=Gtk.Orientation.HORIZONTAL)
             # NOTE: styling the separator doesn't seem to work in Gtk4
             iconfile = pathlib.Path(icondir) / 'vdots.png'
             content = ("background-image: url('file://%s'); "
@@ -5012,7 +5019,7 @@ class Splitter(ContainerBase):
                        "background-position: center center; "
                        "background-size: 10px 30px;" % (iconfile))
         else:
-            w = Gtk.VPaned()
+            w = GtkHelp.SplitterPane(orientation=Gtk.Orientation.VERTICAL)
             # NOTE: styling the separator doesn't seem to work in Gtk4
             iconfile = pathlib.Path(icondir) / 'hdots.png'
             content = ("background-image: url('file://%s'); "
@@ -5039,7 +5046,7 @@ class Splitter(ContainerBase):
         frame_w.add(child_w)
 
         if len(self.children) == 1:
-            self.widget.pack1(frame_w)
+            self._set_start_pane(self.widget, frame_w)
             self._child_pane[child] = (self.widget, frame_w)
 
         else:
@@ -5050,7 +5057,7 @@ class Splitter(ContainerBase):
             w = self._get_pane()
             self.panes.append(w)
 
-            w.pack1(frame_w)
+            self._set_start_pane(w, frame_w)
             self._set_end_pane(last, w)
             self._child_pane[child] = (w, frame_w)
 
@@ -5089,7 +5096,7 @@ class Splitter(ContainerBase):
             _, frame_w = self._child_pane[next_child]
             shrink = following.child_get_property(frame_w, 'shrink')
             following.remove(frame_w)
-            pane.pack1(frame_w)
+            self._set_start_pane(pane, frame_w)
             pane.child_set_property(frame_w, 'shrink', shrink)
             self._child_pane[next_child] = (pane, frame_w)
             self.panes.pop(1)
@@ -5100,6 +5107,11 @@ class Splitter(ContainerBase):
         if delete:
             child_w.destroy()
         self.make_callback('widget-removed', child)
+
+    def _set_start_pane(self, pane, w):
+        # NOTE: both sides need `resize`, otherwise only the last pane gets
+        # smaller or larger with the splitter
+        pane.pack1(w, resize=True, shrink=True)
 
     def _set_end_pane(self, pane, w):
         # don't let an earlier handle squeeze later panes below
@@ -5310,7 +5322,12 @@ class Toolbar(ContainerBase):
             w.set_orientation(Gtk.Orientation.HORIZONTAL)
         else:
             w.set_orientation(Gtk.Orientation.VERTICAL)
-        self.widget = w
+        # NOTE: the native menu for items that don't fit would only have
+        # those that provide an entry for it, and ours don't.  Our holder
+        # lets the toolbar be smaller than its contents and scrolls them
+        w.set_show_arrow(False)
+        self.toolbar_w = w
+        self.widget = GtkHelp.ToolbarScroller(w)
 
     def add_action(self, text, toggle=False, iconpath=None, iconsize=None):
         if toggle:
@@ -5344,9 +5361,14 @@ class Toolbar(ContainerBase):
         tool_w.show()
         tool.add_ref(child)
         self.add_ref(tool)
-        self.widget.insert(tool_w, -1)
+        self.toolbar_w.insert(tool_w, -1)
         self.make_callback('widget-added', child)
         return tool
+
+    def _remove(self, childw, delete=False):
+        self.toolbar_w.remove(childw)
+        if delete:
+            childw.destroy()
 
     def remove(self, child, delete=False):
         # NOTE: our children are the items that hold the widgets, but
@@ -5359,7 +5381,7 @@ class Toolbar(ContainerBase):
             return
         self.children.remove(tool)
         tool.remove(child, delete=delete)
-        self.widget.remove(tool.get_widget())
+        self.toolbar_w.remove(tool.get_widget())
         self.make_callback('widget-removed', child)
 
     def add_menu(self, text, menu=None, mtype='tool'):
@@ -5378,7 +5400,7 @@ class Toolbar(ContainerBase):
     def add_separator(self):
         sep_w = Gtk.SeparatorToolItem()
         sep = wrap(sep_w)
-        self.widget.insert(sep_w, -1)
+        self.toolbar_w.insert(sep_w, -1)
         self.add_ref(sep)
 
     def add_spacer(self):
@@ -5386,7 +5408,7 @@ class Toolbar(ContainerBase):
         sep_w.set_draw(False)
         sep_w.set_expand(True)
         sep = wrap(sep_w)
-        self.widget.insert(sep_w, -1)
+        self.toolbar_w.insert(sep_w, -1)
         self.add_ref(sep)
 
 
@@ -5637,21 +5659,25 @@ class TopLevelMixin:
         self.make_callback('close')
 
     def get_size(self):
-        try:
-            rect = self.widget.get_allocation()
-            # x, y = rect.x, rect.y
-            wd, ht = rect.width, rect.height
-
-        except Exception:
-            # window maybe isn't realized yet--try other ways
-            # req = self.widget.get_size_request()
-            # wd, ht = req
-            min_req, nat_req = self.widget.get_preferred_size()
-            wd, ht = nat_req.width, nat_req.height
-            ed = self.extdata
-            wd, ht = ed.get('width', wd), ed.get('height', ht)
-
+        # NOTE: the allocation would include the shadow and title bar, if
+        # GTK draws them, and resize() doesn't
+        wd, ht = self.widget.get_size()
         return wd, ht
+
+    def resize(self, width, height):
+        """Resize the window.
+
+        The user can still make it smaller (unlike with the size request
+        that other widgets use).
+
+        Parameters
+        ----------
+        width, height : int
+            The size in pixels, or -1 to not change it
+        """
+        cur_width, cur_height = self.widget.get_size()
+        self.widget.resize(width if width > 0 else cur_width,
+                           height if height > 0 else cur_height)
 
     def get_pos(self):
         res = None

@@ -12,18 +12,43 @@ from matplotlib.backends.backend_gtk4cairo import (FigureCanvasGTK4Cairo
 from ginga.mplw.EventMixin import PlotEventMixin as MplPlotMixin
 from ginga.gtk4w import Widgets  # noqa
 
+from gi.repository import Gtk  # noqa
+
+
+class PlotCanvas(FigureCanvas):
+    """A canvas that prefers a certain size, but can be made smaller.
+
+    Parameters
+    ----------
+    figure : `~matplotlib.figure.Figure`
+        The figure to show
+
+    width, height : int
+        The preferred (natural) size in pixels
+    """
+    # smallest size in pixels (the same as matplotlib uses with Qt)
+    MIN_PX = 10
+
+    def __init__(self, figure, width, height):
+        self._natural_size = (width, height)
+        super().__init__(figure)
+
+    def do_measure(self, orientation, for_size):
+        width, height = self._natural_size
+        horizontal = (orientation == Gtk.Orientation.HORIZONTAL)
+        # NOTE: -1 means there is no baseline
+        return self.MIN_PX, width if horizontal else height, -1, -1
+
 
 class PlotWidget(Widgets.WidgetBase):
 
     def __init__(self, plot, width=500, height=500):
         super(PlotWidget, self).__init__()
 
-        self.widget = FigureCanvas(plot.get_figure())
+        self.widget = PlotCanvas(plot.get_figure(), width, height)
 
         if plot is not None:
             self.set_plot(plot)
-
-        self.widget.set_size_request(width, height)
 
     def set_plot(self, plot):
         self.plot = plot

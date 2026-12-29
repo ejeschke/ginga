@@ -20,6 +20,7 @@ from ginga.misc import Bunch, Callback
 from ginga.fonts import font_asst
 from ginga.gw.dial import DialMixin, IndexDialMixin, ValueDialMixin
 from ginga.gw.mdi import MDIStateMixin
+from ginga.gw.toolbar import ToolbarScrollerMixin
 from ginga.util.paths import icondir, app_icon_path
 import ginga.toolkit
 from ginga.util import icon_helper
@@ -266,6 +267,60 @@ class Notebook(WidgetMask, Gtk.Notebook):
             self.change()
 
         super(Notebook, self).set_current_page(new_idx)
+
+
+def release_size_request(widget, frames=3):
+    """Remove the size request of a widget, after its window was laid out.
+
+    This doesn't wait until the widget itself is visible: it may be on a
+    page of a notebook that isn't shown, and would keep the window from
+    getting smaller.
+
+    Parameters
+    ----------
+    widget : `Gtk.Widget`
+        The widget, which may not be in a window yet
+
+    frames : int (optional, defaults to 3)
+        How many updates of the screen to wait.  They are only counted
+        while the widget is part of a window that is shown.
+    """
+    size = tuple(widget.get_size_request())
+    handler_id = None
+
+    def finish():
+        nonlocal handler_id
+        if handler_id is not None:
+            widget.disconnect(handler_id)
+            handler_id = None
+
+    def watch(*args):
+        window = widget.get_root()
+        if window is None:
+            # <-- we are called again when it is put into a window
+            return
+        count = 0
+
+        def tick(window, frame_clock):
+            nonlocal count
+            if handler_id is None or widget.get_root() is not window:
+                return GLib.SOURCE_REMOVE
+            if tuple(widget.get_size_request()) != size:
+                # <-- changed meanwhile
+                finish()
+                return GLib.SOURCE_REMOVE
+            if window.get_mapped():
+                count += 1
+            if count < frames:
+                return GLib.SOURCE_CONTINUE
+            finish()
+            widget.set_size_request(-1, -1)
+            return GLib.SOURCE_REMOVE
+
+        window.add_tick_callback(tick)
+
+    handler_id = widget.connect('notify::root', watch)
+    watch()
 
 
 class MDISubWindow(Callback.Callbacks):
@@ -710,6 +765,110 @@ class MDIWidget(MDIStateMixin):
 
     def close_page(self, subwin):
         self._update_area_size()
+
+
+class ToolbarScroller(ToolbarScrollerMixin, Gtk.Box):
+    """A holder for a toolbar, that lets it be smaller than its contents.
+
+    Parameters
+    ----------
+    contents : `Gtk.Widget`
+        The toolbar; anything that has an orientation
+    """
+    def __init__(self, contents):
+        orientation = contents.get_orientation()
+        super().__init__(orientation=orientation)
+        self._horizontal = (orientation == Gtk.Orientation.HORIZONTAL)
+
+        sw = Gtk.ScrolledWindow()
+        # NOTE: "external" means without a scrollbar
+        ext, never = Gtk.PolicyType.EXTERNAL, Gtk.PolicyType.NEVER
+        if self._horizontal:
+            sw.set_policy(ext, never)
+            adjustment = sw.get_hadjustment()
+            names = ['pan-start-symbolic', 'pan-end-symbolic']
+        else:
+            sw.set_policy(never, ext)
+            adjustment = sw.get_vadjustment()
+            names = ['pan-up-symbolic', 'pan-down-symbolic']
+        sw.set_propagate_natural_width(True)
+        sw.set_propagate_natural_height(True)
+        sw.set_child(contents)
+        sw.set_hexpand(self._horizontal)
+        sw.set_vexpand(not self._horizontal)
+
+        first, last = [self._make_button(name) for name in names]
+        for widget in (first, sw, last):
+            self.append(widget)
+        self.setup_scrolling(adjustment, first, last)
+
+        # before the contents, or the native scrolling, get it
+        scroll = Gtk.EventControllerScroll.new(
+            Gtk.EventControllerScrollFlags.BOTH_AXES)
+        scroll.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        scroll.connect('scroll', self._scroll_cb)
+        self.add_controller(scroll)
+
+    def _make_button(self, icon_name):
+        """Make a button to scroll, which isn't visible yet."""
+        button = Gtk.Button.new_from_icon_name(icon_name)
+        button.set_has_frame(False)
+        button.set_focusable(False)
+        button.set_visible(False)
+        set_widget_css(button, 'scroll',
+                       "button.{name} { padding: 0px; min-width: 16px; "
+                       "min-height: 16px; }")
+        return button
+
+    def get_length(self):
+        return self.get_width() if self._horizontal else self.get_height()
+
+    def call_later(self, func):
+        GLib.idle_add(func)
+
+    def _scroll_cb(self, controller, dx, dy):
+        """Called when the user scrolls, in either direction."""
+        delta = dx if abs(dx) > abs(dy) else dy
+        # touchpads give the distance in pixels
+        wheel = (controller.get_unit() == Gdk.ScrollUnit.WHEEL)
+        return self.scroll_by(delta * (self.STEP_PX if wheel else 1))
+
+
+class SplitterPane(Gtk.Paned):
+    """A pane of a `Splitter`.
+
+    GTK divides the space according to the minimum sizes of the two sides,
+    unless a position is set.  This one uses their natural sizes, and then
+    keeps the proportions.
+    """
+    def _set_initial_position(self, size, child1, child2):
+        """Set the position of the handle, unless there is one already.
+
+        Parameters
+        ----------
+        size : int
+            The size to divide, in pixels, along the orientation
+
+        child1, child2 : `Gtk.Widget` or None
+            The contents of the two sides
+        """
+        if (self.get_property('position-set') or child1 is None or
+                child2 is None or size <= 1):
+            return
+        want1, want2 = [self._get_natural_size(child)
+                        for child in (child1, child2)]
+        if want1 + want2 > 0:
+            self.set_position(int(round(size * want1 / (want1 + want2))))
+
+    def _get_natural_size(self, child):
+        return child.measure(self.get_orientation(), -1).natural
+
+    def do_size_allocate(self, width, height, baseline):
+        horizontal = (self.get_orientation() == Gtk.Orientation.HORIZONTAL)
+        self._set_initial_position(width if horizontal else height,
+                                   self.get_start_child(),
+                                   self.get_end_child())
+        Gtk.Paned.do_size_allocate(self, width, height, baseline)
 
 
 class Splitter(Gtk.Fixed):

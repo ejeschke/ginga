@@ -227,6 +227,30 @@ def test_dialog_constructor_buttons(app, calls):
     assert calls == [0, 1]
 
 
+def _skip_if_covered():
+    """Skip the test if a window can't draw, as others cover all of it.
+
+    With Wayland the size of such a window doesn't change until some part
+    of it is visible again.
+    """
+    if not is_gtk4:
+        return
+    for window in Gtk.Window.list_toplevels():
+        surface = window.get_surface()
+        if (window.get_mapped() and isinstance(surface, Gdk.Toplevel) and
+                surface.get_state() & Gdk.ToplevelState.SUSPENDED):
+            pytest.skip("the window is covered by others")
+
+
+def _wait_for(condition):
+    """Wait until something is so, but not forever."""
+    for i in range(50):
+        if condition():
+            return
+        _settle(0.1)
+    _skip_if_covered()
+
+
 @pytest.fixture
 def top(app):
     top = _show(app, Widgets.Label("parent"))
@@ -684,12 +708,8 @@ def test_mdi_remove_soon(top):
 def _resize_top(top, w, wd, ht):
     """Resize the window that MDI widget `w` fills, and wait for it."""
     for i in range(10):
-        # NOTE: GTK 3 sometimes loses this, if the window has just opened,
-        # and more often with top.resize()
-        if is_gtk4:
-            top.resize(wd, ht)
-        else:
-            top.get_widget().resize(wd, ht)
+        # NOTE: GTK 3 sometimes loses this, if the window has just opened
+        top.resize(wd, ht)
         for j in range(5):
             _settle(0.1)
             view_wd, view_ht = w.mdi_w.get_view_size()
@@ -711,8 +731,35 @@ def _mdi(top, n=2):
     return w, children, subwins
 
 
+def _translate(w, native, x, y):
+    """Translate from a native widget to the area of an MDI widget."""
+    if is_gtk4:
+        from ginga.gtk4w.GtkHelp import translate_coords
+        return translate_coords(native, w.mdi_w.widget, x, y)
+    return native.translate_coordinates(w.mdi_w, int(x), int(y))
+
+
+def _wait_layout(w):
+    """Wait until the subwindows are on the screen as they should be.
+
+    This may take a while if the computer is busy.
+    """
+    def is_laid_out(frame):
+        req, _ = frame.get_preferred_size()
+        x, y = w.mdi_w.get_widget_position(frame)
+        x2, y2 = _translate(w, frame, 0, 0)
+        # (GTK 4 doesn't count the border)
+        return (abs(x2 - x) < 3 and abs(y2 - y) < 3 and
+                tuple(w.mdi_w.get_widget_size(frame)) == (req.width,
+                                                          req.height))
+
+    _wait_for(lambda: all(is_laid_out(native.frame)
+                          for native in w.mdi_w.children))
+
+
 def _geometry(w, subwin):
     """Get the actual position and size of a subwindow."""
+    _wait_layout(w)
     native = subwin.get_widget()
     return (w.mdi_w.get_widget_position(native.frame) +
             tuple(w.mdi_w.get_widget_size(native.frame)))
@@ -828,12 +875,9 @@ def test_mdi_close_button(top):
 
 def _middle(w, native):
     """Get the middle of a native widget, in the coordinates of the area."""
-    area = w.mdi_w.widget if is_gtk4 else w.mdi_w
+    _wait_layout(w)
     wd, ht = w.mdi_w.get_widget_size(native)
-    if is_gtk4:
-        from ginga.gtk4w.GtkHelp import translate_coords
-        return translate_coords(native, area, wd / 2, ht / 2)
-    return native.translate_coordinates(area, wd // 2, ht // 2)
+    return _translate(w, native, wd / 2, ht / 2)
 
 
 def _find_buttons(native):
@@ -853,13 +897,12 @@ def test_mdi_press(top, calls):
     mdi_w = w.mdi_w
     subwins[0].move(0, 0)
     subwins[1].move(320, 100)
-    _settle(0.3)
     natives = [subwin.get_widget() for subwin in subwins]
 
     # a press in the contents raises the window, but is for the contents
     for i in (0, 1, 0):
         assert not mdi_w.drag_begin(*_middle(w, children[i].get_widget()))
-        _settle(0.2)
+        _wait_for(lambda: mdi_w.get_stacking_order()[-1] is natives[i])
         assert mdi_w.get_stacking_order()[-1] is natives[i]
         assert calls.pop() is children[i]
         assert w.get_index() == i
@@ -1029,3 +1072,237 @@ def test_mdi_minimized_close_gaps(top):
     change = w.mdi_w.get_view_size()[1] - view_ht
     assert change > 0
     assert places(1, 3) == [(x, y + change) for x, y in slots[:2]]
+
+
+def _wait_size(top, size, expected=None):
+    """Ask for a size of a window until it has it, and return the size."""
+    expected = size if expected is None else expected
+    for i in range(20):
+        # NOTE: GTK 3 sometimes loses this, if the window has just opened
+        top.resize(*size)
+        _settle(0.3)
+        if tuple(top.get_size()) == expected:
+            break
+    else:
+        _skip_if_covered()
+    return tuple(top.get_size())
+
+
+def test_window_resize(top):
+    # both ways
+    for size in [(500, 400), (700, 600), (400, 300)]:
+        assert _wait_size(top, size) == size
+    # just one of them
+    assert _wait_size(top, (450, -1), (450, 300)) == (450, 300)
+    # there is no lower limit for the user
+    assert tuple(top.get_widget().get_size_request()) == (-1, -1)
+
+
+def test_window_resize_before_show(app):
+    top = app.make_window("test")
+    top.set_widget(Widgets.Label("x"))
+    top.resize(420, 330)
+    top.show()
+    try:
+        _settle(0.5)
+        assert tuple(top.get_size()) == (420, 330)
+    finally:
+        top.delete()
+
+
+def test_widget_resize_is_a_start(app):
+    top = app.make_window("test")
+    vbox = Widgets.VBox()
+    label, limited = Widgets.Label("x"), Widgets.Label("y")
+    vbox.add_widget(label, stretch=1)
+    vbox.add_widget(limited)
+    top.set_widget(vbox)
+    label.resize(450, 350)
+    limited.set_min_size(200, 40)
+    # not before it is shown
+    _settle(0.3)
+    assert tuple(label.get_widget().get_size_request()) == (450, 350)
+    top.show()
+    try:
+        _settle(0.6)
+        wd, ht = top.get_size()
+        assert wd >= 450 and ht >= 390
+        assert tuple(label.get_widget().get_size_request()) == (-1, -1)
+        assert tuple(limited.get_widget().get_size_request()) == (200, 40)
+        assert _wait_size(top, (300, 200)) == (300, 200)
+        # a limit set meanwhile is kept
+        label.resize(250, 150)
+        label.set_min_size(220, 120)
+        _settle(0.3)
+        assert tuple(label.get_widget().get_size_request()) == (220, 120)
+    finally:
+        top.delete()
+
+
+@_no_layout_warning
+def test_mdi_saved_size(top):
+    w = Widgets.MDIWidget()
+    top.set_widget(w)
+    child = Widgets.Label("a")
+    child.extdata.mdi_size = (350, 320)
+    subwin = w.add_widget(child, title="x")
+    top.show()
+    _settle(0.5)
+    assert _geometry(w, subwin) == (0, 0, 350, 320)
+
+
+def _get_size(native):
+    """Get the actual size of a native widget."""
+    if is_gtk4:
+        return native.get_width(), native.get_height()
+    return native.get_allocated_width(), native.get_allocated_height()
+
+
+def _pane_widths(w):
+    """Get the actual widths of the panes of a splitter."""
+    return [_get_size(w._child_pane[child][1])[0]
+            for child in w.get_children()]
+
+
+def test_splitter_keeps_proportions(top):
+    w = Widgets.Splitter()
+    for i in range(3):
+        w.add_widget(Widgets.Label(str(i)))
+    w.set_sizes([200, 400, 200])
+    top.set_widget(w)
+    assert _wait_size(top, (820, 300)) == (820, 300)
+    w.set_sizes([200, 400, 200])
+
+    def is_set():
+        # (GTK 4 doesn't count the border)
+        wd1, wd2, _ = _pane_widths(w)
+        return abs(wd1 - 200) < 3 and abs(wd2 - 400) < 3
+
+    _wait_for(is_set)
+    assert is_set()
+    before = _pane_widths(w)
+
+    # all of them get smaller, and then larger again
+    assert _wait_size(top, (420, 300)) == (420, 300)
+    _wait_for(lambda: _pane_widths(w)[0] < 120)
+    for wd, old in zip(_pane_widths(w), before):
+        assert abs(wd - old / 2) < 15
+    assert _wait_size(top, (820, 300)) == (820, 300)
+    _wait_for(lambda: _pane_widths(w)[0] > 180)
+    for wd, old in zip(_pane_widths(w), before):
+        assert abs(wd - old) < 5
+
+
+# (matplotlib uses deprecated functions of GTK 4)
+@pytest.mark.filterwarnings("ignore:Gtk.:DeprecationWarning")
+def test_plot_size(app):
+    pytest.importorskip('matplotlib')
+    pytest.importorskip('cairo')
+    from ginga.gw import Plot
+    from ginga.plot.PlotView import PlotViewGw
+    from ginga.misc import log
+
+    top = app.make_window("test")
+    plot = Plot.PlotWidget(PlotViewGw(logger=log.get_logger('test',
+                                                            null=True)),
+                           width=400, height=300)
+    label = Widgets.Label("x")
+    w = Widgets.Splitter(orientation='vertical')
+    w.add_widget(plot)
+    w.add_widget(label)
+    top.set_widget(w)
+    minimum, natural = plot.get_widget().get_preferred_size()
+    assert (natural.width, natural.height) == (400, 300)
+    assert max(minimum.width, minimum.height) < 50
+    top.show()
+    try:
+        # it gets most of the space, but doesn't limit the window
+        assert _wait_size(top, (450, 400)) == (450, 400)
+        assert _get_size(plot.get_widget())[1] > 250
+        assert _wait_size(top, (300, 200)) == (300, 200)
+    finally:
+        top.delete()
+
+
+def test_resize_on_hidden_page(app):
+    # e.g. a size from a saved layout, on a page that isn't shown
+    top = app.make_window("test")
+    tabs = Widgets.TabWidget()
+    shown, hidden = Widgets.Label("a"), Widgets.VBox()
+    tabs.add_widget(shown, title="a")
+    tabs.add_widget(hidden, title="b")
+    hidden.resize(600, 700)
+    top.set_widget(tabs)
+    top.show()
+    try:
+        _settle(0.5)
+        assert not hidden.get_widget().get_mapped()
+        assert _wait_size(top, (400, 300)) == (400, 300)
+        # also if the window is shown already
+        hidden.resize(650, 600)
+        _settle(0.5)
+        assert _wait_size(top, (350, 250)) == (350, 250)
+    finally:
+        top.delete()
+
+
+@pytest.mark.parametrize('orientation', ['horizontal', 'vertical'])
+def test_toolbar_scrolls(app, orientation):
+    top = app.make_window("test")
+    w = Widgets.Toolbar(orientation=orientation)
+    for i in range(40):
+        w.add_action(f"Button {i}")
+    horizontal = (orientation == 'horizontal')
+    box = Widgets.VBox() if horizontal else Widgets.HBox()
+    box.add_widget(w)
+    box.add_widget(Widgets.Label("x"), stretch=1)
+    top.set_widget(box)
+    top.show()
+    native = w.get_widget()
+    first, last = native._buttons
+    adj = native._adjustment
+
+    def buttons():
+        return [(button.get_visible(), button.get_sensitive())
+                for button in (first, last)]
+
+    try:
+        size = (400, 200) if horizontal else (300, 250)
+        assert _wait_size(top, size) == size
+        _wait_for(first.get_visible)
+        assert buttons() == [(True, False), (True, True)]
+        assert min(_get_size(native)) > 10
+
+        # clicks go to the end, and back
+        last.emit('clicked')
+        _settle(0.2)
+        assert adj.get_value() > 0
+        assert buttons() == [(True, True), (True, True)]
+        while last.get_sensitive():
+            last.emit('clicked')
+            _settle(0.1)
+        assert adj.get_value() == adj.get_upper() - adj.get_page_size()
+        assert buttons() == [(True, True), (True, False)]
+        while first.get_sensitive():
+            first.emit('clicked')
+            _settle(0.1)
+        assert adj.get_value() == 0
+
+        # so does the mouse wheel, in either direction
+        controller = getattr(native, '_scroll_controller', None)
+        if controller is None:
+            controller = Gtk.EventControllerScroll.new(
+                Gtk.EventControllerScrollFlags.BOTH_AXES)
+        assert native._scroll_cb(controller, 0, 2)
+        assert adj.get_value() > 0
+        assert native._scroll_cb(controller, -5000, 0)
+        assert adj.get_value() == 0
+
+        # no buttons if everything fits
+        for child in list(w.get_children())[2:]:
+            w.remove(child)
+        _wait_for(lambda: not first.get_visible())
+        assert not first.get_visible() and not last.get_visible()
+        assert not native._scroll_cb(controller, 0, 1)
+    finally:
+        top.delete()

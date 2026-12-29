@@ -58,6 +58,21 @@ since 7.9.1 (unreleased)
   * ``insert_widget()`` of ``HBox`` and ``VBox`` works with gtk4 (it raised
     an exception, leaving the widget at the end), and with all toolkits
     ``get_children()`` has the widget in its place.
+  * gtk3 and gtk4: ``resize()`` can make a window smaller, and
+    ``get_size()`` of a window is the size that ``resize()`` sets.  For
+    other widgets, ``resize()`` gives the size to start with; use
+    ``set_min_size()`` for a lasting limit.
+  * gtk3 and gtk4: the window of the reference viewer can be made much
+    smaller, especially in height.  A ``PlotWidget`` has a preferred
+    size, but no longer a minimum of 500x500 pixels, and neither do the
+    sizes in a saved layout limit it.
+  * gtk3 and gtk4: if a ``Toolbar`` is too small for its contents, a
+    button appears at each end that scrolls to more of them; so does the
+    mouse wheel.  (With gtk4 the contents used to limit the size of the
+    window, and with gtk3 there was a menu, but without the items.)
+  * gtk3: all the panes of a ``Splitter`` get smaller or larger with it,
+    not just the last one.  gtk3 and gtk4: panes start with a share of
+    the space according to the sizes their contents prefer.
   * gtk3 and gtk4: new windows in an ``MDIWidget`` are staggered, so that
     they don't hide each other, and ``get_child_position()`` is correct.
     gtk4: they no longer move by a pixel when raised.
