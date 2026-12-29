@@ -11,6 +11,10 @@ since 7.9.1 (unreleased)
   plugin and of ``ginga.util.mosaic.ImageMosaicer``.
 - ``Mosaic``: with the 'warp' method, tiles are no longer misplaced by the
   number of pixels trimmed from their edges.
+- Images drawn on a canvas at a fractional position (e.g. the tiles of a
+  ``Collage``) no longer shift by up to a pixel when their left or bottom
+  edge is outside of the window (OpenGL and Vulkan renderers were not
+  affected).
 
 ver 7.9.1 (2026.12.28)
 ======================

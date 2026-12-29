@@ -455,6 +455,13 @@ class Scale(Stage):
 
         cache.visible = True
 
+        # the cutout is made of whole pixels of the image, so if the image
+        # is clipped partway through a pixel then start at the beginning of
+        # that pixel
+        _a1, _b1 = int(np.floor(a1)), int(np.floor(b1))
+        clip_x, clip_y = clip_x - (a1 - _a1), clip_y - (b1 - _b1)
+        a1, b1 = _a1, _b1
+
         # location of the cutout, back in data coordinates
         dst_x = dst_x + (clip_x - dst_x) * obj_sx
         dst_y = dst_y + (clip_y - dst_y) * obj_sy
