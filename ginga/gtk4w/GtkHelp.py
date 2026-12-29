@@ -4,6 +4,7 @@
 # This is open-source software licensed under a BSD license.
 # Please see the file LICENSE.txt for details.
 #
+import contextlib
 import warnings
 import sys
 import os.path
@@ -19,7 +20,7 @@ import numpy as np
 from ginga.misc import Bunch, Callback
 from ginga.fonts import font_asst
 from ginga.gw.dial import DialMixin, IndexDialMixin, ValueDialMixin
-from ginga.gw.mdi import MDIStateMixin
+from ginga.gw.mdi import MDI_BACKGROUND, MDIStateMixin
 from ginga.gw.toolbar import ToolbarScrollerMixin
 from ginga.util.paths import icondir, app_icon_path
 import ginga.toolkit
@@ -49,8 +50,8 @@ class WidgetMask:
         self.cb_args = []
         self.cb_kwdargs = {}
 
-        self.connected = False
-        self.changed = False
+        # >0 while we make changes ourselves
+        self._masked = 0
 
     def sconnect(self, signal, cb_fn, *args, **kwdargs):
         self.cb_fn = cb_fn
@@ -58,15 +59,21 @@ class WidgetMask:
         self.cb_kwdargs = kwdargs
 
         self.connect(signal, self.cb)
-        self.connected = True
 
-    def change(self):
-        if self.connected:
-            self.changed = True
+    @contextlib.contextmanager
+    def masked(self):
+        """While in this context, the signal doesn't call our callback.
+
+        This is for changes made by the program: only the user's call it.
+        """
+        self._masked += 1
+        try:
+            yield
+        finally:
+            self._masked -= 1
 
     def cb(self, *args):
-        if self.changed:
-            self.changed = False
+        if self._masked > 0:
             return
 
         newargs = list(args)
@@ -114,11 +121,8 @@ class CheckButton(WidgetMask, Gtk.CheckButton):
         Gtk.CheckButton.__init__(self, *args, **kwdargs)
 
     def set_active(self, newval):
-        oldval = self.get_active()
-        if oldval != newval:
-            self.change()
-
-        super(CheckButton, self).set_active(newval)
+        with self.masked():
+            super(CheckButton, self).set_active(newval)
 
 
 class ToggleButton(WidgetMask, Gtk.ToggleButton):
@@ -127,11 +131,8 @@ class ToggleButton(WidgetMask, Gtk.ToggleButton):
         Gtk.ToggleButton.__init__(self, *args, **kwdargs)
 
     def set_active(self, newval):
-        oldval = self.get_active()
-        if oldval != newval:
-            self.change()
-
-        super(ToggleButton, self).set_active(newval)
+        with self.masked():
+            super(ToggleButton, self).set_active(newval)
 
     def toggle(self):
         oldval = self.get_active()
@@ -145,11 +146,8 @@ class RadioButton(WidgetMask, Gtk.CheckButton):
         Gtk.CheckButton.__init__(self, *args, **kwdargs)
 
     def set_active(self, newval):
-        oldval = self.get_active()
-        if oldval != newval:
-            self.change()
-
-        super(RadioButton, self).set_active(newval)
+        with self.masked():
+            super(RadioButton, self).set_active(newval)
 
     def toggle(self):
         oldval = self.get_active()
@@ -176,11 +174,8 @@ class SpinButton(WidgetMask, Gtk.SpinButton):
         Gtk.SpinButton.__init__(self, *args, **kwdargs)
 
     def set_value(self, newval):
-        oldval = self.get_value()
-        if oldval != newval:
-            self.change()
-
-        super(SpinButton, self).set_value(newval)
+        with self.masked():
+            super(SpinButton, self).set_value(newval)
 
 
 class Scale(WidgetMask, Gtk.Scale):
@@ -189,11 +184,8 @@ class Scale(WidgetMask, Gtk.Scale):
         Gtk.Scale.__init__(self, *args, **kwdargs)
 
     def set_value(self, newval):
-        oldval = self.get_value()
-        if oldval != newval:
-            self.change()
-
-        super(Scale, self).set_value(newval)
+        with self.masked():
+            super(Scale, self).set_value(newval)
 
 
 class ComboBox(WidgetMask, Gtk.ComboBox):
@@ -212,11 +204,8 @@ class ComboBox(WidgetMask, Gtk.ComboBox):
         Gtk.ComboBox.__init__(self, *args, **kwdargs)
 
     def set_active(self, newval):
-        oldval = self.get_active()
-        if oldval != newval:
-            self.change()
-
-        super(ComboBox, self).set_active(newval)
+        with self.masked():
+            super(ComboBox, self).set_active(newval)
 
     def insert_alpha(self, text):
         model = self.get_model()
@@ -262,11 +251,8 @@ class Notebook(WidgetMask, Gtk.Notebook):
         super(Notebook, self).set_group_name(str(id))
 
     def set_current_page(self, new_idx):
-        old_idx = self.get_current_page()
-        if old_idx != new_idx:
-            self.change()
-
-        super(Notebook, self).set_current_page(new_idx)
+        with self.masked():
+            super(Notebook, self).set_current_page(new_idx)
 
 
 def release_size_request(widget, frames=3):
@@ -488,7 +474,7 @@ class MDIWidget(MDIStateMixin):
         event.connect("scroll", self.scroll_event)
         self.widget.add_controller(event)
 
-        modify_bg(self.widget, "gray50")
+        modify_bg(self.widget, MDI_BACKGROUND)
 
     def add_subwin(self, subwin):
 
@@ -838,37 +824,141 @@ class SplitterPane(Gtk.Paned):
     """A pane of a `Splitter`.
 
     GTK divides the space according to the minimum sizes of the two sides,
-    unless a position is set.  This one uses their natural sizes, and then
-    keeps the proportions.
+    unless a position is set.  This one divides it in proportion to the
+    sizes given with `set_proportions` (or else the natural sizes), and
+    keeps the proportions until the handle is moved.
     """
-    def _set_initial_position(self, size, child1, child2):
-        """Set the position of the handle, unless there is one already.
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        # sizes of the two sides, of which only the proportion matters
+        self._proportions = None
+        # the size that was last divided, in pixels
+        self._cur_size = 0
+        self._is_ours = False
+        self.connect('notify::position', self._position_cb)
+
+    def set_proportions(self, size1, size2):
+        """Divide the space in proportion to the given sizes.
+
+        Parameters
+        ----------
+        size1, size2 : int
+            The sizes of the two sides (without the handles that are in the
+            second one)
+        """
+        if size1 + size2 <= 0:
+            return
+        self._proportions = (size1, size2)
+        if self._cur_size > 1:
+            size1 = self._get_wanted_position(self._cur_size)
+        self._move_handle(size1)
+
+    def _get_sides(self):
+        """Return the contents of the two sides, if both can be seen."""
+        sides = [self.get_start_child(), self.get_end_child()]
+        if any(side is None or not side.get_visible() for side in sides):
+            return None
+        return sides
+
+    def _get_available_size(self, size):
+        """Return what is left of `size` without the handles, including
+        those in the second side."""
+        pane, count = self, 0
+        while isinstance(pane, SplitterPane):
+            sides = pane._get_sides()
+            if sides is None:
+                break
+            count += 1
+            pane = sides[1]
+        if count == 0:
+            return size
+        sides = self._get_sides()
+        handle_size = (self._get_natural_size(self) -
+                       sum(self._get_natural_size(side) for side in sides))
+        return max(0, size - count * max(0, handle_size))
+
+    def _get_wanted_position(self, size):
+        size1, size2 = self._proportions
+        return int(round(self._get_available_size(size) * size1 /
+                         (size1 + size2)))
+
+    def _move_handle(self, pos):
+        self._is_ours = True
+        try:
+            self.set_position(int(pos))
+        finally:
+            self._is_ours = False
+
+    def _position_cb(self, pane, pspec):
+        # the user moved the handle, or the application did
+        if not self._is_ours and self._cur_size > 1:
+            self._keep_position()
+
+    def _keep_position(self):
+        pos = self.get_position()
+        size = self._get_available_size(self._cur_size)
+        if size > 0:
+            self._proportions = (pos, max(0, size - pos))
+
+    def _allocate(self, size, allocate):
+        """Divide the space.
 
         Parameters
         ----------
         size : int
             The size to divide, in pixels, along the orientation
 
-        child1, child2 : `Gtk.Widget` or None
-            The contents of the two sides
+        allocate : callable
+            Allocates the space
         """
-        if (self.get_property('position-set') or child1 is None or
-                child2 is None or size <= 1):
+        sides = self._get_sides()
+        old_size, self._cur_size = self._cur_size, size
+        if sides is None or size <= 1:
+            self._is_ours = True
+            try:
+                allocate()
+            finally:
+                self._is_ours = False
             return
-        want1, want2 = [self._get_natural_size(child)
-                        for child in (child1, child2)]
-        if want1 + want2 > 0:
-            self.set_position(int(round(size * want1 / (want1 + want2))))
+
+        if (self._proportions is None and
+                not self.get_property('position-set')):
+            sizes = [self._get_natural_size(side) for side in sides]
+            if sum(sizes) > 0:
+                self._proportions = tuple(sizes)
+
+        wanted = None
+        if self._proportions is not None and size != old_size:
+            wanted = self._get_wanted_position(size)
+            # NOTE: GTK is going to scale the position with the size
+            scale = old_size / size if old_size > 1 else 1
+            self._move_handle(round(wanted * scale))
+
+        self._is_ours = True
+        try:
+            allocate()
+        finally:
+            self._is_ours = False
+
+        if self._proportions is None:
+            self._keep_position()
+        elif wanted is not None and abs(self.get_position() - wanted) > 1:
+            # not exact because of the rounding, or not possible
+            GLib.idle_add(self._adjust_position)
+
+    def _adjust_position(self):
+        if self._proportions is not None and self._cur_size > 1:
+            self._move_handle(self._get_wanted_position(self._cur_size))
+        return False
 
     def _get_natural_size(self, child):
         return child.measure(self.get_orientation(), -1).natural
 
     def do_size_allocate(self, width, height, baseline):
         horizontal = (self.get_orientation() == Gtk.Orientation.HORIZONTAL)
-        self._set_initial_position(width if horizontal else height,
-                                   self.get_start_child(),
-                                   self.get_end_child())
-        Gtk.Paned.do_size_allocate(self, width, height, baseline)
+        self._allocate(width if horizontal else height,
+                       lambda: Gtk.Paned.do_size_allocate(self, width, height,
+                                                          baseline))
 
 
 class Splitter(Gtk.Fixed):
@@ -1561,11 +1651,41 @@ def _gtk_has_family(family):
         return False
 
 
+def _make_font_desc(family, font_tup, font_size):
+    """Return a `Pango.FontDescription` of a family with the style and weight
+    of `font_tup` (a `font_asst.Font`)."""
+    font_desc = Pango.FontDescription(
+        f'{font_tup.style} {font_tup.weight} {font_size}')
+    # NOTE: not in the string, where Pango takes quotes as a part of the
+    # name, and e.g. "condensed" as an attribute
+    font_desc.set_family(family)
+    return font_desc
+
+
+def _get_actual_family(family):
+    """Return the family that Pango uses for `family`, or None if it doesn't
+    know anything like it.
+
+    Some families aren't in the list of fonts, but have an equivalent, e.g.
+    "Courier New" for "Courier".
+    """
+    try:
+        from gi.repository import PangoCairo
+        fontmap = PangoCairo.FontMap.get_default()
+        context = fontmap.create_context()
+        actual, default = [
+            fontmap.load_font(context, Pango.FontDescription(name + ', 12'))
+            .describe().get_family()
+            for name in (family, 'no such font family')]
+        return None if actual == default else actual
+    except Exception:
+        return None
+
+
 def font_css_declarations(font_desc):
     """Return CSS declarations (a str) for the font of a
     `Pango.FontDescription` (e.g. from `get_font`)."""
     decls = []
-    # (get_font quotes the family, and Pango keeps the quotes)
     family = (font_desc.get_family() or '').strip().strip('"\'')
     if family:
         decls.append(f"font-family: {font_asst.get_css_family_list(family)};")
@@ -1633,7 +1753,12 @@ def get_font(font_spec, font_size):
             _gtk_has_family(font_tup.family)):
         families = [font_tup.family]
     else:
-        families = font_asst.get_substitutes(font_tup.family) + [font_tup.family]
+        families = (font_asst.get_substitutes(font_tup.family) +
+                    [font_tup.family])
+        if font_tup.family.lower() not in font_asst.aliases:
+            actual_family = _get_actual_family(font_tup.family)
+            if actual_family is not None:
+                families.insert(0, actual_family)
     for family in families:
         # Pango silently substitutes a fallback for an unknown family, so
         # accept a candidate only if Pango actually has it.  Otherwise an
@@ -1645,8 +1770,7 @@ def get_font(font_spec, font_size):
         if not _gtk_has_family(family):
             continue
         try:
-            font_str = f'"{family}" {font_tup.style} {font_tup.weight} {font_size}'
-            font_desc = Pango.FontDescription(font_str)
+            font_desc = _make_font_desc(family, font_tup, font_size)
             # cache this dict for faster lookups hence
             font_asst.add_cache(key, font_desc)
             if isinstance(font_spec, str):
@@ -1661,8 +1785,7 @@ def get_font(font_spec, font_size):
     # None of our substitutes is a concrete Pango family; hand the original
     # request to Pango so a registered generic alias (monospace/sans/...) is
     # resolved by fontconfig to a real face.
-    font_str = f'"{font_tup.family}" {font_tup.style} {font_tup.weight} {font_size}'
-    return Pango.FontDescription(font_str)
+    return _make_font_desc(font_tup.family, font_tup, font_size)
 
 
 def get_image(iconpath, size=None, adjust_width=True):

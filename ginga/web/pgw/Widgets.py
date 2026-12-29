@@ -235,6 +235,25 @@ class ContainerWidgetMixin(WidgetMixin):
             pg_set_tab_title(child, title)
 
 
+class SingleChildMixin(ContainerWidgetMixin):
+    """For the containers that have one child, set with set_widget()."""
+
+    def set_widget(self, child, *args, **kwargs):
+        self.children = [child]
+        return super().set_widget(child, *args, **kwargs)
+
+
+class BoxMixin(ContainerWidgetMixin):
+    """For the containers that have their children in a row or column."""
+
+    def insert_widget(self, idx, child, stretch=0.0):
+        """Insert `child` at position `idx` (-1 appends)."""
+        if not 0 <= idx <= len(self.children):
+            idx = len(self.children)
+        self.children.insert(idx, child)
+        super().insert_widget(idx, child, stretch)
+
+
 # for compatibility
 class WidgetBase(WidgetMixin):
     pass
@@ -764,6 +783,8 @@ class Slider(WidgetMixin, PGW.Slider):
     def __init__(self, *args, dtype=int, **kwargs):
         WidgetMixin.__init__(self)
         _dtype = 'float' if dtype is float else 'int'
+        # start at the minimum, as in the other widget sets
+        kwargs.setdefault('value', kwargs.get('min', 0))
         PGW.Slider.__init__(self, *get_args(args), dtype=_dtype, **kwargs)
 
         # remapping 'activated' to 'value-changed'
@@ -781,6 +802,8 @@ class Dial(WidgetMixin, PGW.Dial):
     def __init__(self, *args, dtype=int, **kwargs):
         WidgetMixin.__init__(self)
         _dtype = 'float' if dtype is float else 'int'
+        # start at the minimum, as in the other widget sets
+        kwargs.setdefault('value', kwargs.get('min', 0))
         PGW.Dial.__init__(self, *get_args(args), dtype=_dtype, **kwargs)
 
         # remapping 'activated' to 'value-changed'
@@ -791,7 +814,7 @@ class Dial(WidgetMixin, PGW.Dial):
         self._make_callback('value-changed', value)
 
     def set_limits(self, minval, maxval, incr_value=1):
-        PGW.SpinBox.set_limits(self, minval, maxval, incr_value)
+        PGW.Dial.set_limits(self, minval, maxval, incr_value)
 
     def set_icon(self, iconpath, size=None):
         wd, ht = 24, 24
@@ -1769,27 +1792,27 @@ class Canvas(WidgetMixin, PGW.Canvas):
         PGW.Canvas.__init__(self, *get_args(args), **kwargs)
 
 
-class Box(ContainerWidgetMixin, PGW.Box):
+class Box(BoxMixin, PGW.Box):
     def __init__(self, *args, **kwargs):
-        ContainerWidgetMixin.__init__(self)
+        BoxMixin.__init__(self)
         PGW.Box.__init__(self, *get_args(args), **kwargs)
 
 
-class HBox(ContainerWidgetMixin, PGW.HBox):
+class HBox(BoxMixin, PGW.HBox):
     def __init__(self, *args, **kwargs):
-        ContainerWidgetMixin.__init__(self)
+        BoxMixin.__init__(self)
         PGW.HBox.__init__(self, *get_args(args), **kwargs)
 
 
-class VBox(ContainerWidgetMixin, PGW.VBox):
+class VBox(BoxMixin, PGW.VBox):
     def __init__(self, *args, **kwargs):
-        ContainerWidgetMixin.__init__(self)
+        BoxMixin.__init__(self)
         PGW.VBox.__init__(self, *get_args(args), **kwargs)
 
 
-class ButtonBox(ContainerWidgetMixin, PGW.ButtonBox):
+class ButtonBox(BoxMixin, PGW.ButtonBox):
     def __init__(self, *args, **kwargs):
-        ContainerWidgetMixin.__init__(self)
+        BoxMixin.__init__(self)
         PGW.ButtonBox.__init__(self, *get_args(args), **kwargs)
 
 
@@ -1799,15 +1822,15 @@ class FixedLayout(ContainerWidgetMixin, PGW.FixedLayout):
         PGW.FixedLayout.__init__(self, *get_args(args), **kwargs)
 
 
-class Frame(ContainerWidgetMixin, PGW.Frame):
+class Frame(SingleChildMixin, PGW.Frame):
     def __init__(self, *args, **kwargs):
-        ContainerWidgetMixin.__init__(self)
+        SingleChildMixin.__init__(self)
         PGW.Frame.__init__(self, *get_args(args), **kwargs)
 
 
-class Expander(ContainerWidgetMixin, PGW.Expander):
+class Expander(SingleChildMixin, PGW.Expander):
     def __init__(self, *args, notoggle=False, **kwargs):
-        ContainerWidgetMixin.__init__(self)
+        SingleChildMixin.__init__(self)
         PGW.Expander.__init__(self, *get_args(args),
                               collapsible=not notoggle, **kwargs)
 
@@ -1980,9 +2003,9 @@ class MDIWidget(ContainerWidgetMixin, PGW.MDIWidget):
 #         super().set_position(x, y)
 
 
-class ScrollArea(ContainerWidgetMixin, PGW.ScrollArea):
+class ScrollArea(SingleChildMixin, PGW.ScrollArea):
     def __init__(self, *args, **kwargs):
-        ContainerWidgetMixin.__init__(self)
+        SingleChildMixin.__init__(self)
         PGW.ScrollArea.__init__(self, *get_args(args), **kwargs)
 
     def scroll_to_end(self, vertical=True, horizontal=False):
@@ -1993,10 +2016,32 @@ class ScrollArea(ContainerWidgetMixin, PGW.ScrollArea):
             h_pct = 1.0
         self.set_scroll_position(h_pct, v_pct)
 
+    def scroll_to_pct(self, pct, vertical=True, horizontal=False):
+        """Scroll to a relative position.
 
-class AbstractScrollArea(ContainerWidgetMixin, PGW.AbstractScrollArea):
+        Parameters
+        ----------
+        pct : float
+            A fraction from 0.0 (top or left) to 1.0 (bottom or right)
+
+        vertical : bool (optional, defaults to True)
+            If `True`, scroll vertically
+
+        horizontal : bool (optional, defaults to False)
+            If `True`, scroll horizontally
+        """
+        pct = max(0.0, min(1.0, float(pct)))
+        h_pct, v_pct = self.get_scroll_position()
+        if vertical:
+            v_pct = pct
+        if horizontal:
+            h_pct = pct
+        self.set_scroll_position(h_pct, v_pct)
+
+
+class AbstractScrollArea(SingleChildMixin, PGW.AbstractScrollArea):
     def __init__(self, *args, **kwargs):
-        ContainerWidgetMixin.__init__(self)
+        SingleChildMixin.__init__(self)
         PGW.AbstractScrollArea.__init__(self, *get_args(args), **kwargs)
 
 
@@ -2016,6 +2061,27 @@ class GridBox(ContainerWidgetMixin, PGW.GridBox):
 
     def add_widget(self, child, row, col, stretch=0):
         super().add_widget(child, row, col)
+        # (it takes the place of a widget that was in the cell)
+        self._update_children()
+
+    def _update_children(self):
+        # pgwidgets keeps track of the widgets that are in the cells
+        if in_situ_web:
+            self.children = list(PGW.GridBox.get_children(self))
+        else:
+            self.children = [entry[0] for entry in self._children]
+
+    def insert_row(self, index, widgets=None):
+        super().insert_row(index, widgets)
+        self._update_children()
+
+    def append_row(self, widgets):
+        super().append_row(widgets)
+        self._update_children()
+
+    def delete_row(self, index):
+        super().delete_row(index)
+        self._update_children()
 
 
 class ToolbarAction(WidgetMixin, PGW.ToolBarAction):
@@ -2136,15 +2202,15 @@ class Menubar(ContainerWidgetMixin, PGW.MenuBar):
         return menu
 
 
-class Page(ContainerWidgetMixin, PGW.Page):
+class Page(SingleChildMixin, PGW.Page):
     def __init__(self, *args, **kwargs):
-        ContainerWidgetMixin.__init__(self)
+        SingleChildMixin.__init__(self)
         PGW.Page.__init__(self, *get_args(args), **kwargs)
 
 
-class TopLevel(ContainerWidgetMixin, PGW.TopLevel):
+class TopLevel(SingleChildMixin, PGW.TopLevel):
     def __init__(self, *args, **kwargs):
-        ContainerWidgetMixin.__init__(self)
+        SingleChildMixin.__init__(self)
         PGW.TopLevel.__init__(self, *get_args(args), **kwargs)
 
     def move(self, x, y):

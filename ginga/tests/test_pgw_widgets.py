@@ -491,6 +491,19 @@ def test_splitter_set_minimum_size_reaches_the_browser(app, sent):
     assert args[1] == 0
 
 
+def test_scrollarea_scroll_to_pct(app, sent, monkeypatch):
+    """One direction is changed, and the other keeps its position."""
+    w = Widgets.ScrollArea()
+    monkeypatch.setattr(w, 'get_scroll_position', lambda: [0.1, 0.2],
+                        raising=False)
+    del sent[:]
+    w.scroll_to_pct(0.5)
+    w.scroll_to_pct(0.7, vertical=False, horizontal=True)
+    w.scroll_to_pct(3, horizontal=True)
+    assert _calls(sent, 'set_scroll_position') == [
+        [0.1, 0.5], [0.7, 0.2], [1.0, 1.0]]
+
+
 # ----- ginga-side widget interface ----------------------------------
 
 def test_scrolled_viewer_goes_in_a_tab(app):
@@ -608,3 +621,52 @@ def test_browser_file_dialog_options(app, sent):
     create = [m for m in sent if m.get('type') == 'create'][-1]
     assert create['class'] == 'FileDialog'
     assert create['args'] == [{'mode': 'files', 'accept': '.ope,.csv'}]
+
+
+# ----- state of the controls and containers -------------------------
+
+def test_slider_and_dial_start_at_the_minimum(app, sent):
+    assert Widgets.Slider().get_value() == 0
+    assert Widgets.Dial(min=5, max=10).get_value() == 5
+    dial = Widgets.Dial(dtype=float)
+    dial.set_limits(0, 10, 0.5)
+    dial.set_value(20)
+    assert dial.get_value() == 10
+
+
+def test_gridbox_children(app, sent):
+    grid = Widgets.GridBox(rows=2, columns=1)
+    a, b, c, d = [Widgets.Label(t) for t in 'abcd']
+    grid.add_widget(a, 0, 0)
+    grid.add_widget(b, 1, 0)
+    # takes the place of `a`
+    grid.add_widget(c, 0, 0)
+    assert grid.get_children() == [b, c]
+    grid.append_row([d])
+    assert grid.get_children() == [b, c, d]
+    grid.delete_row(0)
+    assert grid.get_children() == [b, d]
+    with pytest.raises(ValueError):
+        grid.delete_row(2)
+    assert grid.get_children() == [b, d]
+
+
+@pytest.mark.parametrize('name', ['Frame', 'Expander', 'ScrollArea',
+                                  'TopLevel'])
+def test_set_widget_children(app, sent, name):
+    w = getattr(Widgets, name)()
+    for text in 'ab':
+        child = Widgets.Label(text)
+        w.set_widget(child)
+        assert w.get_children() == [child]
+
+
+@pytest.mark.parametrize('name', ['HBox', 'VBox'])
+def test_insert_widget_children(app, sent, name):
+    box = getattr(Widgets, name)()
+    a, b, c, d = [Widgets.Label(t) for t in 'abcd']
+    box.add_widget(a)
+    box.insert_widget(0, b)
+    box.insert_widget(-1, c)
+    box.insert_widget(1, d)
+    assert box.get_children() == [b, d, a, c]

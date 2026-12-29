@@ -66,6 +66,50 @@ since 7.9.1 (unreleased)
     smaller, especially in height.  A ``PlotWidget`` has a preferred
     size, but no longer a minimum of 500x500 pixels, and neither do the
     sizes in a saved layout limit it.
+  * gtk3 and gtk4: ``Splitter.set_sizes()`` scales the sizes to fill the
+    splitter, as with the other toolkits, also if they are set before the
+    window is open, and the panes keep their proportions exactly when the
+    window is resized.
+  * gtk3 and gtk4: a font family that has an equivalent in the system is
+    no longer shown in the default font (e.g. "Courier", if the system has
+    "Courier New").
+  * gtk3: a ``TreeView`` no longer selects its first row when the window
+    opens.
+  * ``MDIWidget`` has the same background color with gtk3, gtk4 and qt (with
+    gtk3 it couldn't be told from the subwindows).
+  * gtk3 and gtk4: redrawing an image viewer before its window has a size
+    no longer logs an error ("No cairo surface defined").
+  * pg: ``get_children()`` is right for widgets set with ``set_widget()`` or
+    ``insert_widget()``, and for a ``GridBox`` after deleting a row or
+    replacing a widget; a ``Slider`` or ``Dial`` starts at its minimum, as
+    with the other toolkits; and ``Dial.set_limits()`` works.
+  * qt: a ``ScrollBar`` can get to 1.0, instead of 0.99.
+  * ``set_limits()`` of ``SpinBox``, ``Slider`` and ``Dial`` keeps the
+    value if it is within the new limits, or else takes the nearest limit,
+    without making the callback.  With gtk3 and gtk4 it went to the
+    minimum, and made the callback.  With qt, the steps of a ``Dial`` were
+    much too large if the minimum was not 0.
+  * gtk3 and gtk4: after setting a ``SpinBox`` or ``Slider`` to a value over
+    its limit, the user's next change is no longer ignored.
+  * gtk3 and gtk4: a ``SpinBox`` for ``float`` shows two decimals, unless
+    set otherwise; it showed, and rounded to, integers.
+  * gtk3, gtk4 and qt: ``RadioButton.set_state()`` no longer makes the
+    callback of the button in the group that was selected before.
+  * gtk3: the first item added to a ``ComboBox`` is selected, as in the
+    other toolkits; deleting the selected item selects the one that takes
+    its place; and ``get_text()`` returns an empty string if there are no
+    items, instead of raising an exception.
+  * gtk3: widgets added to a ``GridBox``, or set as the contents of a
+    ``TopLevel``, that is already shown now appear.
+  * gtk3 and gtk4: a ``ProgressBar`` shows the percentage.
+  * gtk3: a menu added to a ``Toolbar`` with ``mtype='mbar'`` stays open
+    after a click, instead of only while the button is pressed.
+  * gtk4: a program that deleted a window with a ``TabWidget`` in it no
+    longer crashes as it exits.
+  * Added ``ScrollArea.scroll_to_pct()`` to all backends.  Like similar
+    methods it takes a fraction from 0.0 to 1.0.
+  * gtk4: an ``Image`` keeps its own size, instead of getting smaller or
+    larger with the space there is, so it can be in a ``ScrollArea``.
   * gtk3 and gtk4: if a ``Toolbar`` is too small for its contents, a
     button appears at each end that scrolls to more of them; so does the
     mouse wheel.  (With gtk4 the contents used to limit the size of the

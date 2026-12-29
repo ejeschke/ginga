@@ -9,12 +9,15 @@ class here places new subwindows, minimizes, maximizes and restores them, and
 moves and resizes them with the mouse.
 """
 
-__all__ = ['MDIStateMixin']
+__all__ = ['MDI_BACKGROUND', 'MDIStateMixin']
 
 # distance from a corner, along an edge, that still counts as the corner
 CORNER_PX = 20
 # part of a subwindow, in pixels, that always stays inside the area
 KEEP_PX = 60
+
+# color of the area behind the sub-windows, in all toolkits
+MDI_BACKGROUND = "#9f9f9f"
 
 
 class MDIStateMixin:

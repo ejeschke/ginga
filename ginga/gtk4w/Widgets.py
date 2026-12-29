@@ -5,6 +5,7 @@
 # Please see the file LICENSE.txt for details.
 #
 
+import atexit
 import warnings
 import contextlib
 import uuid
@@ -1003,6 +1004,9 @@ class SpinBox(WidgetBase):
 
         self.dtype = dtype
         self.widget = GtkHelp.SpinButton()
+        if dtype is float:
+            # (as in Qt; the default is to show, and round to, integers)
+            self.widget.set_digits(2)
         self.widget.sconnect('value-changed', self._cb_redirect)
 
         self.enable_callback('value-changed')
@@ -1021,8 +1025,13 @@ class SpinBox(WidgetBase):
         self.widget.set_digits(num)
 
     def set_limits(self, minval, maxval, incr_value=1):
-        adj = self.widget.get_adjustment()
-        adj.configure(minval, minval, maxval, incr_value, incr_value, 0)
+        # NOTE: keeps the value, if it is within the limits
+        value = min(max(self.widget.get_value(), minval), maxval)
+        with self.widget.masked():
+            self.widget.get_adjustment().configure(value, minval, maxval,
+                                                   incr_value, incr_value, 0)
+            # shows the value, even if it is the same as before
+            self.widget.set_value(value)
 
 
 class Slider(WidgetBase):
@@ -1066,8 +1075,11 @@ class Slider(WidgetBase):
             pass
 
     def set_limits(self, minval, maxval, incr_value=1):
-        adj = self.widget.get_adjustment()
-        adj.configure(minval, minval, maxval, incr_value, incr_value, 0)
+        # NOTE: keeps the value, if it is within the limits
+        value = min(max(self.widget.get_value(), minval), maxval)
+        with self.widget.masked():
+            self.widget.get_adjustment().configure(value, minval, maxval,
+                                                   incr_value, incr_value, 0)
 
 
 class Dial(WidgetBase):
@@ -1186,8 +1198,10 @@ class RadioButton(WidgetBase):
             group_w = group.get_widget()
             self.widget.set_group(group_w)
 
-        self._toggled_id = self.widget.connect('toggled',
-                                               self._cb_redirect)
+        # all the buttons of the group
+        self._group = weakref.WeakSet() if group is None else group._group
+        self._group.add(self)
+        self.widget.sconnect('toggled', self._cb_redirect)
 
         self.enable_callback('activated')
 
@@ -1196,8 +1210,11 @@ class RadioButton(WidgetBase):
         self.make_callback('activated', val)
 
     def set_state(self, tf):
-        # as with the other widgets, only the user makes the callback
-        with self.widget.handler_block(self._toggled_id):
+        # as with the other widgets, only the user makes the callback.
+        # NOTE: this may change another button of the group, too
+        with contextlib.ExitStack() as stack:
+            for button in list(self._group):
+                stack.enter_context(button.widget.masked())
             self.widget.set_active(tf)
 
     def get_state(self):
@@ -1215,6 +1232,10 @@ class Image(WidgetBase):
         super(Image, self).__init__()
 
         self.image = Gtk.Picture()
+        # always show the image in its own size, like the other backends,
+        # e.g. so that it can be scrolled if there is less space
+        self.image.set_can_shrink(False)
+        self.image.set_content_fit(Gtk.ContentFit.SCALE_DOWN)
         if native_image is not None:
             GtkHelp.picture_set_pixbuf(self.image, native_image)
         self.image.set_property("has-tooltip", True)
@@ -1349,12 +1370,13 @@ class ProgressBar(WidgetBase):
         # GTK3
         # w.set_orientation(Gtk.Orientation.HORIZONTAL)
         # w.set_inverted(False)
+        w.set_show_text(True)
         self.widget = w
 
     def set_value(self, pct):
         pct = float(pct)
         self.widget.set_fraction(pct)
-        self.widget.set_text("%.2f %%" % (pct * 100.0))
+        self.widget.set_text("%d%%" % round(pct * 100.0))
 
 
 class StatusBar(WidgetBase):
@@ -2369,6 +2391,20 @@ class WeakSignalHandler:
         return method(*args)
 
 
+# Gtk widget -> its signal handlers to disconnect when the program exits
+_exit_handlers = weakref.WeakKeyDictionary()
+
+
+@atexit.register
+def _disconnect_exit_handlers():
+    # A widget that is left at the end is freed after Python has shut down,
+    # and calling even a WeakSignalHandler then crashes
+    for widget, handler_ids in list(_exit_handlers.items()):
+        for handler_id in handler_ids:
+            widget.disconnect(handler_id)
+    _exit_handlers.clear()
+
+
 class TabWidget(TabDnDMixin, ContainerBase):
     """Tabbed container.
 
@@ -2409,12 +2445,15 @@ class TabWidget(TabDnDMixin, ContainerBase):
         nb.set_scrollable(True)
         # NOTE: Gtk removes the pages of a notebook, and switches between
         # them, while it frees it: see WeakSignalHandler
-        nb.connect("create-window", WeakSignalHandler(self._tab_detach_cb))
-        nb.connect("page-added", WeakSignalHandler(self._tab_insert_cb))
-        nb.connect("page-removed", WeakSignalHandler(self._tab_remove_cb))
-        # contrary to some other widgets, we want the "tab changed" event
-        # when the index is switched programmatically as well as by user
-        nb.connect("switch-page", WeakSignalHandler(self._cb_redirect))
+        # NOTE: contrary to some other widgets, we want the "tab changed"
+        # event when the index is switched programmatically as well as by
+        # user
+        _exit_handlers[nb] = [
+            nb.connect(signal, WeakSignalHandler(method))
+            for signal, method in [("create-window", self._tab_detach_cb),
+                                   ("page-added", self._tab_insert_cb),
+                                   ("page-removed", self._tab_remove_cb),
+                                   ("switch-page", self._cb_redirect)]]
         self.widget = nb
 
         self.enable_callback('page-switch')
@@ -2875,6 +2914,28 @@ class ScrollArea(ContainerBase):
             maxv = adj_w.get_upper()
             adj_w.set_value(maxv)
 
+    def scroll_to_pct(self, pct, vertical=True, horizontal=False):
+        """Scroll to a relative position.
+
+        Parameters
+        ----------
+        pct : float
+            A fraction from 0.0 (top or left) to 1.0 (bottom or right)
+
+        vertical : bool (optional, defaults to True)
+            If `True`, scroll vertically
+
+        horizontal : bool (optional, defaults to False)
+            If `True`, scroll horizontally
+        """
+        pct = max(0.0, min(1.0, float(pct)))
+        if vertical:
+            adj_w = self.widget.get_vadjustment()
+            adj_w.set_value(pct * (adj_w.get_upper() - adj_w.get_page_size()))
+        if horizontal:
+            adj_w = self.widget.get_hadjustment()
+            adj_w.set_value(pct * (adj_w.get_upper() - adj_w.get_page_size()))
+
 
 class Splitter(ContainerBase):
     def __init__(self, orientation='horizontal', thumb_px=8):
@@ -3009,13 +3070,26 @@ class Splitter(ContainerBase):
                 res.append(pos)
             pane = self.panes[-1]
             pos, total = self._get_sizes(pane)
-            res.append(total)
+            res.append(int(total))
         return res
 
     def set_sizes(self, sizes):
-        for i, pos in enumerate(sizes):
-            pane = self.panes[i]
-            pane.set_position(pos)
+        """Set the sizes of the panes along the splitter's orientation.
+
+        Parameters
+        ----------
+        sizes : list of int
+            The size of each pane, in pixels.  They are scaled to fill the
+            splitter.  (If there are fewer sizes than panes, they are not,
+            and the last pane gets what is left.)
+        """
+        if len(sizes) < len(self.panes):
+            for pane, pos in zip(self.panes, sizes):
+                pane.set_position(pos)
+            return
+        # NOTE: each pane has the ones after it in its other half
+        for i, pane in enumerate(self.panes[:-1]):
+            pane.set_proportions(sizes[i], sum(sizes[i + 1:len(self.panes)]))
 
     def set_minimum_size(self, child, min_px):
         """Set the minimum size, in pixels, of the pane holding `child`

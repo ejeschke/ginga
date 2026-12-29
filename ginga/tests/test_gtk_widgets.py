@@ -9,6 +9,8 @@ skipped when gi or a display is missing.
 import importlib
 import itertools
 import os
+import subprocess
+import sys
 import time
 
 import pytest
@@ -29,10 +31,11 @@ for _name in ([_choice] if _choice else ['gtk3', 'gtk4']):
 if Widgets is None:                                    # pragma: no cover
     pytest.skip("no gtk backend importable", allow_module_level=True)
 
-from gi.repository import Gdk, GLib, Gtk  # noqa: E402
+from gi.repository import Gdk, GLib, Gtk, Pango  # noqa: E402
 
 from ginga.util.paths import icondir  # noqa: E402
 
+GtkHelp = Widgets.GtkHelp
 is_gtk4 = 'gtk4' in Widgets.__name__
 needs_gtk4 = pytest.mark.skipif(not is_gtk4, reason="gtk4 only")
 
@@ -1174,9 +1177,10 @@ def test_splitter_keeps_proportions(top):
     w.set_sizes([200, 400, 200])
 
     def is_set():
-        # (GTK 4 doesn't count the border)
-        wd1, wd2, _ = _pane_widths(w)
-        return abs(wd1 - 200) < 3 and abs(wd2 - 400) < 3
+        # (they are scaled to fill the splitter)
+        wd1, wd2, wd3 = _pane_widths(w)
+        return (abs(wd2 - 2 * wd1) < 4 and abs(wd3 - wd1) < 4 and
+                wd1 + wd2 + wd3 > 790)
 
     _wait_for(is_set)
     assert is_set()
@@ -1191,6 +1195,137 @@ def test_splitter_keeps_proportions(top):
     _wait_for(lambda: _pane_widths(w)[0] > 180)
     for wd, old in zip(_pane_widths(w), before):
         assert abs(wd - old) < 5
+
+
+def _make_splitter(top, sizes, width):
+    w = Widgets.Splitter()
+    for i in range(len(sizes)):
+        w.add_widget(Widgets.Label(str(i)))
+    w.set_sizes(sizes)
+    top.set_widget(w)
+    assert _wait_size(top, (width, 300)) == (width, 300)
+    return w
+
+
+def _wait_proportions(w, sizes):
+    def is_set():
+        widths = _pane_widths(w)
+        scale = sum(widths) / sum(sizes)
+        return all(abs(wd - size * scale) < 4
+                   for wd, size in zip(widths, sizes))
+    _wait_for(is_set)
+    assert is_set(), _pane_widths(w)
+
+
+def test_splitter_scales_the_sizes(top):
+    # set before the window is open
+    sizes = [100, 200, 300, 400]
+    w = _make_splitter(top, sizes, 800)
+    _wait_proportions(w, sizes)
+    for width in (500, 1200, 800):
+        assert _wait_size(top, (width, 300)) == (width, 300)
+        _wait_proportions(w, sizes)
+    # much more, or less, than there is
+    for sizes in ([10, 10, 10, 10], [4000, 2000, 2000, 2000]):
+        w.set_sizes(sizes)
+        _wait_proportions(w, sizes)
+    # the actual sizes don't change anything
+    sizes = w.get_sizes()
+    widths = _pane_widths(w)
+    w.set_sizes(sizes)
+    _settle(0.2)
+    assert _pane_widths(w) == widths
+    assert w.get_sizes() == sizes
+    # nothing to divide the space by
+    w.set_sizes([0, 0, 0, 0])
+    assert w.get_sizes() == sizes
+
+
+def test_splitter_keeps_a_moved_handle(top):
+    w = _make_splitter(top, [100, 100, 100], 600)
+    _wait_proportions(w, [100, 100, 100])
+    # as when the user drags it
+    w.panes[0].set_position(300)
+    _wait_for(lambda: abs(_pane_widths(w)[0] - 300) < 3)
+    sizes = _pane_widths(w)
+    assert abs(sizes[0] - 300) < 3
+    for width in (900, 600):
+        assert _wait_size(top, (width, 300)) == (width, 300)
+        _wait_proportions(w, sizes)
+
+
+def test_get_font_family(app):
+    def family(name):
+        return GtkHelp.get_font(name, 12).get_family()
+
+    # (Pango would take quotes as a part of the name)
+    for name in ('fixed', 'sans', 'Courier', 'No Such Family'):
+        assert '"' not in family(name)
+    font = GtkHelp.get_font('sans;italic;bold', 12)
+    assert font.get_style() == Pango.Style.ITALIC
+    assert font.get_weight() == Pango.Weight.BOLD
+
+
+def test_get_font_equivalent_family(app, monkeypatch):
+    # a font that isn't in Pango's list, but has an equivalent
+    monkeypatch.setattr(GtkHelp, '_get_actual_family',
+                        lambda name: 'Equivalent')
+    monkeypatch.setattr(GtkHelp, '_gtk_has_family',
+                        lambda name: name == 'Equivalent')
+    font = GtkHelp.get_font('Some Family', 12)
+    assert font.get_family() == 'Equivalent'
+
+
+@pytest.mark.filterwarnings("ignore:Gtk.:DeprecationWarning")
+@pytest.mark.parametrize('renderer', ['cairo', 'pil', 'agg', 'opencv',
+                                      'vulkan'])
+def test_redraw_before_the_viewer_has_a_size(app, renderer):
+    import logging
+    ImageViewGtk = importlib.import_module(
+        Widgets.__name__.replace('Widgets', 'ImageViewGtk'))
+    logger = logging.getLogger('test_early_redraw')
+    records = []
+    handler = logging.Handler()
+    handler.emit = records.append
+    logger.addHandler(handler)
+    viewer = ImageViewGtk.ImageViewGtk(logger=logger)
+    try:
+        viewer.choose_renderer(renderer)
+    except Exception:
+        pytest.skip(f"{renderer} is not available")
+    viewer.redraw_now()
+    assert [rec.getMessage() for rec in records
+            if rec.levelno >= logging.ERROR] == []
+
+
+@pytest.mark.filterwarnings("ignore:Gtk.:DeprecationWarning")
+@pytest.mark.skipif(is_gtk4, reason="gtk3 only")
+def test_mdi_background(top):
+    import cairo
+    from ginga.gw.mdi import MDI_BACKGROUND
+    w = Widgets.MDIWidget()
+    top.set_widget(w)
+    _wait_size(top, (300, 200))
+    surface = cairo.ImageSurface(cairo.FORMAT_RGB24, 300, 200)
+    w.mdi_w.draw(cairo.Context(surface))
+    offset = 100 * surface.get_stride() + 150 * 4
+    pixel = bytes(surface.get_data()[offset:offset + 3])
+    assert pixel == bytes.fromhex(MDI_BACKGROUND[1:])
+
+
+@pytest.mark.parametrize('dragable', [False, True])
+def test_treeview_focus_selects_nothing(top, dragable):
+    w = Widgets.TreeView(dragable=dragable)
+    w.setup_table([('Name', 'name')], 1, 'name')
+    w.set_tree({name: dict(name=name) for name in 'abc'})
+    top.set_widget(w)
+    _wait_size(top, (300, 200))
+    if not is_gtk4:
+        w.tv.grab_focus()
+    _settle(0.2)
+    assert len(w.get_selected()) == 0
+    w.select_path(['b'])
+    assert list(w.get_selected()) == ['b']
 
 
 # (matplotlib uses deprecated functions of GTK 4)
@@ -1306,3 +1441,160 @@ def test_toolbar_scrolls(app, orientation):
         assert not native._scroll_cb(controller, 0, 1)
     finally:
         top.delete()
+
+
+# (used to load images that may be animated)
+@pytest.mark.filterwarnings(
+    "ignore:GdkPixbuf.PixbufAnimation:DeprecationWarning")
+def test_image_keeps_its_size(top):
+    area, vbox, image = Widgets.ScrollArea(), Widgets.VBox(), Widgets.Image()
+    image.load_file(os.path.join(icondir, 'ginga-512x512.png'))
+    vbox.add_widget(image)
+    area.set_widget(vbox)
+    top.set_widget(area)
+    adj = area.get_widget().get_vadjustment()
+
+    # not larger than it is
+    assert _wait_size(top, (700, 650)) == (700, 650)
+    _wait_for(lambda: _get_size(image.get_widget())[1] == 512)
+    assert _get_size(image.get_widget())[1] == 512
+
+    # and if there is less space, it can be scrolled
+    assert _wait_size(top, (300, 250)) == (300, 250)
+    _wait_for(lambda: adj.get_page_size() < 260)
+    assert _get_size(image.get_widget()) == (512, 512)
+    assert adj.get_upper() >= 512
+    area.scroll_to_end()
+    _settle(0.2)
+    end = adj.get_upper() - adj.get_page_size()
+    assert adj.get_value() == end > 200
+
+    # to a fraction, in either direction and within limits
+    hadj = area.get_widget().get_hadjustment()
+    for pct, expected in [(0.5, 0.5), (0.0, 0.0), (3, 1.0), (-1, 0.0)]:
+        area.scroll_to_pct(pct)
+        assert adj.get_value() == pytest.approx(expected * end)
+        assert hadj.get_value() == 0
+    area.scroll_to_pct(0.25, vertical=False, horizontal=True)
+    assert adj.get_value() == 0
+    assert hadj.get_value() == pytest.approx(
+        0.25 * (hadj.get_upper() - hadj.get_page_size())) != 0
+
+
+@pytest.mark.parametrize('make', [lambda: Widgets.SpinBox(dtype=float),
+                                  lambda: Widgets.Slider(dtype=float)])
+def test_set_limits_keeps_value(app, calls, make):
+    w = make()
+    w.add_callback('value-changed', lambda w, val: calls.append(val))
+    w.set_limits(-10, 10, 0.5)
+    assert w.get_value() == 0
+    w.set_value(7.5)
+    w.set_limits(0, 100, 0.5)
+    assert w.get_value() == 7.5
+    w.set_limits(0, 5, 0.5)
+    assert w.get_value() == 5
+    # over the limit, so there is no change
+    w.set_value(80)
+    # only the user makes the callback, and each time
+    assert calls == []
+    w.get_widget().get_adjustment().set_value(2.5)
+    w.get_widget().get_adjustment().set_value(3.5)
+    assert calls == [2.5, 3.5]
+
+
+def test_spinbox_shows_value(app):
+    w = Widgets.SpinBox(dtype=int)
+    w.set_limits(0, 100)
+    assert w.get_widget().get_text() == '0'
+    w = Widgets.SpinBox(dtype=float)
+    w.set_limits(-10, 10, 0.1)
+    w.set_value(5.5)
+    assert w.get_widget().get_text() == '5.50'
+    w.set_decimals(1)
+    assert w.get_widget().get_text() == '5.5'
+
+
+def test_radiobutton_group(app, calls):
+    first = Widgets.RadioButton("0")
+    buttons = [first] + [Widgets.RadioButton(str(i), group=first)
+                         for i in (1, 2)]
+    for i, w in enumerate(buttons):
+        w.add_callback('activated', lambda w, tf, i: calls.append((i, tf)), i)
+
+    # by the program: no callbacks, for any of them
+    for i in (0, 2, 1):
+        buttons[i].set_state(True)
+        assert [w.get_state() for w in buttons] == [j == i for j in range(3)]
+    assert calls == []
+
+    # by the user
+    buttons[2].get_widget().toggle()
+    assert sorted(calls) == [(1, False), (2, True)]
+
+
+def test_combobox_choice(app, calls):
+    w = Widgets.ComboBox()
+    w.add_callback('activated', lambda w, idx: calls.append(idx))
+    assert (w.get_index(), w.get_text()) == (-1, '')
+    for text in ('b', 'd', 'c'):
+        w.insert_alpha(text)
+    # the first item is chosen, and stays that
+    assert (w.get_index(), w.get_text()) == (0, 'b')
+    w.insert_alpha('a')
+    assert (w.get_index(), w.get_text()) == (1, 'b')
+    # deleting it chooses the one in its place
+    w.delete_alpha('b')
+    assert (w.get_index(), w.get_text()) == (1, 'c')
+    w.set_index(2)
+    w.delete_alpha('d')
+    assert (w.get_index(), w.get_text()) == (1, 'c')
+    w.clear()
+    assert (w.get_index(), w.get_text()) == (-1, '')
+    w.append_text('e')
+    assert (w.get_index(), w.get_text()) == (0, 'e')
+    assert calls == []
+
+
+def test_progressbar_text(app):
+    w = Widgets.ProgressBar()
+    w.set_value(0.29)
+    assert w.get_widget().get_show_text()
+    assert w.get_widget().get_text() == '29%'
+
+
+def test_gridbox_shows_new_widgets(top):
+    grid = Widgets.GridBox(rows=1, columns=1)
+    grid.add_widget(Widgets.Label("a"), 0, 0)
+    top.set_widget(grid)
+    _settle()
+    # when the grid is already shown
+    labels = [Widgets.Label(text) for text in "bcd"]
+    grid.insert_row(0, [labels[0]])
+    grid.append_row([labels[1]])
+    grid.add_widget(labels[2], 1, 1)
+    _wait_for(lambda: all(w.get_widget().get_mapped() for w in labels))
+    assert all(w.get_widget().get_mapped() for w in labels)
+
+
+EXIT_SCRIPT = """
+import importlib, sys, time
+Widgets = importlib.import_module(sys.argv[1])
+from gi.repository import GLib
+app = Widgets.Application()
+top, tabs = app.make_window("test"), Widgets.TabWidget()
+for title in ("a", "b"):
+    tabs.add_widget(Widgets.Label(title), title=title)
+top.set_widget(tabs)
+top.show()
+end = time.time() + 0.5
+while time.time() < end:
+    GLib.MainContext.default().iteration(False)
+top.delete()
+"""
+
+
+def test_exit_after_deleting_tabs():
+    # Gtk frees the notebook after Python has shut down
+    proc = subprocess.run([sys.executable, '-c', EXIT_SCRIPT,
+                           Widgets.__name__], capture_output=True, timeout=60)
+    assert proc.returncode == 0, proc.stderr.decode()

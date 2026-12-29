@@ -184,6 +184,12 @@ def test_box_insert_widget(app):
                 [c.get_widget() for c in w.get_children()])
 
 
+def test_mdi_background(app):
+    from ginga.gw.mdi import MDI_BACKGROUND
+    w = Widgets.MDIWidget()
+    assert w.get_widget().background().color().name() == MDI_BACKGROUND
+
+
 def test_mdi_window_states(app):
     top = Widgets.TopLevel(title="test")
     mdi = Widgets.MDIWidget()
@@ -228,3 +234,71 @@ def test_mdi_window_states(app):
         assert geometry() == (10, 20, 290, 260)
     finally:
         top.widget.deleteLater()
+
+
+def test_scrollarea_scroll_to_pct(app):
+    w = Widgets.ScrollArea()
+    child = Widgets.Label("x")
+    child.get_widget().setMinimumSize(900, 800)
+    w.set_widget(child)
+    w.resize(300, 200)
+    w.show()
+    app.processEvents()
+    vbar = w.get_widget().verticalScrollBar()
+    hbar = w.get_widget().horizontalScrollBar()
+    assert vbar.maximum() > 500 and hbar.maximum() > 500
+
+    # a fraction, in either direction and within limits
+    for pct, expected in [(0.5, 0.5), (0.0, 0.0), (3, 1.0), (-1, 0.0)]:
+        w.scroll_to_pct(pct)
+        assert abs(vbar.value() - expected * vbar.maximum()) <= 1
+        assert hbar.value() == 0
+    w.scroll_to_pct(0.25, vertical=False, horizontal=True)
+    assert vbar.value() == 0
+    assert abs(hbar.value() - 0.25 * hbar.maximum()) <= 1
+    w.hide()
+
+
+@pytest.mark.parametrize('orientation', ['horizontal', 'vertical'])
+def test_scrollbar_range(app, orientation):
+    w = Widgets.ScrollBar(orientation=orientation)
+    for value in (0.0, 0.4, 1.0):
+        w.set_value(value)
+        assert w.get_value() == value
+
+
+@pytest.mark.parametrize('cls', ['SpinBox', 'Slider', 'Dial'])
+def test_set_limits_keeps_value(app, cls):
+    calls = []
+    w = getattr(Widgets, cls)(dtype=int)
+    w.add_callback('value-changed', lambda w, val: calls.append(val))
+    w.set_limits(-10, 10, 1)
+    assert w.get_value() == 0
+    w.set_value(7)
+    w.set_limits(0, 100, 1)
+    assert w.get_value() == 7
+    w.set_limits(0, 5, 1)
+    assert w.get_value() == 5
+    assert calls == []
+
+
+def test_dial_step(app):
+    w = Widgets.Dial(dtype=float)
+    w.set_limits(-20, 20, 0.5)
+    w.get_widget().triggerAction(QtGui.QDial.SliderSingleStepAdd)
+    assert w.get_value() == pytest.approx(0.5)
+
+
+def test_radiobutton_group(app):
+    calls = []
+    first = Widgets.RadioButton("0")
+    buttons = [first] + [Widgets.RadioButton(str(i), group=first)
+                         for i in (1, 2)]
+    for i, w in enumerate(buttons):
+        w.add_callback('activated', lambda w, tf, i: calls.append((i, tf)), i)
+    for i in (0, 2, 1):
+        buttons[i].set_state(True)
+        assert [w.get_state() for w in buttons] == [j == i for j in range(3)]
+    assert calls == []
+    buttons[2].get_widget().click()
+    assert sorted(calls) == [(1, False), (2, True)]

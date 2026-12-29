@@ -32,6 +32,7 @@ from ginga.util.paths import icondir, app_icon_path
 from ginga.fonts import font_asst
 from ginga.gw.widget_helpers import DIALOG_FLAGS_ONTOP
 from ginga.gw import tab_dnd
+from ginga.gw.mdi import MDI_BACKGROUND
 from ginga.gw.tab_dnd import TabDnDMixin
 from ginga.locale.localize import translate_caption, _tr
 
@@ -1049,9 +1050,12 @@ class SpinBox(WidgetBase):
             self.widget.setDecimals(num)
 
     def set_limits(self, minval, maxval, incr_value=1):
-        adj = self.widget
-        adj.setRange(minval, maxval)
-        adj.setSingleStep(incr_value)
+        # NOTE: this changes a value that is outside of the limits; as with
+        # set_value(), only the user makes the callback
+        self.widget.blockSignals(True)
+        self.widget.setRange(minval, maxval)
+        self.widget.setSingleStep(incr_value)
+        self.widget.blockSignals(False)
 
 
 class Slider(WidgetBase):
@@ -1090,9 +1094,12 @@ class Slider(WidgetBase):
         self.widget.setTracking(tf)
 
     def set_limits(self, minval, maxval, incr_value=1):
-        adj = self.widget
-        adj.setRange(minval, maxval)
-        adj.setSingleStep(incr_value)
+        # NOTE: this changes a value that is outside of the limits; as with
+        # set_value(), only the user makes the callback
+        self.widget.blockSignals(True)
+        self.widget.setRange(minval, maxval)
+        self.widget.setSingleStep(incr_value)
+        self.widget.blockSignals(False)
 
 
 class Dial(WidgetBase):
@@ -1132,7 +1139,7 @@ class Dial(WidgetBase):
     def _cvt_value_in(self, ext_val):
         rng = self.max_val - self.min_val
         pct = (ext_val - self.min_val) / rng
-        val = int(pct * self._precision)
+        val = int(round(pct * self._precision))
         return val
 
     def get_value(self):
@@ -1152,12 +1159,15 @@ class Dial(WidgetBase):
         self.widget.setTracking(tf)
 
     def set_limits(self, minval, maxval, incr_value=1):
+        # NOTE: keeps the value, if it is within the limits
+        val = min(max(self.get_value(), minval), maxval)
         self.min_val = minval
         self.max_val = maxval
         self.inc_val = incr_value
 
-        int_val = self._cvt_value_in(incr_value)
-        self.widget.setSingleStep(int_val)
+        step = incr_value / (maxval - minval) * self._precision
+        self.widget.setSingleStep(max(1, int(round(step))))
+        self.set_value(val)
 
 
 class ScrollBar(WidgetBase):
@@ -1168,6 +1178,8 @@ class ScrollBar(WidgetBase):
             self.widget = QtGui.QScrollBar(QtCore.Qt.Horizontal)
         else:
             self.widget = QtGui.QScrollBar(QtCore.Qt.Vertical)
+        # NOTE: the default maximum is 99
+        self.widget.setRange(0, 100)
         self.widget.valueChanged.connect(self._cb_redirect)
 
         self.enable_callback('activated')
@@ -1262,8 +1274,13 @@ class RadioButton(WidgetBase):
     def set_state(self, tf):
         if self.widget.isChecked() == tf:
             return
-        # toggled only fires when the value is toggled
-        self.widget.blockSignals(True)
+        # toggled only fires when the value is toggled; this may change
+        # another button of the group, too
+        buttons = [self.widget]
+        if self.group is not None:
+            buttons = self.group.buttons()
+        for button in buttons:
+            button.blockSignals(True)
         if not tf and self.group is not None:
             # can't directly uncheck the checked button of an exclusive
             # QButtonGroup; drop exclusivity, uncheck, then restore
@@ -1280,7 +1297,8 @@ class RadioButton(WidgetBase):
             self.widget.setAutoExclusive(True)
         else:
             self.widget.setChecked(tf)
-        self.widget.blockSignals(False)
+        for button in buttons:
+            button.blockSignals(False)
 
     def get_state(self):
         return self.widget.isChecked()
@@ -3434,6 +3452,7 @@ class MDIWidget(ContainerBase):
         super(MDIWidget, self).__init__()
 
         w = QtGui.QMdiArea()
+        w.setBackground(QtHelp.QBrush(QtHelp.QColor(MDI_BACKGROUND)))
         w.setVerticalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOn)
         w.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOn)
         # See note below in add_widget()
@@ -3615,6 +3634,29 @@ class ScrollArea(ContainerBase):
         if horizontal:
             area.horizontalScrollBar().setValue(
                 area.horizontalScrollBar().maximum())
+
+    def scroll_to_pct(self, pct, vertical=True, horizontal=False):
+        """Scroll to a relative position.
+
+        Parameters
+        ----------
+        pct : float
+            A fraction from 0.0 (top or left) to 1.0 (bottom or right)
+
+        vertical : bool (optional, defaults to True)
+            If `True`, scroll vertically
+
+        horizontal : bool (optional, defaults to False)
+            If `True`, scroll horizontally
+        """
+        pct = max(0.0, min(1.0, float(pct)))
+        area = self.widget
+        if vertical:
+            bar = area.verticalScrollBar()
+            bar.setValue(int(round(pct * bar.maximum())))
+        if horizontal:
+            bar = area.horizontalScrollBar()
+            bar.setValue(int(round(pct * bar.maximum())))
 
 
 class Splitter(ContainerBase):

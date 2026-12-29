@@ -261,8 +261,8 @@ def show_example(cbox, top, logger):
     elif wname == 'slider':
         _vbox = Widgets.VBox()
         w = Widgets.Slider(orientation='horizontal')
-        w.set_limits(0, 5, incr_value=1)
-        w.set_value(4)
+        w.set_limits(0, 100, incr_value=1)
+        w.set_value(40)
         w.set_tracking(False)
         w.add_callback('value-changed',
                        lambda w, val: logger.info("chose {}".format(val)))
@@ -278,8 +278,10 @@ def show_example(cbox, top, logger):
         # Test set_value dynamically
         hbox = Widgets.HBox()
         set_label = Widgets.Label("Set value: ")
-        change_val = Widgets.TextEntrySet()
-        change_val.add_callback('activated', lambda r: w.set_value(int(r.get_text())))
+        change_val = Widgets.SpinBox(dtype=int)
+        change_val.set_limits(0, 100, incr_value=1)
+        change_val.set_value(40)
+        change_val.add_callback('value-changed', lambda r, val: w.set_value(val))
         hbox.add_widget(set_label)
         hbox.add_widget(change_val)
         _vbox.add_widget(hbox, stretch=1)
@@ -297,9 +299,12 @@ def show_example(cbox, top, logger):
         _vbox = Widgets.VBox()
         w = Widgets.ScrollBar(orientation='horizontal')
         _vbox.add_widget(w, stretch=0)
-        _ent = Widgets.TextEntrySet()
-        _vbox.add_widget(_ent, stretch=0)
-        _ent.add_callback('activated', lambda r: w.set_value(float(r.get_text())))
+        sbox = Widgets.SpinBox(dtype=int)
+        sbox.set_limits(0, 100, incr_value=1)
+        sbox.set_value(40)
+        _vbox.add_widget(sbox, stretch=0)
+        # NOTE: the scroll bar takes a fraction
+        sbox.add_callback('value-changed', lambda r, val: w.set_value(val / 100))
         w.set_value(0.40)
         w.add_callback('activated', lambda w, val: logger.info("value is %.2f" % val))
         vbox.add_widget(_vbox)
@@ -308,9 +313,12 @@ def show_example(cbox, top, logger):
         _vbox = Widgets.VBox()
         w = Widgets.ProgressBar()
         _vbox.add_widget(w, stretch=0)
-        _ent = Widgets.TextEntrySet()
-        _vbox.add_widget(_ent, stretch=0)
-        _ent.add_callback('activated', lambda r: w.set_value(float(r.get_text()) / 100.))
+        sbox = Widgets.SpinBox(dtype=int)
+        sbox.set_limits(0, 100, incr_value=1)
+        sbox.set_value(60)
+        _vbox.add_widget(sbox, stretch=0)
+        # NOTE: the progress bar takes a fraction
+        sbox.add_callback('value-changed', lambda r, val: w.set_value(val / 100))
         w.set_value(0.6)
         vbox.add_widget(_vbox)
 
@@ -425,12 +433,20 @@ def show_example(cbox, top, logger):
         b = Widgets.Button("Scroll to right")
         b.add_callback('activated', lambda r: w.scroll_to_end(vertical=False, horizontal=True))
         grid.add_widget(b, 0, 1)
-        # Test scroll_to_pct
-        vert_pct = Widgets.TextEntrySet()
-        vert_pct.add_callback('activated', lambda r: w.scroll_to_pct(int(r.get_text())))
+        # Test scroll_to_pct (which takes a fraction)
+        vert_pct = Widgets.SpinBox(dtype=int)
+        vert_pct.set_limits(0, 100, incr_value=1)
+        vert_pct.set_tooltip("Scroll vertically to a percentage")
+        vert_pct.add_callback('value-changed',
+                              lambda r, val: w.scroll_to_pct(val / 100))
         grid.add_widget(vert_pct, 1, 0)
-        hori_pct = Widgets.TextEntrySet()
-        hori_pct.add_callback('activated', lambda r: w.scroll_to_pct(int(r.get_text()), vertical=False, horizontal=True))
+        hori_pct = Widgets.SpinBox(dtype=int)
+        hori_pct.set_limits(0, 100, incr_value=1)
+        hori_pct.set_tooltip("Scroll horizontally to a percentage")
+        hori_pct.add_callback('value-changed',
+                              lambda r, val: w.scroll_to_pct(val / 100,
+                                                             vertical=False,
+                                                             horizontal=True))
         grid.add_widget(hori_pct, 1, 1)
         vbox.add_widget(grid)
         # Adding multiple widgets to test scrollarea

@@ -10,6 +10,7 @@ import contextlib
 import os.path
 import pathlib
 import traceback
+import weakref
 from functools import reduce
 
 from ginga.gtk3w import GtkHelp
@@ -801,20 +802,14 @@ class ComboBox(WidgetBase):
 
     def insert_alpha(self, text):
         model = self.widget.get_model()
-        tup = (text, )
-        j = 0
         for i in range(len(model)):
-            j = i
             if model[i][0] > text:
-                model.insert(j, tup)
+                self.insert_text(i, text)
                 return
-        model.insert(j + 1, tup)
+        self.append_text(text)
 
     def append_text(self, text):
-        model = self.widget.get_model()
-        tup = (text, )
-        idx = len(model)
-        model.insert(idx, tup)
+        self.insert_text(len(self.widget.get_model()), text)
 
     def set_dropdown_limit(self, numitems):
         """Show at most `numitems` items at a time in the drop-down list,
@@ -825,14 +820,22 @@ class ComboBox(WidgetBase):
 
     def insert_text(self, idx, text):
         model = self.widget.get_model()
-        tup = (text, )
-        model.insert(idx, tup)
+        model.insert(idx, (text, ))
+        if len(model) == 1 and not self.widget.get_has_entry():
+            # the first item is chosen, unless told otherwise (as in the
+            # other widget sets)
+            self.widget.set_active(0)
 
     def delete_alpha(self, text):
         model = self.widget.get_model()
         for i in range(len(model)):
             if model[i][0] == text:
+                was_active = (self.widget.get_active() == i)
                 del model[i]
+                if (was_active and len(model) > 0 and
+                        not self.widget.get_has_entry()):
+                    # choose the item that takes its place
+                    self.widget.set_active(min(i, len(model) - 1))
                 return
 
     def get_alpha(self, idx):
@@ -884,6 +887,8 @@ class ComboBox(WidgetBase):
             return entry.get_text()
 
         idx = self.get_index()
+        if idx < 0:
+            return ''
         return self.get_alpha(idx)
 
 
@@ -893,6 +898,9 @@ class SpinBox(WidgetBase):
 
         self.dtype = dtype
         self.widget = GtkHelp.SpinButton()
+        if dtype is float:
+            # (as in Qt; the default is to show, and round to, integers)
+            self.widget.set_digits(2)
         self.widget.sconnect('value-changed', self._cb_redirect)
 
         self.enable_callback('value-changed')
@@ -911,8 +919,13 @@ class SpinBox(WidgetBase):
         self.widget.set_digits(num)
 
     def set_limits(self, minval, maxval, incr_value=1):
-        adj = self.widget.get_adjustment()
-        adj.configure(minval, minval, maxval, incr_value, incr_value, 0)
+        # NOTE: keeps the value, if it is within the limits
+        value = min(max(self.widget.get_value(), minval), maxval)
+        with self.widget.masked():
+            self.widget.get_adjustment().configure(value, minval, maxval,
+                                                   incr_value, incr_value, 0)
+            # shows the value, even if it is the same as before
+            self.widget.set_value(value)
 
 
 class Slider(WidgetBase):
@@ -956,8 +969,11 @@ class Slider(WidgetBase):
             pass
 
     def set_limits(self, minval, maxval, incr_value=1):
-        adj = self.widget.get_adjustment()
-        adj.configure(minval, minval, maxval, incr_value, incr_value, 0)
+        # NOTE: keeps the value, if it is within the limits
+        value = min(max(self.widget.get_value(), minval), maxval)
+        with self.widget.masked():
+            self.widget.get_adjustment().configure(value, minval, maxval,
+                                                   incr_value, incr_value, 0)
 
 
 class Dial(WidgetBase):
@@ -1066,14 +1082,14 @@ class RadioButton(WidgetBase):
     def __init__(self, text='', group=None):
         super(RadioButton, self).__init__()
 
+        self.widget = GtkHelp.RadioButton(label=text)
         if group is not None:
-            group = group.get_widget()
-            self.widget = GtkHelp.RadioButton.new_with_label_from_widget(group,
-                                                                         text)
-        else:
-            self.widget = GtkHelp.RadioButton.new_with_label(None, text)
-        self._toggled_id = self.widget.connect('toggled',
-                                               self._cb_redirect)
+            self.widget.join_group(group.get_widget())
+
+        # all the buttons of the group
+        self._group = weakref.WeakSet() if group is None else group._group
+        self._group.add(self)
+        self.widget.sconnect('toggled', self._cb_redirect)
 
         self.enable_callback('activated')
 
@@ -1082,8 +1098,11 @@ class RadioButton(WidgetBase):
         self.make_callback('activated', val)
 
     def set_state(self, tf):
-        # as with the other widgets, only the user makes the callback
-        with self.widget.handler_block(self._toggled_id):
+        # as with the other widgets, only the user makes the callback.
+        # NOTE: this may change another button of the group, too
+        with contextlib.ExitStack() as stack:
+            for button in list(self._group):
+                stack.enter_context(button.widget.masked())
             self.widget.set_active(tf)
 
     def get_state(self):
@@ -1158,12 +1177,13 @@ class ProgressBar(WidgetBase):
         # GTK3
         # w.set_orientation(Gtk.Orientation.HORIZONTAL)
         # w.set_inverted(False)
+        w.set_show_text(True)
         self.widget = w
 
     def set_value(self, pct):
         pct = float(pct)
         self.widget.set_fraction(pct)
-        self.widget.set_text("%.2f %%" % (pct * 100.0))
+        self.widget.set_text("%d%%" % round(pct * 100.0))
 
 
 class StatusBar(WidgetBase):
@@ -1296,7 +1316,7 @@ class TreeView(WidgetBase):
                                         targets, Gdk.DragAction.COPY)
             tv.connect("drag-data-get", self._start_drag)
         else:
-            tv = Gtk.TreeView()
+            tv = GtkHelp.TreeView()
 
         self._set_name(tv)
         self.tv = tv
@@ -1431,10 +1451,7 @@ class TreeView(WidgetBase):
             self._connect_button_press()
 
         treemodel = Gtk.TreeStore(object)
-        self.tv.set_fixed_height_mode(False)
         self.tv.set_model(treemodel)
-        # This speeds up rendering of TreeViews
-        self.tv.set_fixed_height_mode(True)
         self.__set_style()
 
     def set_tree(self, tree_dict):
@@ -1451,16 +1468,11 @@ class TreeView(WidgetBase):
         # rows are about to change, so the stripe map is stale
         self._invalidate_alt_index()
 
-        # Hack to get around slow TreeView scrolling with large lists
-        self.tv.set_fixed_height_mode(False)
-
         #self._del_subtree(1, self.shadow, model, tree_dict)
         self._add_subtree(1, self.shadow, model, None, tree_dict,
                           expand_new=expand_new)
 
         self.tv.set_model(model)
-
-        self.tv.set_fixed_height_mode(True)
 
         # rows added just now aren't in the leaf-key index yet
         self._index_row_keys()
@@ -4990,6 +5002,28 @@ class ScrollArea(ContainerBase):
             maxv = adj_w.get_upper()
             adj_w.set_value(maxv)
 
+    def scroll_to_pct(self, pct, vertical=True, horizontal=False):
+        """Scroll to a relative position.
+
+        Parameters
+        ----------
+        pct : float
+            A fraction from 0.0 (top or left) to 1.0 (bottom or right)
+
+        vertical : bool (optional, defaults to True)
+            If `True`, scroll vertically
+
+        horizontal : bool (optional, defaults to False)
+            If `True`, scroll horizontally
+        """
+        pct = max(0.0, min(1.0, float(pct)))
+        if vertical:
+            adj_w = self.widget.get_vadjustment()
+            adj_w.set_value(pct * (adj_w.get_upper() - adj_w.get_page_size()))
+        if horizontal:
+            adj_w = self.widget.get_hadjustment()
+            adj_w.set_value(pct * (adj_w.get_upper() - adj_w.get_page_size()))
+
 
 class Splitter(ContainerBase):
     def __init__(self, orientation='horizontal', thumb_px=8):
@@ -5139,9 +5173,22 @@ class Splitter(ContainerBase):
         return res
 
     def set_sizes(self, sizes):
-        for i, pos in enumerate(sizes):
-            pane = self.panes[i]
-            pane.set_position(pos)
+        """Set the sizes of the panes along the splitter's orientation.
+
+        Parameters
+        ----------
+        sizes : list of int
+            The size of each pane, in pixels.  They are scaled to fill the
+            splitter.  (If there are fewer sizes than panes, they are not,
+            and the last pane gets what is left.)
+        """
+        if len(sizes) < len(self.panes):
+            for pane, pos in zip(self.panes, sizes):
+                pane.set_position(pos)
+            return
+        # NOTE: each pane has the ones after it in its other half
+        for i, pane in enumerate(self.panes[:-1]):
+            pane.set_proportions(sizes[i], sum(sizes[i + 1:len(self.panes)]))
 
     def set_minimum_size(self, child, min_px):
         """Set the minimum size, in pixels, of the pane holding `child`
@@ -5257,6 +5304,7 @@ class GridBox(ContainerBase):
         w = child.get_widget()
         # NOTE: attach() specifies column, THEN row
         self.widget.attach(w, col, row, 1, 1)
+        w.show_all()
         self.make_callback('widget-added', child)
 
     def remove(self, child, delete=False):
@@ -5355,7 +5403,7 @@ class Toolbar(ContainerBase):
         tool_w = Gtk.ToolItem.new()
         w = child.get_widget()
         tool_w.add(w)
-        w.show()
+        w.show_all()
         tool = ContainerBase()
         tool.widget = tool_w
         tool_w.show()
@@ -5392,7 +5440,6 @@ class Toolbar(ContainerBase):
         else:
             child = Label(text, style='clickable', menu=menu)
             self.add_widget(child)
-            child.add_callback('released', lambda w: menu.hide())
 
         child.add_callback('activated', lambda w: menu.popup())
         return menu
@@ -5552,9 +5599,14 @@ class Menu(ContainerBase):
     def popup(self, widget=None):
         menu = self.widget
         menu.show_all()
-        now = int(0)
+        # NOTE: if a press opens the menu, Gtk needs to know, so that it
+        # stays open when the button is released soon after
+        event, button = Gtk.get_current_event(), 0
+        if event is not None and event.type == Gdk.EventType.BUTTON_PRESS:
+            button = event.button.button
         if menu.get_sensitive():
-            menu.popup(None, None, None, None, 0, now)
+            menu.popup(None, None, None, None, button,
+                       Gtk.get_current_event_time())
 
 
 class Menubar(ContainerBase):
@@ -5778,6 +5830,8 @@ class TopLevel(TopLevelMixin, ContainerBase):
         self.add_ref(child)
         child_w = child.get_widget()
         self.widget.add(child_w)
+        # (this doesn't show the window itself)
+        child_w.show_all()
 
     def set_icon(self, iconpath):
         # NOTE: not guaranteed to work after the window is created because

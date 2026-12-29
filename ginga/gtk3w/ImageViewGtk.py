@@ -205,6 +205,10 @@ class ImageViewGtk(ImageView.ImageViewBase):
             self.imgwin.queue_render()
             return
 
+        dims = self.renderer.dims[:2]
+        if len(dims) == 0 or 0 in dims:
+            # not configured yet: we get redrawn when the size is known
+            return
         self._renderer_to_surface()
 
         win = self.imgwin.get_window()
