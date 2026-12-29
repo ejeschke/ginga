@@ -58,6 +58,22 @@ since 7.9.1 (unreleased)
   * ``insert_widget()`` of ``HBox`` and ``VBox`` works with gtk4 (it raised
     an exception, leaving the widget at the end), and with all toolkits
     ``get_children()`` has the widget in its place.
+  * gtk3 and gtk4: new windows in an ``MDIWidget`` are staggered, so that
+    they don't hide each other, and ``get_child_position()`` is correct.
+    gtk4: they no longer move by a pixel when raised.
+  * gtk3 and gtk4: the minimize and maximize buttons of the windows in an
+    ``MDIWidget`` restore a window that is minimized or maximized, as with
+    qt.  A minimized window shows just its title bar, and a maximized one
+    follows the size of the area.  ``unmaximize()``, ``uniconify()`` and
+    ``is_maximized()`` work for these windows.  Resizing a minimized or
+    maximized window makes it a normal one again.  When a minimized window
+    is restored or closed, the others close the gap.
+  * qt: the same if a window in an ``MDIWidget`` is resized by the program,
+    and ``iconify()`` minimizes such a window, instead of hiding it.
+  * gtk3 and gtk4: a mouse press anywhere in a window in an ``MDIWidget``
+    raises it, and the cursor shows where a window can be resized.  gtk4:
+    the buttons in the title bar no longer need a second press, and
+    resizing with the mouse works properly.
   * gtk3 and gtk4: a ``Button`` can have an icon; ``is_maximized()`` of a ``TopLevel`` works, and so does
     maximizing the reference viewer.  gtk3: ``clear()`` of an editable
     ``ComboBox`` and ``set_border_width()`` of simple widgets no longer

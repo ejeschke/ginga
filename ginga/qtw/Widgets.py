@@ -4215,6 +4215,23 @@ class MDIWindow(TopLevelMixin, WidgetBase):
         child.show()
         w.show()
 
+    def _restore(self):
+        if self.widget.isMaximized() or self.widget.isMinimized():
+            self.widget.showNormal()
+
+    def resize(self, wd, ht):
+        # NOTE: otherwise it would still count as minimized or maximized
+        self._restore()
+        self.widget.resize(wd, ht)
+
+    def move(self, x, y):
+        if self.widget.isMaximized():
+            self._restore()
+        self.widget.move(x, y)
+
+    def iconify(self):
+        self.widget.showMinimized()
+
     def set_icon(self, iconpath):
         self.widget.setWindowIcon(QIcon(iconpath))
 

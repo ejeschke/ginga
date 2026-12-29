@@ -16,6 +16,7 @@ import numpy as np
 from ginga.misc import Bunch, Callback
 from ginga.fonts import font_asst
 from ginga.gw.dial import DialMixin, IndexDialMixin, ValueDialMixin
+from ginga.gw.mdi import MDIStateMixin
 from ginga.util.paths import icondir, app_icon_path
 import ginga.toolkit
 from ginga.util import icon_helper
@@ -334,9 +335,17 @@ class MDISubWindow(Callback.Callbacks):
         super(MDISubWindow, self).__init__()
 
         self.widget = widget
+        # 'normal', 'minimized' or 'maximized'
+        self.state = 'normal'
+        # geometry to go back to
+        self.normal_geometry = None
+        # was it moved since it was minimized?
+        self.moved_minimized = False
+        self._contents_hidden = False
 
         vbox = Gtk.VBox()
-        vbox.set_border_width(4)
+        self.border_wd = 6
+        vbox.set_border_width(self.border_wd)
 
         hbox = Gtk.HBox()
 
@@ -356,21 +365,20 @@ class MDISubWindow(Callback.Callbacks):
         hbox.pack_start(evbox, True, True, 2)
 
         # titlebar buttons
+        self._icons = {name: pixbuf_new_from_file_at_size(
+            os.path.join(icondir, name + ".svg"), 24, 24)
+            for name in ('maximize', 'minimize', 'restore')}
         iconfile = os.path.join(icondir, "close.svg")
         pixbuf = pixbuf_new_from_file_at_size(iconfile, 24, 24)
         image = Gtk.Image.new_from_pixbuf(pixbuf)
         close = Gtk.Button()
         close.set_image(image)
-        iconfile = os.path.join(icondir, "maximize.svg")
-        pixbuf = pixbuf_new_from_file_at_size(iconfile, 24, 24)
-        image = Gtk.Image.new_from_pixbuf(pixbuf)
+        self.image_max = Gtk.Image.new_from_pixbuf(self._icons['maximize'])
         maxim = Gtk.Button()
-        maxim.set_image(image)
-        iconfile = os.path.join(icondir, "minimize.svg")
-        pixbuf = pixbuf_new_from_file_at_size(iconfile, 24, 24)
-        image = Gtk.Image.new_from_pixbuf(pixbuf)
+        maxim.set_image(self.image_max)
+        self.image_min = Gtk.Image.new_from_pixbuf(self._icons['minimize'])
         minim = Gtk.Button()
-        minim.set_image(image)
+        minim.set_image(self.image_min)
         hbox.pack_start(minim, False, False, 0)
         hbox.pack_start(maxim, False, False, 0)
         if closable:
@@ -414,6 +422,29 @@ class MDISubWindow(Callback.Callbacks):
         pixbuf = pixbuf_new_from_file_at_size(iconpath, 32, 32)
         self.image.set_from_pixbuf(pixbuf)
 
+    def show_state(self):
+        """Show the contents, unless minimized, and the icons of the buttons
+        that go with the state."""
+        self.show_contents(self.state != 'minimized')
+        self.image_max.set_from_pixbuf(self._icons[
+            'restore' if self.state == 'maximized' else 'maximize'])
+        self.image_min.set_from_pixbuf(self._icons[
+            'restore' if self.state == 'minimized' else 'minimize'])
+
+    def show_contents(self, tf):
+        """Show or hide the contents."""
+        if not tf and not self._contents_hidden:
+            self._contents_hidden = True
+            self._was_visible = self.widget.get_visible()
+            self._no_show_all = self.widget.get_no_show_all()
+            # (so that show_all() doesn't show it either)
+            self.widget.set_no_show_all(True)
+            self.widget.set_visible(False)
+        elif tf and self._contents_hidden:
+            self._contents_hidden = False
+            self.widget.set_no_show_all(self._no_show_all)
+            self.widget.set_visible(self._was_visible)
+
     def raise_(self):
         window = self.frame.get_window()
         if window is not None:
@@ -428,7 +459,7 @@ class MDISubWindow(Callback.Callbacks):
         self.frame.grab_focus()
 
 
-class MDIWidget(Gtk.Layout):
+class MDIWidget(MDIStateMixin, Gtk.Layout):
     """
     Multiple Document Interface type widget for Gtk.
     """
@@ -437,30 +468,28 @@ class MDIWidget(Gtk.Layout):
 
         self.children = []
         self.cur_index = -1
-        self.selected_child = None
-        self.kbdmouse_mask = 0
         self.cascade_offset = 50
-        self.minimized_width = 150
-        self.delta_px = 15
+        self._view_size = None
 
-        mask = self.get_events()
-        self.set_events(mask |
-                        Gdk.EventMask.ENTER_NOTIFY_MASK |
+        self.add_events(Gdk.EventMask.ENTER_NOTIFY_MASK |
                         Gdk.EventMask.LEAVE_NOTIFY_MASK |
-                        Gdk.EventMask.FOCUS_CHANGE_MASK |
-                        Gdk.EventMask.STRUCTURE_MASK |
                         Gdk.EventMask.BUTTON_PRESS_MASK |
                         Gdk.EventMask.BUTTON_RELEASE_MASK |
-                        Gdk.EventMask.KEY_PRESS_MASK |
-                        Gdk.EventMask.KEY_RELEASE_MASK |
                         Gdk.EventMask.POINTER_MOTION_MASK |
-                        Gdk.EventMask.POINTER_MOTION_HINT_MASK |
                         Gdk.EventMask.SCROLL_MASK)
-
-        self.connect("motion_notify_event", self.motion_notify_event)
-        self.connect("button_press_event", self.button_press_event)
-        self.connect("button_release_event", self.button_release_event)
         self.connect("scroll_event", self.scroll_event)
+
+        # NOTE: we need to keep references to these
+        self._drag_gesture = Gtk.GestureDrag.new(self)
+        self._motion_controller = Gtk.EventControllerMotion.new(self)
+        self._motion_controller.connect("enter", self._motion_cb)
+        self._motion_controller.connect("motion", self._motion_cb)
+        self._motion_controller.set_propagation_phase(
+            Gtk.PropagationPhase.CAPTURE)
+        self._drag_gesture.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        self._drag_gesture.connect("drag-begin", self._drag_begin_cb)
+        self._drag_gesture.connect("drag-update", self._drag_update_cb)
+        self._drag_gesture.connect("drag-end", self._drag_end_cb)
 
         modify_bg(self, "gray50")
 
@@ -468,10 +497,12 @@ class MDIWidget(Gtk.Layout):
 
         self.children.append(subwin)
 
-        subwin.evbox.connect("button_press_event", self.select_child_cb, subwin)
-        subwin.frame.connect("button_press_event", self.start_resize_cb, subwin)
-        subwin.add_callback('maximize', lambda *args: self.maximize_page(subwin))
-        subwin.add_callback('minimize', lambda *args: self.minimize_page(subwin))
+        subwin.frame.add_events(Gdk.EventMask.LEAVE_NOTIFY_MASK)
+        # (also called if the pointer enters contents with their own window)
+        subwin.frame.connect("leave_notify_event",
+                             lambda *args: self.pointer_left())
+        subwin.add_callback('maximize', lambda *args: self.toggle_maximize_page(subwin))
+        subwin.add_callback('minimize', lambda *args: self.toggle_minimize_page(subwin))
 
         self.put(subwin.frame, subwin.x, subwin.y)
 
@@ -483,6 +514,40 @@ class MDIWidget(Gtk.Layout):
         GLib.timeout_add(1500, self.update_subwin_size, subwin)
 
         self._update_area_size()
+
+    def get_view_size(self):
+        """Get the size of the visible area."""
+        wd = int(self.get_hadjustment().get_page_size())
+        ht = int(self.get_vadjustment().get_page_size())
+        if wd <= 1 or ht <= 1:
+            # <-- not laid out yet
+            rect = self.get_allocation()
+            wd, ht = rect.width, rect.height
+        return wd, ht
+
+    def get_minimum_size(self, subwin):
+        """Get the smallest size that a subwindow can have."""
+        subwin.frame.set_size_request(-1, -1)
+        req, _ = subwin.frame.get_preferred_size()
+        return req.width, req.height
+
+    def place_frame(self, subwin, x, y):
+        """Move a subwindow on the screen."""
+        if subwin.frame.get_parent() is self:
+            # (or else the widget was destroyed)
+            self.move(subwin.frame, x, y)
+
+    def size_frame(self, subwin, wd, ht):
+        """Resize a subwindow on the screen."""
+        subwin.frame.set_size_request(wd, ht)
+
+    def _view_resized_cb(self, adj, pspec):
+        size = self.get_view_size()
+        if size != self._view_size:
+            # <-- GTK 3 also calls this if nothing has changed
+            self._view_size = size
+            # NOTE: this is called while sizes are being decided
+            GLib.idle_add(self.view_resized)
 
     def append_page(self, widget, label):
 
@@ -544,15 +609,18 @@ class MDIWidget(Gtk.Layout):
         if subwin is not None:
             self.children.remove(subwin)
             self.cur_index = -1
+            # (they may be used somewhere else)
+            subwin.show_contents(True)
             frame = subwin.frame
             super(MDIWidget, self).remove(frame)
             widget.unparent()
+            self.arrange_minimized()
         self._update_area_size()
 
     def get_widget_position(self, widget):
-        rect = widget.get_allocation()
-        x, y = rect.x, rect.y
-        return x, y
+        # NOTE: the allocation is not valid until the widget is laid out
+        return (self.child_get_property(widget, 'x'),
+                self.child_get_property(widget, 'y'))
 
     def get_widget_size(self, widget):
         rect = widget.get_allocation()
@@ -560,11 +628,16 @@ class MDIWidget(Gtk.Layout):
         return width, height
 
     def update_subwin_position(self, subwin):
-        rect = subwin.frame.get_allocation()
-        x, y, = rect.x, rect.y
+        if subwin.frame.get_parent() is not self:
+            # <-- called from a timer, and the window is gone
+            return
+        x, y = self.get_widget_position(subwin.frame)
         subwin.x, subwin.y = x, y
 
     def update_subwin_size(self, subwin):
+        if subwin.frame.get_parent() is not self:
+            # <-- called from a timer, and the window is gone
+            return
         rect = subwin.frame.get_allocation()
         wd, ht = rect.width, rect.height
         subwin.width, subwin.height = wd, ht
@@ -572,189 +645,65 @@ class MDIWidget(Gtk.Layout):
     def raise_widget(self, subwin):
         subwin.raise_()
 
-    def select_child_cb(self, layout, event, subwin):
-        x_root, y_root = event.x_root, event.y_root
+    def _drag_begin_cb(self, gesture, x, y):
+        # NOTE: this is called before the contents get the event
+        claimed = self.drag_begin(x, y)
+        gesture.set_state(Gtk.EventSequenceState.CLAIMED if claimed else
+                          Gtk.EventSequenceState.DENIED)
 
-        x, y = self.get_widget_position(subwin.frame)
-        subwin.x, subwin.y = x, y
+    def _drag_update_cb(self, gesture, dx, dy):
+        self.drag_update(dx, dy)
 
-        # make this the selected widget
-        idx = self.page_num(subwin.widget)
-        if idx >= 0:
-            self.set_current_page(idx)
+    def _drag_end_cb(self, gesture, dx, dy):
+        self.drag_end(dx, dy)
 
-        self.selected_child = Bunch.Bunch(subwin=subwin, action='move',
-                                          x_origin=x, y_origin=y,
-                                          x_root=x_root, y_root=y_root)
-        return True
+    def _motion_cb(self, controller, x, y):
+        self.pointer_moved(x, y)
 
-    def start_resize_cb(self, widget, event, subwin):
-        self.update_subwin_size(subwin)
+    def get_stacking_order(self):
+        """Get the subwindows from the bottom to the top."""
+        bin_win = self.get_bin_window()
+        if bin_win is None:
+            return list(self.children)
+        # NOTE: this is from the top to the bottom
+        windows = list(bin_win.get_children())
+        shown = [subwin for subwin in self.children
+                 if subwin.frame.get_window() in windows]
+        return sorted(shown, reverse=True, key=lambda subwin:
+                      windows.index(subwin.frame.get_window()))
 
-        x_root, y_root = event.x_root, event.y_root
-        x, y = widget.translate_coordinates(self, event.x, event.y)
+    def is_on_title(self, subwin, x, y):
+        """Whether a point is on the title or the icon of a subwindow."""
+        for widget in (subwin.evbox, subwin.image):
+            pt = self.translate_coordinates(widget, int(x), int(y))
+            wd, ht = self.get_widget_size(widget)
+            if pt is not None and 0 <= pt[0] < wd and 0 <= pt[1] < ht:
+                return True
+        return False
 
-        rect = subwin.frame.get_allocation()
-        x1, y1, wd, ht = rect.x, rect.y, rect.width, rect.height
-        x2, y2 = x1 + wd, y1 + ht
-        subwin.x, subwin.y = x1, y1
-        subwin.width, subwin.height = wd, ht
-
-        updates = set([])
-        if abs(x - x2) < self.delta_px:
-            # right side
-            if abs(y - y2) < self.delta_px:
-                # lower right corner
-                origin = 'lr'
-                updates = set(['w', 'h'])
-            elif abs(y - y1) < self.delta_px:
-                origin = 'ur'
-                updates = set(['w', 'h', 'y'])
-            else:
-                origin = 'r'
-                updates = set(['w'])
-        elif abs(x - x1) < self.delta_px:
-            # left side
-            if abs(y - y2) < self.delta_px:
-                # lower left corner
-                origin = 'll'
-                updates = set(['w', 'h', 'x'])
-            elif abs(y - y1) < self.delta_px:
-                origin = 'ul'
-                updates = set(['w', 'h', 'x', 'y'])
-            else:
-                origin = 'l'
-                updates = set(['w', 'x'])
-        elif abs(y - y2) < self.delta_px:
-            # bottom
-            origin = 'b'
-            updates = set(['h'])
-        elif abs(y - y1) < self.delta_px:
-            origin = 't'
-            updates = set(['h', 'y'])
-        else:
-            origin = '@'
-            updates = []
-
-        self.selected_child = Bunch.Bunch(subwin=subwin, action='resize',
-                                          x_origin=x1, y_origin=y1,
-                                          wd=wd, ht=ht,
-                                          x_root=x_root, y_root=y_root,
-                                          origin=origin, updates=updates)
-        return True
-
-    def button_press_event(self, widget, event):
-        button = self.kbdmouse_mask
-        if event.button != 0:
-            button |= 0x1 << (event.button - 1)
-        return True
+    def show_cursor(self, subwin, name):
+        """Use a cursor on a subwindow, or the normal one for `None`."""
+        window = subwin.frame.get_window()
+        if window is not None:
+            cursor = (None if name is None else
+                      Gdk.Cursor.new_from_name(window.get_display(), name))
+            window.set_cursor(cursor)
 
     def _update_area_size(self):
-        rect = self.get_allocation()
-        mx_wd, mx_ht = rect.width, rect.height
+        mx_wd, mx_ht = self.get_view_size()
 
         for subwin in self.children:
-            rect = subwin.frame.get_allocation()
-            x, y, wd, ht = rect.x, rect.y, rect.width, rect.height
+            if subwin.frame.get_parent() is not self:
+                # <-- called later, and the widget was destroyed
+                continue
+            x, y = self.get_widget_position(subwin.frame)
+            # NOTE: the current size may be about to change
+            req, _ = subwin.frame.get_preferred_size()
+            wd, ht = req.width, req.height
 
             mx_wd, mx_ht = max(mx_wd, x + wd), max(mx_ht, y + ht)
 
         self.set_size(mx_wd, mx_ht)
-
-    def _resize(self, bnch, x_root, y_root):
-        subwin = bnch.subwin
-        updates = bnch.updates
-
-        dx, dy = x_root - bnch.x_root, y_root - bnch.y_root
-
-        wd = bnch.wd
-        if 'w' in updates:
-            wd = int(wd + dx)
-        ht = bnch.ht
-        if 'h' in updates:
-            ht = int(ht + dy)
-
-        if 'x' in updates or 'y' in updates:
-            x = bnch.x_origin
-            if 'x' in updates:
-                x = int(x + dx)
-                if x < bnch.x_origin:
-                    wd = bnch.wd + abs(dx)
-                else:
-                    wd = bnch.wd + -abs(dx)
-
-            y = bnch.y_origin
-            if 'y' in updates:
-                y = int(y + dy)
-                if y < bnch.y_origin:
-                    ht = bnch.ht + abs(dy)
-                else:
-                    ht = bnch.ht + -abs(dy)
-
-            # this works better if it is not self.move_page()
-            self.move(subwin.frame, x, y)
-
-        if 'w' in updates or 'h' in updates:
-            # this works better if it is not self.resize_page()
-            subwin.frame.set_size_request(wd, ht)
-
-        self._update_area_size()
-
-    def button_release_event(self, widget, event):
-        x_root, y_root = event.x_root, event.y_root
-        button = self.kbdmouse_mask
-        if event.button != 0:
-            button |= 0x1 << (event.button - 1)
-
-        if self.selected_child is not None:
-            bnch = self.selected_child
-            subwin = bnch.subwin
-            if bnch.action == 'move':
-                x = int(subwin.x + (x_root - bnch.x_root))
-                y = int(subwin.y + (y_root - bnch.y_root))
-                self.move_page(subwin, x, y)
-
-            elif bnch.action == 'resize':
-                self._resize(bnch, x_root, y_root)
-
-                self.update_subwin_position(subwin)
-                # NOTE: necessary for wrapped widget to remember position
-                self.move_page(subwin, subwin.x, subwin.y)
-
-                self.update_subwin_size(subwin)
-                # NOTE: necessary for wrapped widget to remember size
-                self.resize_page(subwin, subwin.width, subwin.height)
-
-            self.selected_child = None
-
-        self._update_area_size()
-        return True
-
-    def motion_notify_event(self, widget, event):
-        button = self.kbdmouse_mask
-        x_root, y_root, state = event.x_root, event.y_root, event.state
-
-        if state & Gdk.ModifierType.BUTTON1_MASK:
-            button |= 0x1
-        elif state & Gdk.ModifierType.BUTTON2_MASK:
-            button |= 0x2
-        elif state & Gdk.ModifierType.BUTTON3_MASK:
-            button |= 0x4
-
-        if (button & 0x1) and (self.selected_child is not None):
-            bnch = self.selected_child
-            subwin = bnch.subwin
-            if bnch.action == 'move':
-                x = int(subwin.x + (x_root - bnch.x_root))
-                y = int(subwin.y + (y_root - bnch.y_root))
-                # this works better if it is not self.move_page()
-                self.move(subwin.frame, x, y)
-
-            elif bnch.action == 'resize':
-                self._resize(bnch, x_root, y_root)
-
-        self._update_area_size()
-        return True
 
     def scroll_event(self, widget, event):
         return True
@@ -793,6 +742,7 @@ class MDIWidget(Gtk.Layout):
     def cascade_pages(self):
         x, y = 0, 0
         for subwin in self.children:
+            self.restore_page(subwin)
             self.move_page(subwin, x, y)
             subwin.raise_()
             x += self.cascade_offset
@@ -802,42 +752,6 @@ class MDIWidget(Gtk.Layout):
 
     def use_tabs(self, tf):
         pass
-
-    def move_page(self, subwin, x, y):
-        self.move(subwin.frame, x, y)
-        subwin.x, subwin.y = x, y
-
-    def resize_page(self, subwin, wd, ht):
-        subwin.frame.set_size_request(wd, ht)
-        subwin.width, subwin.height = wd, ht
-
-    def maximize_page(self, subwin):
-        parent = self.get_parent()
-        rect = parent.get_allocation()
-        wd, ht = rect.width, rect.height
-
-        subwin.raise_()
-        self.resize_page(subwin, wd, ht)
-        self.move_page(subwin, 0, 0)
-
-        self._update_area_size()
-
-    def minimize_page(self, subwin):
-        parent = self.get_parent()
-        rect = parent.get_allocation()
-        height = rect.height
-
-        rect = subwin.frame.get_allocation()
-        x = rect.x
-
-        rect = subwin.label.get_allocation()
-        ht = rect.height
-
-        self.resize_page(subwin, self.minimized_width, ht)
-        self.move_page(subwin, x, height - ht)
-        subwin.lower()
-
-        self._update_area_size()
 
     def close_page(self, subwin):
         self._update_area_size()

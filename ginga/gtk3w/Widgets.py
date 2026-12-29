@@ -4760,6 +4760,8 @@ class MDIWidget(ContainerBase):
         sw.set_hadjustment(self.mdi_w.get_hadjustment())
         sw.set_vadjustment(self.mdi_w.get_vadjustment())
         sw.add(self.mdi_w)
+        for adj in (sw.get_hadjustment(), sw.get_vadjustment()):
+            adj.connect('notify::page-size', self.mdi_w._view_resized_cb)
 
         for name in ('page-switch', 'page-close'):
             self.enable_callback(name)
@@ -4829,7 +4831,9 @@ class MDIWidget(ContainerBase):
         return self.mdi_w.get_widget_size(child.get_widget())
 
     def get_child_position(self, child):
-        return self.mdi_w.get_widget_position(child.get_widget())
+        # the position of the window, not of the child inside it
+        _, subwin = self.mdi_w._widget_to_index(child.get_widget())
+        return subwin.x, subwin.y
 
     def set_tab_title(self, child, title):
         child_w = child.get_widget()
@@ -4881,6 +4885,8 @@ class MDIWindow(WidgetBase):
         pos = child.extdata.get('mdi_pos', None)
         if pos is not None:
             subwin.x, subwin.y = pos
+        else:
+            subwin.x, subwin.y = mdi_w.get_initial_position()
 
         mdi_w.add_subwin(subwin)
 
@@ -4906,7 +4912,11 @@ class MDIWindow(WidgetBase):
         self.parent.mdi_w.maximize_page(self.widget)
 
     def unmaximize(self):
-        raise WidgetError("this call not available for MDIWindow")
+        if self.is_maximized():
+            self.parent.mdi_w.restore_page(self.widget)
+
+    def is_maximized(self):
+        return self.widget.state == 'maximized'
 
     def fullscreen(self):
         raise WidgetError("this call not available for MDIWindow")
@@ -4921,7 +4931,8 @@ class MDIWindow(WidgetBase):
         self.parent.mdi_w.minimize_page(self.widget)
 
     def uniconify(self):
-        raise WidgetError("this call not available for MDIWindow")
+        if self.widget.state == 'minimized':
+            self.parent.mdi_w.restore_page(self.widget)
 
     def set_title(self, title):
         self.widget.label.set_text(title)

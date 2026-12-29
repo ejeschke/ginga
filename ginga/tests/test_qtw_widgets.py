@@ -182,3 +182,49 @@ def test_box_insert_widget(app):
         layout = w.get_widget().layout()
         assert ([layout.itemAt(i).widget() for i in range(layout.count())] ==
                 [c.get_widget() for c in w.get_children()])
+
+
+def test_mdi_window_states(app):
+    top = Widgets.TopLevel(title="test")
+    mdi = Widgets.MDIWidget()
+    top.set_widget(mdi)
+    top.resize(700, 600)
+    child = Widgets.Label("a")
+    subwin = mdi.add_widget(child, title="a")
+    top.show()
+    try:
+        subwin.resize(300, 250)
+        subwin.move(50, 60)
+        w = subwin.get_widget()
+
+        def geometry():
+            app.processEvents()
+            return w.geometry().getRect()
+
+        # goes back to the last geometry
+        subwin.maximize()
+        assert w.isMaximized() and geometry() != (50, 60, 300, 250)
+        subwin.unmaximize()
+        assert geometry() == (50, 60, 300, 250)
+        subwin.iconify()
+        assert w.isMinimized() and w.isVisible()
+        assert geometry() != (50, 60, 300, 250)
+        subwin.uniconify()
+        assert geometry() == (50, 60, 300, 250)
+
+        # resizing makes it a normal window
+        subwin.maximize()
+        subwin.resize(280, 270)
+        assert not subwin.is_maximized()
+        assert geometry() == (50, 60, 280, 270)
+        subwin.iconify()
+        subwin.resize(290, 260)
+        assert not w.isMinimized()
+        assert geometry() == (50, 60, 290, 260)
+        # ... and so does moving a maximized one
+        subwin.maximize()
+        subwin.move(10, 20)
+        assert not subwin.is_maximized()
+        assert geometry() == (10, 20, 290, 260)
+    finally:
+        top.widget.deleteLater()

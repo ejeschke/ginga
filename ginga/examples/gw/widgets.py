@@ -483,8 +483,12 @@ def show_example(cbox, top, logger):
 
     elif wname == 'mdiwidget':
         w = Widgets.MDIWidget()
-        w.add_widget(Widgets.Label('Content of MDI Area 1'))
-        w.add_widget(Widgets.Label('Content of MDI Area 2'))
+        w.add_widget(Widgets.Label('Content of MDI Area 1'),
+                     title='Area 1')
+        w.add_widget(Widgets.Label('Content of MDI Area 2'),
+                     title='Area 2')
+        # the close button only asks to close the page
+        w.add_callback('page-close', lambda w, child: w.remove(child))
         vbox.add_widget(w, stretch=1)
 
     elif wname == 'gridbox':
@@ -616,9 +620,13 @@ def show_example(cbox, top, logger):
     dia = Widgets.Dialog(title="Example: " + wname,
                          parent=top, modal=False)
     dia.add_callback('close', lambda *args: dia.delete())
-    dia.resize(400, 300)
+    if wname == 'mdiwidget':
+        # room for the subwindows
+        dia.resize(500, 480)
+    else:
+        dia.resize(400, 300)
     cntr = dia.get_content_area()
-    cntr.add_widget(vbox)
+    cntr.add_widget(vbox, stretch=1)
     if hasattr(top, 'add_dialog'):
         top.add_dialog(dia)
     dia.show()
