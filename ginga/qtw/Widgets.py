@@ -2877,7 +2877,10 @@ class Box(ContainerBase):
         self.widget.setLayout(self.layout)
 
     def insert_widget(self, idx, child, stretch=0):
-        self.add_ref(child)
+        # NOTE: a negative index means at the end
+        if idx < 0 or idx > len(self.children):
+            idx = len(self.children)
+        self.children.insert(idx, child)
         child_w = child.get_widget()
         self.layout.insertWidget(idx, child_w, stretch=stretch)
         self.make_callback('widget-added', child)
@@ -3086,11 +3089,14 @@ class Expander(ContainerBase):
             self.enable_callback(name)
 
     def set_widget(self, child, stretch=1):
+        # stay open, if we are
+        is_open = any(not old.get_widget().isHidden()
+                      for old in self.get_children())
         self.remove_all()
         self.add_ref(child)
         child_w = child.get_widget()
         self.widget.layout().addWidget(child_w, stretch=stretch)
-        child_w.setVisible(False)
+        child_w.setVisible(is_open)
 
     def expand(self, tf):
         child = self.get_children()[0]
@@ -3138,18 +3144,6 @@ class FixedLayout(ContainerBase):
 
         child_w.move(x_px, y_px)
         self.add_ref(child)
-
-    def remove(self, child, delete=False):
-        if child not in self.children:
-            raise ValueError("Widget is not a child of this container")
-        self.children.remove(child)
-
-        child_w = child.get_widget()
-        child_w.unParent()
-        if delete:
-            child_w.deleteLater()
-
-        self.make_callback('widget-removed', child)
 
 
 class TabWidget(TabDnDMixin, ContainerBase):
@@ -3604,8 +3598,14 @@ class ScrollArea(ContainerBase):
         self.make_callback('configure', width, height)
 
     def set_widget(self, child):
+        self.remove_all()
         self.add_ref(child)
         self.widget.setWidget(child.get_widget())
+
+    def _remove(self, childw, delete=False):
+        # NOTE: otherwise, the scroll area deletes it
+        self.widget.takeWidget()
+        super()._remove(childw, delete=delete)
 
     def scroll_to_end(self, vertical=True, horizontal=False):
         area = self.widget
@@ -3690,9 +3690,13 @@ class GridBox(ContainerBase):
         w.setLayout(layout)
         self.widget = w
         self.tbl = {}
+        # NOTE: the layout can't be asked, because it never shrinks
+        self.num_rows = rows
+        self.num_cols = columns
 
     def resize_grid(self, rows, columns):
-        pass
+        self.num_rows = rows
+        self.num_cols = columns
 
     def set_row_spacing(self, val):
         self.widget.layout().setVerticalSpacing(val)
@@ -3705,11 +3709,13 @@ class GridBox(ContainerBase):
         self.set_column_spacing(val)
 
     def get_row_column_count(self):
-        num_rows = self.widget.layout().rowCount()
-        num_cols = self.widget.layout().columnCount()
-        return num_rows, num_cols
+        return self.num_rows, self.num_cols
 
     def add_widget(self, child, row, col, stretch=0):
+        # NOTE: rows and columns are counted from 0
+        self.resize_grid(max(self.num_rows, row + 1),
+                         max(self.num_cols, col + 1))
+
         key = (row, col)
         if key in self.tbl:
             # take care of case where we are overwriting a child
@@ -3743,6 +3749,9 @@ class GridBox(ContainerBase):
         if widgets is not None:
             if len(widgets) != num_cols:
                 raise ValueError("Number of widgets ({}) != number of columns ({})".format(len(widgets), num_cols))
+
+        index = min(index, num_rows)
+        self.resize_grid(num_rows + 1, num_cols)
 
         # handle case where user inserts row before the end of the gridbox
         if index < num_rows:
@@ -3779,6 +3788,8 @@ class GridBox(ContainerBase):
                 child = self.tbl.pop(key)
                 child.hide()
                 self.remove(child)
+
+        self.num_rows -= 1
 
         if index < num_rows - 1:
             # if not removing very last row, shift key/value pairs up
@@ -4254,6 +4265,7 @@ class TopLevel(TopLevelMixin, ContainerBase):
         TopLevelMixin.__init__(self, title=title)
 
     def set_widget(self, child):
+        self.remove_all()
         self.add_ref(child)
         child_w = child.get_widget()
         self.widget.layout().addWidget(child_w)

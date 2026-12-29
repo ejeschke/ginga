@@ -623,9 +623,26 @@ class ColumnViewTreeMixin:
 
     def get_children(self, status='all'):
         res_dict = {}
-        for row in walk_rows(self.store, include_nodes=False):
+        if status == 'all':
+            rows = walk_rows(self.store, include_nodes=False)
+        else:
+            rows = self._leaves_by_expansion(self.store, status == 'expanded',
+                                             self._expanded_rows())
+        for row in rows:
             insert_into(res_dict, row)
         return res_dict
+
+    def _leaves_by_expansion(self, store, expanded, expanded_rows):
+        """Yield the leaves that are only under nodes that are expanded (if
+        `expanded` is `True`) or collapsed (otherwise)."""
+        for row in (store or []):
+            if row.is_leaf:
+                # one at the top level isn't under any node
+                if store is not self.store:
+                    yield row
+            elif (id(row) in expanded_rows) == expanded:
+                yield from self._leaves_by_expansion(row.children, expanded,
+                                                     expanded_rows)
 
     def get_selected(self):
         res_dict = {}
@@ -1008,24 +1025,31 @@ class ColumnViewTreeMixin:
         self._set_expanded(row, tf)
 
     def get_expanded(self):
-        return self._rows_by_expansion(True)
+        """Returns a list of paths of all the expanded nodes."""
+        return self._get_nodes_by_expansion(True)
 
     def get_collapsed(self):
-        return self._rows_by_expansion(False)
+        """Returns a list of paths of all the collapsed nodes."""
+        return self._get_nodes_by_expansion(False)
 
-    def _rows_by_expansion(self, expanded):
-        res_dict = {}
+    def _expanded_rows(self):
+        """Get the rows that are on show and expanded, by their id()."""
+        rows = {}
         for i in range(self.selection_model.get_n_items()):
             tree_row = self.selection_model.get_item(i)
-            if tree_row is None or not tree_row.is_expandable():
-                continue
-            if bool(tree_row.get_expanded()) is expanded:
+            if (tree_row is not None and tree_row.is_expandable() and
+                    tree_row.get_expanded()):
                 row = tree_row.get_item()
-                for leaf in walk_rows(row.children or [],
-                                      include_nodes=False):
-                    insert_into(res_dict, leaf)
-                res_dict.setdefault(row.key, {})
-        return res_dict
+                rows[id(row)] = row
+        return rows
+
+    def _get_nodes_by_expansion(self, expanded):
+        """Get the paths of the nodes that are expanded (if `expanded` is
+        `True`) or collapsed (otherwise)."""
+        rows = self._expanded_rows()
+        return [row.path for row in walk_rows(self.store,
+                                              include_leaves=False)
+                if (id(row) in rows) == expanded]
 
     def _watch_expansion(self, tree_row):
         """Report expand/collapse the way the other backends do."""

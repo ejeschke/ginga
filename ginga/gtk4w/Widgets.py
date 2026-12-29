@@ -42,7 +42,8 @@ __all__ = ['WidgetError', 'Widget', 'WidgetBase', 'TextEntry', 'TextEntrySet',
            'SpinBox', 'Slider', 'Dial', 'ScrollBar', 'CheckBox', 'ToggleButton',
            'RadioButton', 'Image', 'ProgressBar', 'StatusBar', 'TreeView',
            'TableView', 'ContainerBase', 'Box', 'HBox', 'VBox', 'Frame',
-           'Expander', 'TabWidget', 'StackWidget', 'MDIWidget', 'ScrollArea',
+           'ButtonBox', 'Expander', 'TabWidget', 'StackWidget', 'MDIWidget',
+           'ScrollArea',
            'Splitter', 'GridBox', 'Toolbar', 'MenuAction',
            'Menu', 'Menubar', 'TopLevelMixin', 'TopLevel', 'Application',
            'Dialog', 'SaveDialog', 'ColorDialog', 'FileDialog', 'MessageDialog',
@@ -528,6 +529,11 @@ class TextArea(WidgetBase):
 
 
 class Label(WidgetBase):
+    # justification of the lines, and position of the text
+    _haligns = dict(left=(Gtk.Justification.LEFT, 0.0),
+                    center=(Gtk.Justification.CENTER, 0.5),
+                    right=(Gtk.Justification.RIGHT, 1.0))
+
     def __init__(self, text='', halign='left', style='normal', menu=None):
         super(Label, self).__init__()
 
@@ -535,12 +541,8 @@ class Label(WidgetBase):
         pad = 2
         GtkHelp.set_border_width(label, pad)
 
-        if halign == 'left':
-            label.set_justify(Gtk.Justification.LEFT)
-        elif halign == 'center':
-            label.set_justify(Gtk.Justification.CENTER)
-        elif halign == 'right':
-            label.set_justify(Gtk.Justification.RIGHT)
+        if halign in self._haligns:
+            self._align_text(label, halign)
 
         self.label = label
         self.menu = menu
@@ -604,7 +606,7 @@ class Label(WidgetBase):
             font = self.get_font(font, size)
         GtkHelp.set_widget_font(self.label, font)
 
-    def set_color(self, fg=None, bg=None):
+    def set_color(self, bg=None, fg=None):
         if bg is not None:
             GtkHelp.modify_bg(self.widget, bg)
         if fg is not None:
@@ -614,14 +616,15 @@ class Label(WidgetBase):
 
     def set_halign(self, align):
         align = align.lower()
-        if align == 'left':
-            self.label.set_justify(Gtk.Justification.LEFT)
-        elif align == 'center':
-            self.label.set_justify(Gtk.Justification.CENTER)
-        elif align == 'right':
-            self.label.set_justify(Gtk.Justification.RIGHT)
-        else:
+        if align not in self._haligns:
             raise ValueError(f"Don't understand alignment '{align}'")
+        self._align_text(self.label, align)
+
+    def _align_text(self, label, align):
+        # NOTE: "justify" only aligns the lines of a text with each other
+        justify, xalign = self._haligns[align]
+        label.set_justify(justify)
+        label.set_xalign(xalign)
 
     def set_valign(self, align):
         align = align.lower()
@@ -641,25 +644,17 @@ class Label(WidgetBase):
 
 
 class HSeparator(WidgetBase):
-    """A thin horizontal rule.
-
-    TODO: implement with Gtk.Separator(orientation=HORIZONTAL); for now this
-    is a no-op placeholder (an empty label) so the gtk4 backend stays usable.
-    """
+    """A thin horizontal rule."""
     def __init__(self):
         super().__init__()
-        self.widget = Gtk.Label()
+        self.widget = Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL)
 
 
 class VSeparator(WidgetBase):
-    """A thin vertical rule.
-
-    TODO: implement with Gtk.Separator(orientation=VERTICAL); no-op
-    placeholder for now.
-    """
+    """A thin vertical rule."""
     def __init__(self):
         super().__init__()
-        self.widget = Gtk.Label()
+        self.widget = Gtk.Separator(orientation=Gtk.Orientation.VERTICAL)
 
 
 class Button(WidgetBase):
@@ -676,11 +671,15 @@ class Button(WidgetBase):
 
         w = Gtk.Button()
         self.widget = w
-        if iconpath is not None:
-            self.set_icon(iconpath, iconsize=iconsize)
+        # a picture and a label, if there is an icon
+        self._icon_w = None
+        self._label_w = None
 
         if text is not None:
             self.widget.set_label(text)
+
+        if iconpath is not None:
+            self.set_icon(iconpath, iconsize=iconsize)
 
         self._set_name(w)
         w.connect('clicked', self._cb_redirect)
@@ -705,17 +704,37 @@ class Button(WidgetBase):
         cls._hover_fg = fg
 
     def set_text(self, text):
-        self.widget.set_label(text)
+        if self._has_icon():
+            self._label_w.set_text(text)
+            self._label_w.set_visible(len(text) > 0)
+        else:
+            self.widget.set_label(text)
 
     def get_text(self):
+        if self._has_icon():
+            return self._label_w.get_text()
         return self.widget.get_label()
+
+    def _has_icon(self):
+        return (self._icon_w is not None and
+                self._icon_w.is_ancestor(self.widget))
 
     def set_icon(self, iconpath, iconsize=None):
         wd, ht = 24, 24
         if iconsize is not None:
             wd, ht = iconsize
-        iconw = GtkHelp.get_icon(iconpath, size=(wd, ht))
-        self.widget.set_image(iconw)
+        text = self.get_text() or ''
+        pixbuf = GtkHelp.pixbuf_new_from_file_at_size(iconpath, wd, ht)
+        self._icon_w = GtkHelp.picture_from_pixbuf(pixbuf)
+        self._icon_w.set_can_shrink(False)
+        self._label_w = Gtk.Label(label=text)
+        self._label_w.set_visible(len(text) > 0)
+        # NOTE: a GTK 4 button has a single child
+        box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
+        box.set_halign(Gtk.Align.CENTER)
+        box.append(self._icon_w)
+        box.append(self._label_w)
+        self.widget.set_child(box)
 
     def set_color(self, bg=None, fg=None):
         """Set this button's base background/foreground."""
@@ -1055,7 +1074,7 @@ class Dial(WidgetBase):
         w.draw_value = False
         w.wrap = wrap
         w.set_tracking(track)
-        w.connect('value-changed', self._cb_redirect)
+        self._changed_id = w.connect('value-changed', self._cb_redirect)
         self.dtype = dtype
 
         self.enable_callback('value-changed')
@@ -1069,7 +1088,9 @@ class Dial(WidgetBase):
         return self.dtype(int_val)
 
     def set_value(self, val):
-        self.widget.set_value(val)
+        # as with the other widgets, only the user makes the callback
+        with self.widget.handler_block(self._changed_id):
+            self.widget.set_value(val)
 
     def set_tracking(self, tf):
         self.widget.set_tracking(tf)
@@ -1086,20 +1107,25 @@ class ScrollBar(WidgetBase):
             self.widget = Gtk.Scrollbar(orientation=Gtk.Orientation.HORIZONTAL)
         else:
             self.widget = Gtk.Scrollbar(orientation=Gtk.Orientation.VERTICAL)
-        self.widget.set_range(0.0, 100.0)
-        self.widget.connect('value-changed', self._cb_redirect)
+        # NOTE: a GTK 4 scroll bar has no value of its own, only an
+        # adjustment
+        self.adjustment = Gtk.Adjustment(value=0.0, lower=0.0, upper=100.0,
+                                         step_increment=1.0,
+                                         page_increment=10.0, page_size=0.0)
+        self.widget.set_adjustment(self.adjustment)
+        self.adjustment.connect('value-changed', self._cb_redirect)
 
         self.enable_callback('activated')
 
     def set_value(self, value):
         flt_val = value * 100.0
-        self.widget.set_value(flt_val)
+        self.adjustment.set_value(flt_val)
 
     def get_value(self):
-        return self.widget.get_value() / 100.0
+        return self.adjustment.get_value() / 100.0
 
-    def _cb_redirect(self, range):
-        val = range.get_value() / 100.0
+    def _cb_redirect(self, adjustment):
+        val = adjustment.get_value() / 100.0
         self.make_callback('activated', val)
 
 
@@ -1154,7 +1180,8 @@ class RadioButton(WidgetBase):
             group_w = group.get_widget()
             self.widget.set_group(group_w)
 
-        self.widget.connect('toggled', self._cb_redirect)
+        self._toggled_id = self.widget.connect('toggled',
+                                               self._cb_redirect)
 
         self.enable_callback('activated')
 
@@ -1163,7 +1190,9 @@ class RadioButton(WidgetBase):
         self.make_callback('activated', val)
 
     def set_state(self, tf):
-        self.widget.set_active(tf)
+        # as with the other widgets, only the user makes the callback
+        with self.widget.handler_block(self._toggled_id):
+            self.widget.set_active(tf)
 
     def get_state(self):
         return self.widget.get_active()
@@ -2048,7 +2077,11 @@ class ContainerBase(WidgetBase):
         self.children.append(ref)
 
     def _remove(self, childw, delete=False):
-        self.widget.remove(childw)
+        if hasattr(self.widget, 'remove'):
+            self.widget.remove(childw)
+        else:
+            # a widget that holds a single child
+            self.widget.set_child(None)
         childw.unparent()
         if delete:
             #childw.destroy()
@@ -2117,8 +2150,11 @@ class Box(ContainerBase):
             child_w.set_hexpand(expand)
         else:
             child_w.set_vexpand(expand)
-        self.widget.append(child_w)
-        self.widget.reorder_child(child_w, idx)
+        # NOTE: a negative index means at the end
+        if idx < 0 or idx > len(self.children):
+            idx = len(self.children)
+        previous_w = self.children[idx - 1].get_widget() if idx > 0 else None
+        self.widget.insert_child_after(child_w, previous_w)
         self.children.insert(idx, child)
         self._apply_cross_align(child_w)
         self.make_callback('widget-added', child)
@@ -2275,24 +2311,22 @@ class Expander(ContainerBase):
 
         self.widget = Gtk.Expander()
         self.widget.set_label(title)
-        self.widget.connect("activate", self._cb_redirect)
+        # NOTE: "activate" comes before the change
+        self.widget.connect("notify::expanded", self._cb_redirect)
         # NOTE: currently no support for notoggle
-        self.content = None
 
         for name in ('opened', 'closed'):
             self.enable_callback(name)
 
-    def _cb_redirect(self, w):
+    def _cb_redirect(self, w, pspec):
         if w.get_expanded():
             self.make_callback('opened')
         else:
             self.make_callback('closed')
 
     def set_widget(self, child, stretch=1):
-        if self.content is not None:
-            self.remove(self.content)
+        self.remove_all()
         self.add_ref(child)
-        self.content = child
         self.widget.set_child(child.get_widget())
 
     def expand(self, tf):
@@ -2890,13 +2924,58 @@ class Splitter(ContainerBase):
             self.panes.append(w)
 
             w.set_start_child(frame_w)
-            last.set_end_child(w)
-            # don't let an earlier handle squeeze later panes below
-            # their minimum sizes (see set_minimum_size)
-            last.set_shrink_end_child(False)
+            self._set_end_pane(last, w)
             self._child_pane[child] = (w, frame_w)
 
         self.make_callback('widget-added', child)
+
+    def remove(self, child, delete=False):
+        if child not in self.children:
+            raise KeyError("Widget is not a child of this container")
+        idx = self.children.index(child)
+        self.children.remove(child)
+
+        # the frame, or something inside of it (see set_minimum_size)
+        child_w = child.get_widget()
+        child_w.get_parent().set_child(None)
+        self._child_pane.pop(child)
+
+        # NOTE: each child has a pane, whose other half is the pane of the
+        # next child
+        pane = self.panes[idx]
+        pane.set_start_child(None)
+        following = self.panes[idx + 1] if idx + 1 < len(self.panes) else None
+        if following is not None:
+            pane.set_end_child(None)
+        if idx > 0:
+            self.panes.pop(idx)
+            last = self.panes[idx - 1]
+            last.set_end_child(None)
+            if following is not None:
+                self._set_end_pane(last, following)
+
+        elif following is not None:
+            # the first pane is our widget, so it needs to stay: it takes
+            # over the contents of the next one
+            next_child = self.children[0]
+            _, frame_w = self._child_pane[next_child]
+            shrink = following.get_shrink_start_child()
+            following.set_start_child(None)
+            pane.set_start_child(frame_w)
+            pane.set_shrink_start_child(shrink)
+            self._child_pane[next_child] = (pane, frame_w)
+            self.panes.pop(1)
+            if len(self.panes) > 1:
+                following.set_end_child(None)
+                self._set_end_pane(pane, self.panes[1])
+
+        self.make_callback('widget-removed', child)
+
+    def _set_end_pane(self, pane, w):
+        # don't let an earlier handle squeeze later panes below
+        # their minimum sizes (see set_minimum_size)
+        pane.set_end_child(w)
+        pane.set_shrink_end_child(False)
 
     def _get_sizes(self, pane):
         rect = GtkHelp.widget_allocation(pane)
@@ -3015,15 +3094,10 @@ class GridBox(ContainerBase):
         return self.num_rows, self.num_cols
 
     def add_widget(self, child, row, col, stretch=0):
-        resize = False
-        if row > self.num_rows:
-            resize = True
-            self.num_rows = row
-        if col > self.num_cols:
-            resize = True
-            self.num_cols = col
-        if resize:
-            self.resize_grid(self.num_rows, self.num_cols)
+        # NOTE: rows and columns are counted from 0
+        if row >= self.num_rows or col >= self.num_cols:
+            self.resize_grid(max(self.num_rows, row + 1),
+                             max(self.num_cols, col + 1))
 
         key = (row, col)
         if key in self.tbl:
@@ -3057,11 +3131,13 @@ class GridBox(ContainerBase):
             if len(widgets) != self.num_cols:
                 raise ValueError("Number of widgets ({}) != number of columns ({})".format(len(widgets), self.num_cols))
 
+        index = min(index, self.num_rows)
         self.resize_grid(self.num_rows + 1, self.num_cols)
 
-        if index > self.num_rows:
-            index = self.num_rows
+        # NOTE: this moves the widgets in the rows after it
         self.widget.insert_row(index)
+        self.tbl = {(row + 1 if row >= index else row, col): child
+                    for (row, col), child in self.tbl.items()}
 
         if widgets is not None:
             for col, child in enumerate(widgets):
@@ -3082,7 +3158,10 @@ class GridBox(ContainerBase):
                 child = self.tbl.pop(key)
                 self.remove(child)
 
+        # NOTE: this moves the widgets in the rows after it
         self.widget.remove_row(index)
+        self.tbl = {(row - 1 if row > index else row, col): child
+                    for (row, col), child in self.tbl.items()}
         self.num_rows -= 1
 
 
@@ -3093,6 +3172,8 @@ class Toolbar(ContainerBase):
         self.box = Box(orientation=orientation)
         #w.set_style(Gtk.ToolbarStyle.ICONS)
         self.widget = self.box.get_widget()
+        # our children are those of the box
+        self.children = self.box.children
         # if orientation == 'horizontal':
         #     w.set_orientation(Gtk.Orientation.HORIZONTAL)
         # else:
@@ -3271,6 +3352,11 @@ class Menu(ContainerBase):
         self.add_separator()
 
     def add_widget(self, child):
+        if not isinstance(child, MenuAction):
+            raise ValueError("child widget needs to be a MenuAction object")
+        if child.text is not None:
+            self.menus[child.text] = child
+        self.section.append_item(child.get_widget())
         self.make_callback('widget-added', child)
 
     def add_name(self, name, checkable=False, iconpath=None, iconsize=None,
@@ -3455,15 +3541,12 @@ class TopLevelMixin:
         self.widget.present()
 
     def lower(self):
-        window = self.widget.get_root()
-        if window is not None:
-            window.lower()
+        # GTK 4 doesn't let programs do this
+        pass
 
     def focus(self):
-        # window = self.widget.get_root()
-        # if window is not None:
-        #     window.focus()
-        self.widget.focus()
+        # NOTE: GTK 4 has no other way to give a window the focus
+        self.widget.present()
 
     def move(self, x, y):
         window = self.widget.get_root()
@@ -3483,9 +3566,7 @@ class TopLevelMixin:
             window.unmaximize()
 
     def is_maximized(self):
-        window = self.widget.get_root()
-        mask = Gdk.WindowState.MAXIMIZED
-        return window.get_state() & mask != 0
+        return self.widget.is_maximized()
 
     def fullscreen(self):
         window = self.widget.get_root()
@@ -3540,13 +3621,11 @@ class TopLevel(TopLevelMixin, ContainerBase):
             raise Exception("Application object needs to be created before any widgets")
         _app.add_window(self)
 
-        self.overlay = Gtk.Overlay()
-        self.widget.set_child(self.overlay)
-
     def set_widget(self, child):
+        self.remove_all()
         self.add_ref(child)
         child_w = child.get_widget()
-        self.overlay.set_child(child_w)
+        self.widget.set_child(child_w)
 
     def set_icon(self, iconpath):
         # NOTE: not guaranteed to work after the window is created because
@@ -3557,17 +3636,13 @@ class TopLevel(TopLevelMixin, ContainerBase):
         pass
 
     def add_dialog(self, child):
+        # NOTE: not needed, as a dialog is a window; for compatibility only
         if child not in self.dialogs:
             self.dialogs.append(child)
-            child_w = child.get_widget()
-            child_w.set_halign(Gtk.Align.CENTER)
-            child_w.set_valign(Gtk.Align.CENTER)
-            self.overlay.add_overlay(child_w)
 
     def remove_dialog(self, child):
-        self.dialogs.remove(child)
-        child_w = child.get_widget()
-        self.overlay.remove_overlay(child_w)
+        if child in self.dialogs:
+            self.dialogs.remove(child)
 
 
 class Application(Callback.Callbacks):
@@ -3587,28 +3662,16 @@ class Application(Callback.Callbacks):
         self.wincnt = 0
 
         try:
-            display = Gdk.Display.get_default()
-            screen = display.get_default_screen()
-            window = screen.get_active_window()
-            monitor = screen.get_monitor_at_window(window)
-
-            g = screen.get_monitor_geometry(monitor)
+            # NOTE: GTK 4 doesn't tell which monitor is the primary one
+            monitor = Gdk.Display.get_default().get_monitors().get_item(0)
+            g = monitor.get_geometry()
             self.screen_ht = g.height
             self.screen_wd = g.width
-
-            self.screen_res = screen.get_resolution()
-
-            scale = self.settings.get('font_scaling_factor', None)
-            if scale is None:
-                # hack for Gtk--scale fonts on HiDPI displays
-                scale = self.screen_res / 72.0
-            self.logger.debug("setting default font_scaling_factor={}".format(scale))
-            from ginga.fonts import font_asst
-            font_asst.default_scaling_factor = scale
         except Exception:
             self.screen_wd = 1600
             self.screen_ht = 1200
-            self.screen_res = 96
+        # nor the resolution
+        self.screen_res = 96
         # self.logger.debug("screen dimensions %dx%d" % (
         #     self.screen_wd, self.screen_ht))
 
@@ -3756,32 +3819,31 @@ class Application(Callback.Callbacks):
         self._gtkapp.quit()
 
 
-class Dialog(WidgetBase):
+class Dialog(TopLevelMixin, WidgetBase):
+    """A window with a row of buttons under its contents.
+
+    See the documentation of the parameters in the developer manual.
+    """
 
     def __init__(self, title='', flags=DIALOG_FLAGS_ONTOP, buttons=[],
                  parent=None, modal=False, autoclose=False):
-        super().__init__()
+        WidgetBase.__init__(self)
         self.flags = flags if flags is not None else 0
         self.buttons = []
         self.parent = parent
         self.modal = modal
-        self.label = None
+
+        self.widget = GtkHelp.TopLevel()
+        self.widget.set_destroy_with_parent(True)
+        self.widget.set_modal(modal)
+        # NOTE: this also arranges for the 'close' callback
+        TopLevelMixin.__init__(self, title=title)
 
         vbox = VBox()
         vbox.set_border_width(4)
-        if parent is None:
-            self.dialog = TopLevel()
-            self.widget = self.dialog.get_widget()
-            self.dialog.set_widget(vbox)
-        else:
-            self.dialog = StackWidget()
-            self.widget = self.dialog.get_widget()
-            self.label = Label(title)
-            self.label.set_border_width(4)
-            GtkHelp.modify_bg(self.label.get_widget(), "gray95")
-            vbox.add_widget(self.label, stretch=0)
-            self.dialog.add_widget(vbox)
-            GtkHelp.modify_bg(self.dialog.get_widget(), "gray85")
+        self.widget.set_child(vbox.get_widget())
+        # keep the wrapper as well as the widget
+        self._vbox = vbox
 
         # a ButtonBox gives a tidy, uniform-width button row
         btn_box = ButtonBox()
@@ -3791,27 +3853,20 @@ class Dialog(WidgetBase):
 
         for name, val in buttons:
             btn = Button(name)
-            self.add_button(btn, name)
-
-        # ??
-        #self.widget.set_modal(modal)
+            self.add_button(btn, val)
 
         self.content = VBox()
         self.content.set_border_width(4)
         vbox.add_widget(self.content, stretch=1)
         vbox.add_widget(btn_box, stretch=0)
 
-        for name in ['activated', 'close']:
-            self.enable_callback(name)
+        self.enable_callback('activated')
 
         if autoclose:
             self.add_callback('close', lambda w: w.hide())
 
     def _cb_redirect(self, widget, val):
         self.make_callback('activated', val)
-
-    def _cb_close(self, widget):
-        self.make_callback('close')
 
     def get_content_area(self):
         return self.content
@@ -3825,22 +3880,22 @@ class Dialog(WidgetBase):
         self.popup()
 
     def popup(self, parent=None):
-        # An explicit parent passed here forces the attach/transient-for
-        # behavior; otherwise it is applied only when the on-top flag is
-        # set (the default).
+        # An explicit parent passed here forces the transient-for
+        # relationship; otherwise it is applied only when the on-top flag
+        # is set (the default).
         force = parent is not None
         if parent is None:
             parent = self.parent
-        if parent is not None:
-            if isinstance(parent, TopLevel):
-                parent.add_dialog(self)
-            elif force or (self.flags & DIALOG_FLAGS_ONTOP):
-                parent_w = parent.get_widget()
-                if isinstance(parent_w, Gtk.Window):
-                    self.widget.set_transient_for(parent_w)
+        if parent is not None and (force or (self.flags & DIALOG_FLAGS_ONTOP)):
+            window = _get_parent_window(parent)
+            if window is not None and window is not self.widget:
+                self.widget.set_transient_for(window)
 
-        # a dialog with a parent is a page in a notebook, not a window
-        GtkHelp.present(self.widget)
+        if _app is not None and _app._activated:
+            # the actions of any menus in the dialog are the application's
+            self.widget.set_application(_app._gtkapp)
+
+        self.widget.present()
 
 
 class MessageDialog(Dialog):
@@ -3877,10 +3932,7 @@ class MessageDialog(Dialog):
 
     def set_message(self, category, text, title=None):
         if title is not None:
-            if self.label is not None:
-                self.label.set_text(title)
-            else:
-                self.widget.set_title(title)
+            self.widget.set_title(title)
         vbox = self.get_content_area()
         vbox.remove_all()
         if category in self.icon_dct:
@@ -3893,8 +3945,9 @@ class MessageDialog(Dialog):
             vbox.add_widget(hbox, stretch=1)
 
         tw = Label(text)
+        # centered, as the icon is
+        tw.label.set_xalign(0.5)
         vbox.add_widget(tw, stretch=1)
-        vbox.add_widget(tw)
 
 
 def _get_parent_window(parent):

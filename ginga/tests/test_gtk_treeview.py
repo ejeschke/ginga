@@ -1228,13 +1228,8 @@ def test_double_click_activates_a_row(app, request):
 @needs_gtk4
 @pytest.mark.parametrize('with_parent', [False, True])
 def test_dialogs_can_be_shown(app, with_parent):
-    """A dialog with a parent is a notebook page, not a window.
-
-    ``show()`` worked on any widget; its GTK4 replacement ``present()``
-    is defined on windows only, so the parented form -- which is what
-    the reference viewer's quit confirmation uses -- raised
-    AttributeError.
-    """
+    """With a parent or without, as for the reference viewer's quit
+    confirmation."""
     top = app.make_window("dialog host")
     top.resize(400, 200)
     top.show()

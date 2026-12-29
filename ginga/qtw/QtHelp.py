@@ -1378,6 +1378,9 @@ class QTextSource(QtGui.QFrame, TextModel):
     changes into a ``QTextEdit`` plus a companion line-number/icon gutter.
     """
 
+    # NOTE: otherwise, this would be the unrelated QWidget.find()
+    find = TextModel.find
+
     def __init__(self, *args, **kwargs):
         QtGui.QFrame.__init__(self, *args, **kwargs)
         TextModel.__init__(self)

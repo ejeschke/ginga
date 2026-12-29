@@ -38,7 +38,8 @@ __all__ = ['WidgetError', 'Widget', 'WidgetBase', 'TextEntry', 'TextEntrySet',
            'SpinBox', 'Slider', 'Dial', 'ScrollBar', 'CheckBox', 'ToggleButton',
            'RadioButton', 'Image', 'ProgressBar', 'StatusBar', 'TreeView',
            'TableView', 'ContainerBase', 'Box', 'HBox', 'VBox', 'Frame',
-           'Expander', 'TabWidget', 'StackWidget', 'MDIWidget', 'ScrollArea',
+           'ButtonBox', 'Expander', 'TabWidget', 'StackWidget', 'MDIWidget',
+           'ScrollArea',
            'Splitter', 'GridBox', 'Toolbar', 'MenuAction',
            'Menu', 'Menubar', 'TopLevelMixin', 'TopLevel', 'Application',
            'Dialog', 'SaveDialog', 'ColorDialog', 'FileDialog', 'MessageDialog',
@@ -235,7 +236,11 @@ class WidgetBase(Callback.Callbacks):
         pass
 
     def set_border_width(self, pix):
-        self.widget.set_border_width(pix)
+        if hasattr(self.widget, 'set_border_width'):
+            self.widget.set_border_width(pix)
+        else:
+            # only containers have it
+            self.set_margins(pix, pix, pix, pix)
 
     def get_rgb_array(self):
         return GtkHelp.get_rgb_array(self.widget)
@@ -506,6 +511,11 @@ class TextArea(WidgetBase):
 
 
 class Label(WidgetBase):
+    # justification of the lines, and position of the text
+    _haligns = dict(left=(Gtk.Justification.LEFT, 0.0),
+                    center=(Gtk.Justification.CENTER, 0.5),
+                    right=(Gtk.Justification.RIGHT, 1.0))
+
     def __init__(self, text='', halign='left', style='normal', menu=None):
         super(Label, self).__init__()
 
@@ -520,12 +530,8 @@ class Label(WidgetBase):
         evbox.props.visible_window = False
         evbox.add(label)
 
-        if halign == 'left':
-            label.set_justify(Gtk.Justification.LEFT)
-        elif halign == 'center':
-            label.set_justify(Gtk.Justification.CENTER)
-        elif halign == 'right':
-            label.set_justify(Gtk.Justification.RIGHT)
+        if halign in self._haligns:
+            self._align_text(label, halign)
 
         evbox.connect("button_press_event", self._cb_redirect)
         self.enable_callback('activated')
@@ -575,7 +581,7 @@ class Label(WidgetBase):
             font = self.get_font(font, size)
         GtkHelp.set_widget_font(self.label, font)
 
-    def set_color(self, fg=None, bg=None):
+    def set_color(self, bg=None, fg=None):
         if bg is not None:
             # the EventBox is input-only by default (visible_window is
             # False), so it never paints a background; give it a real
@@ -589,14 +595,15 @@ class Label(WidgetBase):
 
     def set_halign(self, align):
         align = align.lower()
-        if align == 'left':
-            self.label.set_justify(Gtk.Justification.LEFT)
-        elif align == 'center':
-            self.label.set_justify(Gtk.Justification.CENTER)
-        elif align == 'right':
-            self.label.set_justify(Gtk.Justification.RIGHT)
-        else:
+        if align not in self._haligns:
             raise ValueError(f"Don't understand alignment '{align}'")
+        self._align_text(self.label, align)
+
+    def _align_text(self, label, align):
+        # NOTE: "justify" only aligns the lines of a text with each other
+        justify, xalign = self._haligns[align]
+        label.set_justify(justify)
+        label.set_xalign(xalign)
 
     def set_valign(self, align):
         align = align.lower()
@@ -616,25 +623,17 @@ class Label(WidgetBase):
 
 
 class HSeparator(WidgetBase):
-    """A thin horizontal rule.
-
-    TODO: implement with Gtk.Separator(orientation=HORIZONTAL); for now this
-    is a no-op placeholder (an empty label) so the gtk3 backend stays usable.
-    """
+    """A thin horizontal rule."""
     def __init__(self):
         super().__init__()
-        self.widget = Gtk.Label()
+        self.widget = Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL)
 
 
 class VSeparator(WidgetBase):
-    """A thin vertical rule.
-
-    TODO: implement with Gtk.Separator(orientation=VERTICAL); no-op
-    placeholder for now.
-    """
+    """A thin vertical rule."""
     def __init__(self):
         super().__init__()
-        self.widget = Gtk.Label()
+        self.widget = Gtk.Separator(orientation=Gtk.Orientation.VERTICAL)
 
 
 class Button(WidgetBase):
@@ -690,8 +689,10 @@ class Button(WidgetBase):
         wd, ht = 24, 24
         if iconsize is not None:
             wd, ht = iconsize
-        iconw = GtkHelp.get_icon(iconpath, size=(wd, ht))
-        self.widget.set_image(iconw)
+        pixbuf = GtkHelp.get_icon(iconpath, size=(wd, ht))
+        self.widget.set_image(Gtk.Image.new_from_pixbuf(pixbuf))
+        # even if there is a label
+        self.widget.set_always_show_image(True)
 
     def set_color(self, bg=None, fg=None):
         """Set this button's base background/foreground."""
@@ -836,7 +837,7 @@ class ComboBox(WidgetBase):
         model = self.widget.get_model()
         model.clear()
         if self.widget.get_has_entry():
-            entry = self.widget.get_entry()
+            entry = self.widget.get_child()
             entry.set_text('')
 
     def set_text(self, text):
@@ -962,7 +963,7 @@ class Dial(WidgetBase):
         w.draw_value = False
         w.wrap = wrap
         w.set_tracking(track)
-        w.connect('value-changed', self._cb_redirect)
+        self._changed_id = w.connect('value-changed', self._cb_redirect)
         self.dtype = dtype
 
         self.enable_callback('value-changed')
@@ -976,7 +977,9 @@ class Dial(WidgetBase):
         return self.dtype(int_val)
 
     def set_value(self, val):
-        self.widget.set_value(val)
+        # as with the other widgets, only the user makes the callback
+        with self.widget.handler_block(self._changed_id):
+            self.widget.set_value(val)
 
     def set_tracking(self, tf):
         self.widget.set_tracking(tf)
@@ -1062,7 +1065,8 @@ class RadioButton(WidgetBase):
                                                                          text)
         else:
             self.widget = GtkHelp.RadioButton.new_with_label(None, text)
-        self.widget.connect('toggled', self._cb_redirect)
+        self._toggled_id = self.widget.connect('toggled',
+                                               self._cb_redirect)
 
         self.enable_callback('activated')
 
@@ -1071,7 +1075,9 @@ class RadioButton(WidgetBase):
         self.make_callback('activated', val)
 
     def set_state(self, tf):
-        self.widget.set_active(tf)
+        # as with the other widgets, only the user makes the callback
+        with self.widget.handler_block(self._toggled_id):
+            self.widget.set_active(tf)
 
     def get_state(self):
         return self.widget.get_active()
@@ -1692,14 +1698,26 @@ class TreeView(WidgetBase):
 
     def get_expanded(self):
         """Returns a list of paths of all the expanded nodes."""
-        res_list = []
-        # TODO
-        return res_list
+        return self._get_nodes_by_expansion(True)
 
     def get_collapsed(self):
         """Returns a list of paths of all the collapsed nodes."""
+        return self._get_nodes_by_expansion(False)
+
+    def _get_nodes_by_expansion(self, expanded):
+        """Get the paths of the nodes that have children and are expanded
+        (if `expanded` is `True`) or collapsed (otherwise)."""
         res_list = []
-        # TODO
+
+        def check(model, m_path, item):
+            if (model.iter_has_child(item) and
+                    bool(self.tv.row_expanded(m_path)) == expanded):
+                res_list.append(self._get_path(item))
+            return False
+
+        model = self.tv.get_model()
+        if model is not None:
+            model.foreach(check)
         return res_list
 
     def expand_all(self, tf):
@@ -2676,7 +2694,7 @@ class TableView(TreeView):
                      'editable': bool(col.get('editable', False)),
                      'widget': widget,
                      'choices': (list(col['choices'])
-                                 if 'choices' in col else None),
+                                 if col.get('choices') is not None else None),
                      'min': col.get('min'),
                      'max': col.get('max'),
                      'text': col.get('text'),
@@ -4207,6 +4225,9 @@ class Box(ContainerBase):
         child_w = child.get_widget()
         # TODO: can this be made more accurate?
         expand = (float(stretch) > 0.0)
+        # NOTE: a negative index means at the end
+        if idx < 0 or idx > len(self.children):
+            idx = len(self.children)
         self.widget.pack_start(child_w, expand, True, 0)
         self.widget.reorder_child(child_w, idx)
         self.children.insert(idx, child)
@@ -4399,23 +4420,38 @@ class Expander(ContainerBase):
             vbox.add_widget(toggle, stretch=0)
 
         self.content = None
+        self._expanded = False
 
         for name in ('opened', 'closed'):
             self.enable_callback(name)
 
     def set_widget(self, child, stretch=1):
-        if self.content is not None:
-            self.widget.remove(self.content)
+        self.remove_all()
+        self.add_ref(child)
         self.content = child
+        if self._expanded:
+            self._show_content()
+
+    def _remove(self, childw, delete=False):
+        # NOTE: our box holds the contents only while expanded
+        if self.content in self._vbox.get_children():
+            self._vbox.remove(self.content)
+        self.content = None
+        if delete:
+            childw.destroy()
+
+    def _show_content(self):
+        if self.toggle is not None:
+            self.toggle.get_widget().set_image(self._d_arrow)
+        self._vbox.add_widget(self.content, stretch=1)
 
     def expand(self, tf):
+        self._expanded = tf
         children = self._vbox.get_children()
         if tf:
             if self.content is None or self.content in children:
                 return
-            if self.toggle is not None:
-                self.toggle.get_widget().set_image(self._d_arrow)
-            self._vbox.add_widget(self.content, stretch=1)
+            self._show_content()
             self.make_callback('opened')
 
         else:
@@ -4902,6 +4938,8 @@ class ScrollArea(ContainerBase):
         sw.set_border_width(2)
         sw.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
         self.widget = sw
+        self._viewport = Gtk.Viewport()
+        sw.add(self._viewport)
 
         self.enable_callback('configure')
         sw.connect("size_allocate", self._resize_cb)
@@ -4916,8 +4954,13 @@ class ScrollArea(ContainerBase):
     def set_widget(self, child):
         self.remove_all()
         self.add_ref(child)
-        self.widget.add_with_viewport(child.get_widget())
+        self._viewport.add(child.get_widget())
         self.widget.show_all()
+
+    def _remove(self, childw, delete=False):
+        self._viewport.remove(childw)
+        if delete:
+            childw.destroy()
 
     def scroll_to_end(self, vertical=True, horizontal=False):
         if vertical:
@@ -4997,13 +5040,60 @@ class Splitter(ContainerBase):
             self.panes.append(w)
 
             w.pack1(frame_w)
-            # don't let an earlier handle squeeze later panes below
-            # their minimum sizes (see set_minimum_size)
-            last.pack2(w, resize=True, shrink=False)
+            self._set_end_pane(last, w)
             self._child_pane[child] = (w, frame_w)
 
         self.widget.show_all()
         self.make_callback('widget-added', child)
+
+    def remove(self, child, delete=False):
+        if child not in self.children:
+            raise KeyError("Widget is not a child of this container")
+        idx = self.children.index(child)
+        self.children.remove(child)
+
+        # the frame, or something inside of it (see set_minimum_size)
+        child_w = child.get_widget()
+        child_w.get_parent().remove(child_w)
+        _, frame_w = self._child_pane.pop(child)
+
+        # NOTE: each child has a pane, whose other half is the pane of the
+        # next child
+        pane = self.panes[idx]
+        pane.remove(frame_w)
+        following = self.panes[idx + 1] if idx + 1 < len(self.panes) else None
+        if following is not None:
+            pane.remove(pane.get_child2())
+        if idx > 0:
+            self.panes.pop(idx)
+            last = self.panes[idx - 1]
+            last.remove(last.get_child2())
+            if following is not None:
+                self._set_end_pane(last, following)
+
+        elif following is not None:
+            # the first pane is our widget, so it needs to stay: it takes
+            # over the contents of the next one
+            next_child = self.children[0]
+            _, frame_w = self._child_pane[next_child]
+            shrink = following.child_get_property(frame_w, 'shrink')
+            following.remove(frame_w)
+            pane.pack1(frame_w)
+            pane.child_set_property(frame_w, 'shrink', shrink)
+            self._child_pane[next_child] = (pane, frame_w)
+            self.panes.pop(1)
+            if len(self.panes) > 1:
+                following.remove(following.get_child2())
+                self._set_end_pane(pane, self.panes[1])
+
+        if delete:
+            child_w.destroy()
+        self.make_callback('widget-removed', child)
+
+    def _set_end_pane(self, pane, w):
+        # don't let an earlier handle squeeze later panes below
+        # their minimum sizes (see set_minimum_size)
+        pane.pack2(w, resize=True, shrink=False)
 
     def _get_sizes(self, pane):
         rect = pane.get_allocation()
@@ -5128,15 +5218,10 @@ class GridBox(ContainerBase):
         return self.num_rows, self.num_cols
 
     def add_widget(self, child, row, col, stretch=0):
-        resize = False
-        if row > self.num_rows:
-            resize = True
-            self.num_rows = row
-        if col > self.num_cols:
-            resize = True
-            self.num_cols = col
-        if resize:
-            self.resize_grid(self.num_rows, self.num_cols)
+        # NOTE: rows and columns are counted from 0
+        if row >= self.num_rows or col >= self.num_cols:
+            self.resize_grid(max(self.num_rows, row + 1),
+                             max(self.num_cols, col + 1))
 
         key = (row, col)
         if key in self.tbl:
@@ -5170,11 +5255,13 @@ class GridBox(ContainerBase):
             if len(widgets) != self.num_cols:
                 raise ValueError("Number of widgets ({}) != number of columns ({})".format(len(widgets), self.num_cols))
 
+        index = min(index, self.num_rows)
         self.resize_grid(self.num_rows + 1, self.num_cols)
 
-        if index > self.num_rows:
-            index = self.num_rows
+        # NOTE: this moves the widgets in the rows after it
         self.widget.insert_row(index)
+        self.tbl = {(row + 1 if row >= index else row, col): child
+                    for (row, col), child in self.tbl.items()}
 
         if widgets is not None:
             for col, child in enumerate(widgets):
@@ -5195,7 +5282,10 @@ class GridBox(ContainerBase):
                 child = self.tbl.pop(key)
                 self.remove(child)
 
+        # NOTE: this moves the widgets in the rows after it
         self.widget.remove_row(index)
+        self.tbl = {(row - 1 if row > index else row, col): child
+                    for (row, col), child in self.tbl.items()}
         self.num_rows -= 1
 
 
@@ -5246,6 +5336,20 @@ class Toolbar(ContainerBase):
         self.widget.insert(tool_w, -1)
         self.make_callback('widget-added', child)
         return tool
+
+    def remove(self, child, delete=False):
+        # NOTE: our children are the items that hold the widgets, but
+        # those that were added are what a program knows about
+        for tool in self.children:
+            if child in getattr(tool, 'children', []):
+                break
+        else:
+            super().remove(child, delete=delete)
+            return
+        self.children.remove(tool)
+        tool.remove(child, delete=delete)
+        self.widget.remove(tool.get_widget())
+        self.make_callback('widget-removed', child)
 
     def add_menu(self, text, menu=None, mtype='tool'):
         if menu is None:
@@ -5581,9 +5685,7 @@ class TopLevelMixin:
             window.unmaximize()
 
     def is_maximized(self):
-        window = self.widget.get_window()
-        mask = Gdk.WindowState.MAXIMIZED
-        return window.get_state() & mask != 0
+        return self.widget.is_maximized()
 
     def fullscreen(self):
         window = self.widget.get_window()
@@ -5635,6 +5737,7 @@ class TopLevel(TopLevelMixin, ContainerBase):
         TopLevelMixin.__init__(self, title=title)
 
     def set_widget(self, child):
+        self.remove_all()
         self.add_ref(child)
         child_w = child.get_widget()
         self.widget.add(child_w)
@@ -5693,7 +5796,8 @@ class Application(Callback.Callbacks):
             if scale is None:
                 # hack for Gtk--scale fonts on HiDPI displays
                 scale = self.screen_res / 72.0
-            self.logger.debug("setting default font_scaling_factor={}".format(scale))
+            if self.logger is not None:
+                self.logger.debug("setting default font_scaling_factor={}".format(scale))
             from ginga.fonts import font_asst
             font_asst.default_scaling_factor = scale
         except Exception:
@@ -5845,9 +5949,10 @@ class Dialog(WidgetBase):
 
     def _cb_redirect(self, widget, val):
         if val == Gtk.ResponseType.DELETE_EVENT:
-            # NOTE: hack when the user closes the dialog using the
-            # window manager
-            return self._cb_close(widget, val)
+            # the user closed the dialog using the window manager; the
+            # "delete-event" signal is also made, which is where we
+            # handle it
+            return
 
         self.make_callback('activated', val)
 
@@ -5858,9 +5963,23 @@ class Dialog(WidgetBase):
     def get_content_area(self):
         return self.content
 
-    def add_button(self, btn):
-        # TODO
-        pass
+    def add_button(self, btn, val):
+        """Add a button to the dialog.
+
+        Parameters
+        ----------
+        btn : `Button`
+            The button to add
+
+        val : int
+            The value passed to the 'activated' callback when the button
+            is pressed
+        """
+        self.buttons.append(btn)
+        btn_w = btn.get_widget()
+        # NOTE: this also arranges for the 'response' signal
+        self.widget.add_action_widget(btn_w, val)
+        btn_w.show()
 
     def show(self):
         self.popup()
@@ -5927,8 +6046,9 @@ class MessageDialog(Dialog):
             vbox.add_widget(hbox, stretch=1)
 
         tw = Label(text)
+        # centered, as the icon is
+        tw.label.set_xalign(0.5)
         vbox.add_widget(tw, stretch=1)
-        vbox.add_widget(tw)
 
 
 class ColorDialog(Dialog):

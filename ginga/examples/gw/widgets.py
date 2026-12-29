@@ -54,6 +54,14 @@ def grid_helper(textentry, gridbox):
     gridbox.add_widget(Widgets.Label("Added widget"), int(indices[0]), int(indices[1]))
 
 
+def grid_insert_row(gridbox, index):
+    # NOTE: a row without widgets would have no height
+    from ginga.gw import Widgets
+    num_rows, num_cols = gridbox.get_row_column_count()
+    gridbox.insert_row(index, [Widgets.Label("New %d" % (col + 1))
+                               for col in range(num_cols)])
+
+
 def show_example(cbox, top, logger):
     from ginga.gw import Widgets
     wname = cbox.get_text()
@@ -174,9 +182,8 @@ def show_example(cbox, top, logger):
         vbox.add_widget(w, stretch=1)
 
     elif wname == 'dial':
-        w = Widgets.Dial(dtype=float, show_value=True)
+        w = Widgets.Dial(dtype=float)
         w.set_limits(-20, 20, incr_value=0.5)
-        w.set_decimals(2)
         w.add_callback('value-changed',
                        lambda w, val: logger.info("value changed to {}".format(w.get_value())))
         vbox.add_widget(w)
@@ -497,7 +504,7 @@ def show_example(cbox, top, logger):
         hbox = Widgets.HBox()
         label = Widgets.Label("Enter index to insert a row: ")
         insert_row = Widgets.TextEntrySet()
-        insert_row.add_callback('activated', lambda r: w.insert_row(int(r.get_text())))
+        insert_row.add_callback('activated', lambda r: grid_insert_row(w, int(r.get_text())))
         hbox.add_widget(label)
         hbox.add_widget(insert_row)
         # Test delete_row
@@ -510,8 +517,7 @@ def show_example(cbox, top, logger):
         # Test append_row
         append_button = Widgets.Button("Press to append a row")
         append_button.add_callback('activated',
-                                   lambda r: w.append_row([Widgets.Label("FOO"),
-                                                           Widgets.Label("BAR")]))
+                                   lambda r: grid_insert_row(w, w.get_row_column_count()[0]))
         # Test add_widget
         hbox3 = Widgets.HBox()
         label = Widgets.Label("Enter indices to add widget (row,column): ")
@@ -568,7 +574,7 @@ def show_example(cbox, top, logger):
         w.add_widget(Widgets.Button('A Button'))
         w.add_separator()
         w.add_action("Toggle me", toggle=True)
-        w.add_action(None, iconpath=os.path.join(icondir, 'hand.svg'))
+        w.add_action(None, iconpath=os.path.join(icondir, 'pan.svg'))
         vbox.add_widget(w)
         vbox.add_widget(Widgets.Label("App content"), stretch=1)
 

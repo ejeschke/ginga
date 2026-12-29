@@ -32,7 +32,12 @@ __all__ = ['TableView', 'TableWidgetItem']
 class TableWidgetItem(QtGui.QTableWidgetItem):
     """QTableWidgetItem with type-aware sort comparison.  The column's
     declared data type (stored on the owning table) makes integer/float/
-    boolean columns sort numerically rather than lexically."""
+    boolean columns sort numerically rather than lexically.
+
+    The attribute ``value`` is the value that was given for the cell, of
+    which the text is only a representation."""
+
+    value = ''
 
     def __lt__(self, other):
         tbl = self.tableWidget()
@@ -251,7 +256,7 @@ class TableView(WidgetBase):
                     'editable': bool(col.get('editable', False)),
                     'widget': widget,
                     'choices': (list(col['choices'])
-                                if 'choices' in col else None),
+                                if col.get('choices') is not None else None),
                     'min': col.get('min'),
                     'max': col.get('max'),
                     'text': col.get('text'),
@@ -464,7 +469,7 @@ class TableView(WidgetBase):
             else:
                 item.setFlags(flags)
                 item.setText(self._format_value(col, val))
-                item.setData(QtCore.Qt.UserRole, item.text())
+                item.value = val
                 tw.setItem(r, c, item)
         if self._show_row_numbers:
             tw.setVerticalHeaderItem(r, QtGui.QTableWidgetItem(str(r + 1)))
@@ -527,17 +532,21 @@ class TableView(WidgetBase):
         return [self._row_at(r) for r in range(self.widget.rowCount())]
 
     def _row_at(self, r):
-        tw = self.widget
-        d = {}
-        token = self._row_token(r)
-        for c, col in enumerate(self._user_columns):
-            w = self._cell_widgets.get((token, col['key']))
-            if w is not None:
-                d[col['key']] = self._read_widget_value(col, w)
-            else:
-                item = tw.item(r, c)
-                d[col['key']] = item.text() if item is not None else ''
-        return d
+        return {col['key']: self._cell_value(r, c)
+                for c, col in enumerate(self._user_columns)}
+
+    def _cell_value(self, r, c):
+        col = self._user_columns[c]
+        w = self._cell_widgets.get((self._row_token(r), col['key']))
+        if w is not None:
+            return self._read_widget_value(col, w)
+        return self._item_value(self.widget.item(r, c))
+
+    @staticmethod
+    def _item_value(item):
+        """The value of a cell that has no widget: what was given for it,
+        or the text if the user has edited it."""
+        return item.value if item is not None else ''
 
     def _row_token(self, r):
         item = self.widget.item(r, 0)
@@ -574,7 +583,7 @@ class TableView(WidgetBase):
                 item = TableWidgetItem()
                 tw.setItem(row, col, item)
             item.setText(text)
-            item.setData(QtCore.Qt.UserRole, text)
+            item.value = value
         finally:
             tw.blockSignals(blk)
 
@@ -744,10 +753,9 @@ class TableView(WidgetBase):
             c = ix.column()
             if not (0 <= c < len(self._user_columns)):
                 continue
-            item = tw.item(ix.row(), c)
             out.append({'path': [ix.row()],
                         'col_key': self._user_columns[c]['key'],
-                        'value': item.text() if item is not None else ''})
+                        'value': self._cell_value(ix.row(), c)})
         out.sort(key=lambda d: (d['path'][0],
                                 self._user_col_keys().index(d['col_key'])))
         return out
@@ -1114,11 +1122,9 @@ class TableView(WidgetBase):
         # the current cell IS the cursor; surface it as cell_selected
         if r < 0 or c < 0 or c >= len(self._user_columns):
             return
-        item = self.widget.item(r, c)
-        val = item.text() if item is not None else ''
         self.make_callback('cell_selected',
                            [{'path': [r], 'col_key': self._user_columns[c]['key'],
-                             'value': val}])
+                             'value': self._cell_value(r, c)}])
 
     def _cell_changed_cb(self, r, c):
         if self._populating or c >= len(self._user_columns):
@@ -1129,8 +1135,11 @@ class TableView(WidgetBase):
         if item is None:
             return
         new_value = item.text()
-        old_value = item.data(QtCore.Qt.UserRole)
-        item.setData(QtCore.Qt.UserRole, new_value)
+        old_value = item.value
+        if new_value == self._format_value(self._user_columns[c], old_value):
+            # Qt also reports changes of an item's flags, colors, etc.
+            return
+        item.value = new_value
         col_key = self._user_columns[c]['key']
         self.make_callback('cell_edited', [r], col_key, old_value, new_value)
         self.make_callback('changed')
@@ -1241,7 +1250,7 @@ class TableView(WidgetBase):
             return False
         r, c = rc
         item = self.widget.item(r, c)
-        old = item.data(QtCore.Qt.UserRole) if item is not None else ''
+        old = self._item_value(item)
         self.set_cell(r, c, '')
         self.make_callback('cell_edited', [r],
                            self._user_columns[c]['key'], old, '')
@@ -1358,7 +1367,7 @@ class TableView(WidgetBase):
                 continue
             r = cell['path'][0]
             item = self.widget.item(r, c)
-            old = item.data(QtCore.Qt.UserRole) if item is not None else ''
+            old = self._item_value(item)
             self.set_cell(r, c, '')
             self.make_callback('cell_edited', [r], cell['col_key'], old, '')
         self.make_callback('cut', tsv)
@@ -1388,7 +1397,7 @@ class TableView(WidgetBase):
                 if not self._col_editable(c):
                     continue
                 item = self.widget.item(r, c)
-                old = item.data(QtCore.Qt.UserRole) if item is not None else ''
+                old = self._item_value(item)
                 self.set_cell(r, c, val)
                 self.make_callback('cell_edited', [r],
                                    self._user_columns[c]['key'], old, val)

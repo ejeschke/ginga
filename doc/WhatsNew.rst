@@ -22,6 +22,54 @@ since 7.9.1 (unreleased)
 - Images drawn on a canvas with ``flipy=True`` now show the right rows when
   the top or bottom is outside of the window (as above, OpenGL and Vulkan
   renderers were not affected).
+- Fixes to the wrapped widgets (``ginga.gw.Widgets``), which now work more
+  alike in the different toolkits:
+
+  * gtk4: ``Dialog`` passes the value of the button to the 'activated'
+    callback, instead of its text, and is always a window, that can be
+    moved and closed, even if it has a parent; it now makes the 'close'
+    callback, and honors ``modal`` and ``autoclose``; ``Dial`` and
+    ``ScrollBar`` can be used (making one raised an exception);
+    ``Menu.add_widget()`` adds the item; ``TreeView.get_children()``
+    honors ``status``; and the 'opened' and 'closed' callbacks of
+    ``Expander`` are no longer the wrong way around.  Also,
+    ``Application.get_screen_size()`` gives the real size.
+  * gtk3: ``Dialog.add_button()`` is implemented, and takes the value of
+    the button, as in the other backends; and closing a ``Dialog`` makes
+    the 'close' callback only once.
+  * gtk3 and gtk4: ``ButtonBox`` is available from ``ginga.gw.Widgets``;
+    ``HSeparator`` and ``VSeparator`` draw a line; ``get_expanded()`` and
+    ``get_collapsed()`` of ``TreeView`` return a list of paths, as with
+    qt; and setting the value of a ``Dial`` or ``RadioButton`` from the
+    program no longer makes its callback.  The parameters of
+    ``Label.set_color()`` are now in the same order as in the other
+    backends (``bg``, ``fg``): check any calls that don't give them by
+    keyword.  ``halign`` and ``set_halign()`` of a ``Label`` now place the
+    text within the label; as this is 'left' by default, labels wider than
+    their text now show it on the left, and not in the center.
+  * The contents of a ``Frame``, ``Expander``, ``ScrollArea`` or ``TopLevel``
+    can be replaced or removed, and widgets can be removed from a
+    ``Splitter`` or ``Toolbar``.  Depending on the toolkit, some of these
+    raised an exception, or left the old contents in place.
+  * gtk3 and gtk4: ``GridBox`` keeps track of its widgets when a row is
+    inserted or deleted (adding a widget afterward could remove another
+    one), and counts its rows and columns correctly as it grows.  With qt,
+    the number of rows is now correct after deleting one.
+  * ``insert_widget()`` of ``HBox`` and ``VBox`` works with gtk4 (it raised
+    an exception, leaving the widget at the end), and with all toolkits
+    ``get_children()`` has the widget in its place.
+  * gtk3 and gtk4: a ``Button`` can have an icon; ``is_maximized()`` of a ``TopLevel`` works, and so does
+    maximizing the reference viewer.  gtk3: ``clear()`` of an editable
+    ``ComboBox`` and ``set_border_width()`` of simple widgets no longer
+    raise an exception.
+  * qt: ``TextSource.find()`` and ``FixedLayout.remove()`` no longer raise
+    an exception; and ``TableView`` returns the values it was given (e.g.
+    numbers), and not their text, except for cells that the user has
+    edited; it also no longer makes 'cell_edited' callbacks for changes of
+    a cell's appearance, and columns can be inserted or deleted.
+- gtk3 and gtk4: a ``Dial`` can be turned with the keyboard, when it has the
+  focus (arrow, page up, page down, home and end keys), and honors
+  ``wrap``: turning it further from one limit goes to the other one.
 
 ver 7.9.1 (2026.12.28)
 ======================

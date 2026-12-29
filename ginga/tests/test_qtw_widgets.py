@@ -1,0 +1,184 @@
+"""Tests for various widgets of the qt backend."""
+
+import os
+
+import pytest
+
+os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
+
+try:
+    import qtpy                              # noqa: F401
+except Exception:                            # pragma: no cover
+    # qtpy can be installed without a usable binding, which raises
+    # ImportError rather than ModuleNotFoundError
+    pytest.skip("no usable qt binding", allow_module_level=True)
+
+from ginga.qtw import Widgets  # noqa: E402
+from ginga.qtw.QtHelp import QtGui  # noqa: E402
+
+COLUMNS = [("Name", 'name'), ("Num", 'num', 'int'), ("Mag", 'mag', 'float'),
+           ("Ok", 'ok', 'bool')]
+ROWS = [dict(name='a', num=10, mag=1.5, ok=True),
+        dict(name='b', num=9, mag=None, ok=False)]
+
+
+@pytest.fixture(scope='module')
+def app():
+    # NOTE: reuse the QApplication if another test module made one
+    if QtGui.QApplication.instance() is None:
+        Widgets.Application()
+    return QtGui.QApplication.instance()
+
+
+@pytest.fixture
+def table(app):
+    w = Widgets.TableView(columns=COLUMNS, selection_mode='multiple')
+    w.set_data(ROWS)
+    return w
+
+
+def test_textsource_find(app):
+    w = Widgets.TextSource()
+    w.set_text("one two One")
+    start, end = w.find("two")
+    assert (start.get_offset(), end.get_offset()) == (4, 7)
+    assert w.find("three") is None
+    start, _ = w.find("one", start=end, case_insensitive=True)
+    assert start.get_offset() == 8
+
+
+def test_fixedlayout_remove(app):
+    w = Widgets.FixedLayout()
+    child = Widgets.Label("x")
+    removed = []
+    w.add_callback('widget-removed', lambda w, child: removed.append(child))
+    w.add_widget(child, 10, 20)
+    w.remove(child)
+    assert w.num_children() == 0
+    assert child.get_widget().parent() is None
+    assert removed == [child]
+    with pytest.raises(ValueError):
+        w.remove(child)
+
+
+def test_table_keeps_types(table):
+    assert table.get_rows() == ROWS
+    assert table.get_row(0) == ROWS[0]
+    table.select_path([1])
+    assert table.get_selected() == [ROWS[1]]
+    table.set_cell(1, 2, 2.25)
+    assert table.get_row(1)['mag'] == 2.25
+
+
+def test_table_types_survive_changes(table):
+    table.sort_by_column(1)
+    assert [row['num'] for row in table.get_rows()] == [9, 10]
+    table.append_column(("New", 'new'))
+    assert table.get_row(1) == dict(ROWS[0], new='')
+    table.delete_row(0)
+    assert table.get_rows() == [dict(ROWS[0], new='')]
+
+
+def test_table_edit(table):
+    # what the user types is a string, whatever the type of the column
+    edits = []
+    table.add_callback('cell_edited', lambda w, *args: edits.append(args))
+    table.set_editable(True)
+    assert edits == []
+    assert table.get_rows() == ROWS
+    table.widget.item(0, 1).setText('11')
+    assert edits == [([0], 'num', 10, '11')]
+    assert table.get_row(0)['num'] == '11'
+
+
+def test_table_selected_cells(app):
+    w = Widgets.TableView(columns=COLUMNS, selection_mode='single-cell')
+    w.set_data(ROWS)
+    w.select_cell([0], 'mag')
+    assert w.get_selected_cells() == [dict(path=[0], col_key='mag',
+                                           value=1.5)]
+    w.copy_selection()
+    assert QtGui.QApplication.clipboard().text() == '1.5'
+
+
+@pytest.mark.parametrize('name', ['Frame', 'ScrollArea', 'Expander',
+                                  'TopLevel'])
+def test_single_child_containers(app, name):
+    w = getattr(Widgets, name)()
+    one, two = Widgets.Label("one"), Widgets.Label("two")
+    for i in range(2):
+        for child, other in ((one, two), (two, one)):
+            w.set_widget(child)
+            assert w.get_children() == [child]
+            assert w.get_widget().isAncestorOf(child.get_widget())
+            # taken out, but not deleted
+            assert other.get_widget().parent() is None
+    w.remove(two)
+    assert w.num_children() == 0
+    assert two.get_widget().parent() is None
+
+
+def test_expander_stays_open(app):
+    w = Widgets.Expander("title")
+    w.set_widget(Widgets.Label("one"))
+    w.get_widget().show()
+    child = Widgets.Label("two")
+    w.set_widget(child)
+    assert not child.is_visible()
+    w.expand(True)
+    child = Widgets.Label("three")
+    w.set_widget(child)
+    assert child.is_visible()
+
+
+def _check_grid(w, expected):
+    """Check that a grid has labels with the texts in `expected`, a list of
+    rows with `None` for an empty cell."""
+    assert w.get_row_column_count() == (len(expected), len(expected[0]))
+    layout = w.get_widget().layout()
+    for i, row in enumerate(expected):
+        for j, text in enumerate(row):
+            item = layout.itemAtPosition(i, j)
+            if text is None:
+                assert item is None
+                assert (i, j) not in w.tbl
+                continue
+            child = w.get_widget_at_cell(i, j)
+            assert child.get_text() == text
+            assert item.widget() is child.get_widget()
+
+
+def test_gridbox_rows(app):
+    def labels(text):
+        return [Widgets.Label(c) for c in text]
+
+    w = Widgets.GridBox(rows=1, columns=2)
+    for i, text in enumerate(("ab", "cd")):
+        for j, child in enumerate(labels(text)):
+            w.add_widget(child, i, j)
+    _check_grid(w, ["ab", "cd"])
+    w.insert_row(1, labels("ef"))
+    w.insert_row(0)
+    _check_grid(w, [[None, None], "ab", "ef", "cd"])
+    # the number of rows gets smaller
+    w.delete_row(0)
+    w.delete_row(2)
+    _check_grid(w, ["ab", "ef"])
+    w.append_row(labels("gh"))
+    w.insert_row(100, labels("ij"))
+    _check_grid(w, ["ab", "ef", "gh", "ij"])
+    with pytest.raises(ValueError):
+        w.delete_row(4)
+
+
+def test_box_insert_widget(app):
+    w = Widgets.HBox()
+    for text in "ab":
+        w.add_widget(Widgets.Label(text))
+    for idx, text, expected in [(1, "c", "acb"), (0, "d", "dacb"),
+                                (-1, "e", "dacbe"), (100, "f", "dacbef")]:
+        w.insert_widget(idx, Widgets.Label(text), stretch=1)
+        assert ''.join(c.get_text() for c in w.get_children()) == expected
+        layout = w.get_widget().layout()
+        assert ([layout.itemAt(i).widget() for i in range(layout.count())] ==
+                [c.get_widget() for c in w.get_children()])
