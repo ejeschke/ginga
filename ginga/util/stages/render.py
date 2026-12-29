@@ -399,6 +399,11 @@ class Scale(Stage):
         data_np = image.get_data()
         self.verify_2d(data_np)
 
+        if cvs_img.flipy:
+            # NOTE: this has to be done before finding which part of the
+            # image is visible
+            data_np = data_np[::-1]
+
         # get extent of our data coverage in the window
         # TODO: get rid of padding by fixing get_draw_bbox() which
         # doesn't quite get the coverage right at high magnifications
@@ -483,9 +488,6 @@ class Scale(Stage):
                                                       _scale_x, _scale_y,
                                                       interpolation=interp,
                                                       logger=self.logger)
-
-        if img.flipy:
-            data = np.flipud(data)
 
         # calculate our offset from the pan position
         pan_x, pan_y = self.viewer.get_pan()

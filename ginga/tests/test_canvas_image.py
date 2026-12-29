@@ -61,3 +61,43 @@ def test_clipped_image_position(scale, obj_scale, frac):
         res, expected = _block_position(scale, ctr, pos, obj_scale=obj_scale)
         # to about a pixel of the window
         np.testing.assert_allclose(res, expected, rtol=0, atol=1.6)
+
+
+@pytest.mark.parametrize('kind', ['image', 'normimage'])
+@pytest.mark.parametrize('interpolation', ['basic', 'linear'])
+@pytest.mark.parametrize('transform', [(False, False, False),
+                                       (False, True, False),
+                                       (True, False, True)])
+@pytest.mark.parametrize('pan', [(30, 30), (22.3, 5.6), (22.3, 54.4),
+                                 (3.5, 30)])
+def test_flipy(kind, interpolation, transform, pan):
+    """An image drawn with `flipy` looks like one of the flipped data, also
+    if only a part of it is visible."""
+    from ginga.RGBImage import RGBImage
+
+    rng = np.random.default_rng(1)
+    data = rng.integers(0, 255, (60, 60, 3), dtype=np.uint8)
+    if kind == 'normimage':
+        data = data[..., 0]
+
+    def draw(data, **kwargs):
+        viewer = CanvasView(logger)
+        viewer.configure_surface(160, 120)
+        viewer.get_settings().set(autocuts='off', autozoom='off',
+                                  autocenter='off',
+                                  interpolation=interpolation)
+        viewer.set_limits(((0, 0), (60, 60)))
+        viewer.cut_levels(0, 255)
+        viewer.scale_to(3.7, 3.7)
+        viewer.set_pan(*pan)
+        viewer.transform(*transform)
+        canvas = viewer.get_canvas()
+        klass = RGBImage if data.ndim == 3 else AstroImage
+        canvas.add(canvas.get_draw_class(kind)(
+            0, 0, klass(data, logger=logger), **kwargs))
+        viewer.redraw_now(whence=0)
+        return viewer.get_image_as_array()
+
+    res = draw(data, flipy=True)
+    assert len(np.unique(res[..., 0])) > 20
+    np.testing.assert_array_equal(res, draw(data[::-1].copy()))

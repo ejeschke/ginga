@@ -15,6 +15,9 @@ since 7.9.1 (unreleased)
   ``Collage``) no longer shift by up to a pixel when their left or bottom
   edge is outside of the window (OpenGL and Vulkan renderers were not
   affected).
+- Images drawn on a canvas with ``flipy=True`` now show the right rows when
+  the top or bottom is outside of the window (as above, OpenGL and Vulkan
+  renderers were not affected).
 
 ver 7.9.1 (2026.12.28)
 ======================
