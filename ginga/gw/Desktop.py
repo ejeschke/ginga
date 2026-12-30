@@ -1426,8 +1426,7 @@ class SymmetricGridWidget(Widgets.GridBox):
                 index = i * cols + j
                 if index < num_widgets:
                     child = widgets[index]
-                    super(SymmetricGridWidget, self).add_widget(child, i, j,
-                                                                stretch=1)
+                    super(SymmetricGridWidget, self).add_widget(child, i, j)
 
     def add_widget(self, child, title=''):
         num_widgets = self.num_children()
@@ -1443,8 +1442,7 @@ class SymmetricGridWidget(Widgets.GridBox):
             # size of matrix has not changed--
             # we can be a little efficient here and skip rebuilding
             j = num_widgets - ((rows - 1) * cols) - 1
-            super(SymmetricGridWidget, self).add_widget(child, rows - 1, j,
-                                                        stretch=1)
+            super(SymmetricGridWidget, self).add_widget(child, rows - 1, j)
         else:
             widgets = list(self.get_children())
             widgets.append(child)

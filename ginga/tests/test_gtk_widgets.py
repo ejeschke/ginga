@@ -849,6 +849,75 @@ def test_gridbox_grows(app):
     _check_grid(w, [["a", None], [None, "b"], "cd"])
 
 
+def test_gridbox_stretch(app):
+    top = app.make_window("test")
+    w = Widgets.GridBox(rows=2, columns=3)
+    w.set_spacing(0)
+    for i in range(2):
+        for j in range(3):
+            w.add_widget(Widgets.Button("x"), i, j)
+    top.set_widget(w)
+    top.resize(600, 200)
+    top.show()
+
+    def get_size(row, col):
+        child = w.get_widget_at_cell(row, col).get_widget()
+        if hasattr(child, 'compute_bounds'):
+            size = child.compute_bounds(child)[1]
+            return size.get_width(), size.get_height()
+        size = child.get_allocation()
+        return size.width, size.height
+
+    try:
+        # this child expands, but not if others stretch
+        child = w.get_widget_at_cell(0, 0)
+        child.set_expanding(horizontal=True)
+        _wait_for(lambda: get_size(0, 0)[0] > 300)
+        assert get_size(0, 0)[0] > 300
+        w.set_column_stretch(1, 1)
+        w.set_row_stretch(0, 1)
+        _wait_for(lambda: get_size(0, 1)[0] > 300)
+        assert get_size(0, 1)[0] > 300 > 3 * get_size(0, 0)[0]
+        assert get_size(0, 1)[1] > 2 * get_size(1, 1)[1]
+        # it goes where the row goes
+        w.insert_row(0)
+        _wait_for(lambda: get_size(1, 1)[1] > 2 * get_size(2, 1)[1])
+        assert get_size(1, 1)[1] > 2 * get_size(2, 1)[1]
+        # as before
+        w.set_column_stretch(1, 0)
+        _wait_for(lambda: get_size(1, 0)[0] > 300)
+        assert get_size(1, 0)[0] > 300
+        assert child.get_widget().get_hexpand()
+        assert w.num_children() == 6
+    finally:
+        top.delete()
+
+
+def _gridbox_labels():
+    return [Widgets.Label(c) for c in "abc"]
+
+
+def test_gridbox_stretch_follows_rows(app):
+    w = Widgets.GridBox(rows=2, columns=3)
+    w.set_row_stretch(1, 1)
+    # a row that doesn't exist yet
+    w.set_row_stretch(2, 2)
+    w.append_row(_gridbox_labels())
+    assert w._stretch[0] == {1: 1, 2: 2}
+    w.insert_row(1, _gridbox_labels())
+    assert w._stretch[0] == {2: 1, 3: 2}
+    w.delete_row(2)
+    assert w._stretch[0] == {2: 2}
+    w.set_row_stretch(2, 0)
+    assert w._stretch[0] == {}
+    for method in (w.set_row_stretch, w.set_column_stretch):
+        for args in ((-1, 1), (0, -1)):
+            with pytest.raises(ValueError):
+                method(*args)
+    with pytest.raises(TypeError):
+        w.add_widget(Widgets.Label("x"), 0, 0, stretch=1)
+
+
 @pytest.mark.parametrize('name', ['HBox', 'VBox'])
 def test_box_insert_widget(app, name):
     w = getattr(Widgets, name)()

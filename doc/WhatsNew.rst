@@ -265,6 +265,11 @@ since 7.9.1 (unreleased)
   ``set_text(None)`` removes the title, and ``set_font()`` also applies to a
   title that is set later.  (pg needs a newer pgwidgets-js than 0.5.3 for
   the position.)
+- ``GridBox``: added ``set_row_stretch()`` and ``set_column_stretch()``, to
+  say how the rows and columns share the extra space.  (With gtk3 and gtk4,
+  those that stretch get equal shares; pg needs a newer pgwidgets-js than
+  0.5.3.)  The ``stretch`` parameter of ``add_widget()``, which had no
+  effect, is removed: calls that pass it now raise a ``TypeError``.
 - Image viewers: ``zoom_fit()`` (also when done by the ``autozoom``
   setting) before the size of the window is known is repeated when it is.
   An image loaded before the browser connects to a pg program is no longer

@@ -529,6 +529,13 @@ def show_example(cbox, top, logger):
         col_button.add_callback('activated', lambda r: w.set_column_spacing(50))
         both_button = Widgets.Button("Press to change row and column spacing to 20px")
         both_button.add_callback('activated', lambda r: w.set_spacing(20))
+        # Test set row and column stretch methods
+        stretch_button = Widgets.ToggleButton("Stretch the first row and second column")
+
+        def set_stretch(_, tf):
+            w.set_row_stretch(0, 1 if tf else 0)
+            w.set_column_stretch(1, 1 if tf else 0)
+        stretch_button.add_callback('activated', set_stretch)
         # Test insert_row
         hbox = Widgets.HBox()
         label = Widgets.Label("Enter index to insert a row: ")
@@ -559,6 +566,7 @@ def show_example(cbox, top, logger):
         vbox.add_widget(row_button, stretch=0)
         vbox.add_widget(col_button, stretch=0)
         vbox.add_widget(both_button, stretch=0)
+        vbox.add_widget(stretch_button, stretch=0)
         vbox.add_widget(hbox, stretch=0)
         vbox.add_widget(hbox2, stretch=0)
         vbox.add_widget(hbox3, stretch=0)

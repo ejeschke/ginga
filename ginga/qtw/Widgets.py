@@ -34,7 +34,8 @@ from ginga.misc import Callback, Bunch, Settings, LineHistory
 from ginga.util.paths import icondir, app_icon_path
 from ginga.fonts import font_asst
 from ginga.gw.widget_helpers import (DIALOG_FLAGS_ONTOP, check_scroll_pos,
-                                     check_title_pos, slider_digits)
+                                     check_title_pos, slider_digits,
+                                     GridStretchMixin)
 from ginga.gw import tab_dnd
 from ginga.gw.dial import (format_by_step, limits_for_marks, nearest_mark,
                            parse_marks)
@@ -3885,7 +3886,7 @@ class Splitter(ContainerBase):
         self.widget.setCollapsible(idx, min_px <= 1)
 
 
-class GridBox(ContainerBase):
+class GridBox(GridStretchMixin, ContainerBase):
     def __init__(self, rows=1, columns=1):
         super(GridBox, self).__init__()
 
@@ -3901,6 +3902,7 @@ class GridBox(ContainerBase):
     def resize_grid(self, rows, columns):
         self.num_rows = rows
         self.num_cols = columns
+        self._apply_stretch()
 
     def set_row_spacing(self, val):
         self.widget.layout().setVerticalSpacing(val)
@@ -3915,7 +3917,35 @@ class GridBox(ContainerBase):
     def get_row_column_count(self):
         return self.num_rows, self.num_cols
 
-    def add_widget(self, child, row, col, stretch=0):
+    def _apply_stretch(self):
+        layout = self.widget.layout()
+        # NOTE: the layout never shrinks, and an empty row or column
+        # also takes space if it has a stretch
+        for i in range(max(self.num_rows, layout.rowCount())):
+            layout.setRowStretch(i, self._stretch[0].get(i, 0)
+                                 if i < self.num_rows else 0)
+        for i in range(max(self.num_cols, layout.columnCount())):
+            layout.setColumnStretch(i, self._stretch[1].get(i, 0)
+                                    if i < self.num_cols else 0)
+        # A row can't get higher than its widgets, if none of them can (e.g.
+        # buttons), unless they have an alignment.  They stay in the center,
+        # as without it.
+        fixed = (QtGui.QSizePolicy.Fixed, QtGui.QSizePolicy.Maximum)
+        for (row, col), child in self.tbl.items():
+            w = child.get_widget()
+            policy = w.sizePolicy()
+            align = QtCore.Qt.AlignmentFlag(0)
+            if row in self._stretch[0] and policy.verticalPolicy() in fixed:
+                align |= QtCore.Qt.AlignVCenter
+            if col in self._stretch[1] and policy.horizontalPolicy() in fixed:
+                align |= QtCore.Qt.AlignHCenter
+            item = layout.itemAt(layout.indexOf(w))
+            if item is not None and item.alignment() != align:
+                item.setAlignment(align)
+                # NOTE: the item has cached the maximum size
+                w.updateGeometry()
+
+    def add_widget(self, child, row, col):
         # NOTE: rows and columns are counted from 0
         self.resize_grid(max(self.num_rows, row + 1),
                          max(self.num_cols, col + 1))
@@ -3931,6 +3961,7 @@ class GridBox(ContainerBase):
 
         w = child.get_widget()
         self.widget.layout().addWidget(w, row, col)
+        self._apply_stretch()
         self.make_callback('widget-added', child)
 
     def remove(self, child, delete=False):
@@ -3955,6 +3986,8 @@ class GridBox(ContainerBase):
                 raise ValueError("Number of widgets ({}) != number of columns ({})".format(len(widgets), num_cols))
 
         index = min(index, num_rows)
+        if index < num_rows:
+            self._row_inserted(index)
         self.resize_grid(num_rows + 1, num_cols)
 
         # handle case where user inserts row before the end of the gridbox
@@ -3970,6 +4003,7 @@ class GridBox(ContainerBase):
                         w = child.get_widget()
                         self._remove(w)
                         self.widget.layout().addWidget(w, i + 1, j)
+            self._apply_stretch()
 
         if widgets is not None:
             for j in range(num_cols):
@@ -3993,7 +4027,8 @@ class GridBox(ContainerBase):
                 child.hide()
                 self.remove(child)
 
-        self.num_rows -= 1
+        self._row_deleted(index)
+        self.resize_grid(num_rows - 1, num_cols)
 
         if index < num_rows - 1:
             # if not removing very last row, shift key/value pairs up
@@ -4007,6 +4042,7 @@ class GridBox(ContainerBase):
                         w = child.get_widget()
                         self._remove(w)
                         self.widget.layout().addWidget(w, i - 1, j)
+            self._apply_stretch()
 
 
 class ToolbarAction(WidgetBase):

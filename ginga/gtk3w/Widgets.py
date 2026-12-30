@@ -22,7 +22,8 @@ from ginga.misc import Callback, Bunch, Settings, LineHistory
 from ginga.util.paths import icondir, app_icon_path
 from ginga.fonts import font_asst
 from ginga.gw.widget_helpers import (DIALOG_FLAGS_ONTOP, check_scroll_pos,
-                                     check_title_pos, slider_digits)
+                                     check_title_pos, slider_digits,
+                                     GridStretchMixin)
 from ginga.gw import tab_dnd
 from ginga.gw.dial import limits_for_marks
 from ginga.gw.tab_dnd import TabDnDMixin
@@ -5414,7 +5415,7 @@ class FixedLayout(ContainerBase):
         self.make_callback('widget-added', child)
 
 
-class GridBox(ContainerBase):
+class GridBox(GridStretchMixin, ContainerBase):
     def __init__(self, rows=1, columns=1):
         super(GridBox, self).__init__()
 
@@ -5423,6 +5424,10 @@ class GridBox(ContainerBase):
         self.tbl = {}
         self.num_rows = rows
         self.num_cols = columns
+        # for the stretch: invisible widgets that make rows and columns
+        # expand, and the settings of the children that we changed
+        self._expanders = []
+        self._saved_expand = {}
 
     def resize_grid(self, rows, columns):
         self.num_rows = rows
@@ -5443,7 +5448,59 @@ class GridBox(ContainerBase):
     def get_row_column_count(self):
         return self.num_rows, self.num_cols
 
-    def add_widget(self, child, row, col, stretch=0):
+    def _restore_expand(self, child):
+        for axis in (0, 1):
+            was_set, value = self._saved_expand.pop((child, axis),
+                                                    (None, None))
+            if was_set is not None:
+                w = child.get_widget()
+                if axis == 0:
+                    w.set_vexpand(value)
+                    w.set_vexpand_set(was_set)
+                else:
+                    w.set_hexpand(value)
+                    w.set_hexpand_set(was_set)
+
+    def _apply_stretch(self):
+        # NOTE: a Gtk.Grid shares the extra space equally between the rows
+        # (or columns) with a widget that expands; it can't be told to give
+        # some of them more than others
+        for expander in self._expanders:
+            if expander.get_parent() is not None:
+                self.widget.remove(expander)
+        self._expanders = []
+        for child in {child for child, axis in self._saved_expand}:
+            self._restore_expand(child)
+
+        for axis, size in enumerate((self.num_rows, self.num_cols)):
+            stretch = [i for i in self._stretch[axis] if i < size]
+            if len(stretch) == 0:
+                continue
+            for i in stretch:
+                # (in the same cell as a child, if there is one)
+                expander = Gtk.Box()
+                expander.set_vexpand(axis == 0)
+                expander.set_hexpand(axis == 1)
+                expander.show()
+                # NOTE: attach() specifies column, THEN row
+                self.widget.attach(expander, *((0, i) if axis == 0
+                                               else (i, 0)), 1, 1)
+                self._expanders.append(expander)
+
+            # the others don't get any of the extra space
+            for cell, child in self.tbl.items():
+                if cell[axis] in stretch:
+                    continue
+                w = child.get_widget()
+                if axis == 0:
+                    saved = (w.get_vexpand_set(), w.get_vexpand())
+                    w.set_vexpand(False)
+                else:
+                    saved = (w.get_hexpand_set(), w.get_hexpand())
+                    w.set_hexpand(False)
+                self._saved_expand[(child, axis)] = saved
+
+    def add_widget(self, child, row, col):
         # NOTE: rows and columns are counted from 0
         if row >= self.num_rows or col >= self.num_cols:
             self.resize_grid(max(self.num_rows, row + 1),
@@ -5461,9 +5518,11 @@ class GridBox(ContainerBase):
         # NOTE: attach() specifies column, THEN row
         self.widget.attach(w, col, row, 1, 1)
         w.show_all()
+        self._apply_stretch()
         self.make_callback('widget-added', child)
 
     def remove(self, child, delete=False):
+        self._restore_expand(child)
         super().remove(child, delete=delete)
 
         # need to delete the child from self.tbl
@@ -5483,12 +5542,15 @@ class GridBox(ContainerBase):
                 raise ValueError("Number of widgets ({}) != number of columns ({})".format(len(widgets), self.num_cols))
 
         index = min(index, self.num_rows)
+        if index < self.num_rows:
+            self._row_inserted(index)
         self.resize_grid(self.num_rows + 1, self.num_cols)
 
         # NOTE: this moves the widgets in the rows after it
         self.widget.insert_row(index)
         self.tbl = {(row + 1 if row >= index else row, col): child
                     for (row, col), child in self.tbl.items()}
+        self._apply_stretch()
 
         if widgets is not None:
             for col, child in enumerate(widgets):
@@ -5514,6 +5576,8 @@ class GridBox(ContainerBase):
         self.tbl = {(row - 1 if row > index else row, col): child
                     for (row, col), child in self.tbl.items()}
         self.num_rows -= 1
+        self._row_deleted(index)
+        self._apply_stretch()
 
 
 class Toolbar(ContainerBase):

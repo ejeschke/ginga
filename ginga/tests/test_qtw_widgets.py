@@ -173,6 +173,70 @@ def test_gridbox_rows(app):
         w.delete_row(4)
 
 
+def test_gridbox_stretch(app):
+    w = Widgets.GridBox(rows=2, columns=3)
+    w.set_spacing(0)
+    for i in range(2):
+        for j in range(3):
+            w.add_widget(Widgets.Button("x"), i, j)
+    grid = w.get_widget()
+    grid.layout().setContentsMargins(0, 0, 0, 0)
+    grid.resize(600, 200)
+    grid.show()
+
+    def get_size(row, col):
+        # (widgets that were moved are shown again)
+        app.processEvents()
+        layout = grid.layout()
+        layout.activate()
+        rect = layout.cellRect(row, col)
+        return rect.width(), rect.height()
+
+    try:
+        width = get_size(0, 0)[0]
+        assert abs(width - 200) < 3
+        w.set_column_stretch(1, 1)
+        w.set_row_stretch(0, 1)
+        narrow, low = get_size(1, 0)
+        assert get_size(0, 1)[0] > 600 - 2 * narrow - 3
+        assert get_size(0, 1)[1] > 200 - low - 3
+        w.set_column_stretch(2, 2)
+        assert get_size(0, 2)[0] > 1.8 * get_size(0, 1)[0]
+        # it goes where the row goes
+        w.insert_row(0)
+        assert get_size(0, 0)[1] < low < get_size(1, 0)[1]
+        for col in (1, 2):
+            w.set_column_stretch(col, 0)
+        assert abs(get_size(1, 0)[0] - 200) < 3
+    finally:
+        grid.close()
+
+
+def _gridbox_labels():
+    return [Widgets.Label(c) for c in "abc"]
+
+
+def test_gridbox_stretch_follows_rows(app):
+    w = Widgets.GridBox(rows=2, columns=3)
+    w.set_row_stretch(1, 1)
+    # a row that doesn't exist yet
+    w.set_row_stretch(2, 2)
+    w.append_row(_gridbox_labels())
+    assert w._stretch[0] == {1: 1, 2: 2}
+    w.insert_row(1, _gridbox_labels())
+    assert w._stretch[0] == {2: 1, 3: 2}
+    w.delete_row(2)
+    assert w._stretch[0] == {2: 2}
+    w.set_row_stretch(2, 0)
+    assert w._stretch[0] == {}
+    for method in (w.set_row_stretch, w.set_column_stretch):
+        for args in ((-1, 1), (0, -1)):
+            with pytest.raises(ValueError):
+                method(*args)
+    with pytest.raises(TypeError):
+        w.add_widget(Widgets.Label("x"), 0, 0, stretch=1)
+
+
 def test_box_insert_widget(app):
     w = Widgets.HBox()
     for text in "ab":

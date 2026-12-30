@@ -26,7 +26,8 @@ from ginga.misc.Callback import Callbacks
 from ginga.gw import tab_dnd
 from ginga.gw.dial import VALUE_POSITIONS, limits_for_marks, parse_marks
 from ginga.gw.tab_dnd import TabDnDMixin
-from ginga.gw.widget_helpers import check_scroll_pos, check_title_pos
+from ginga.gw.widget_helpers import (check_scroll_pos, check_stretch,
+                                     check_title_pos)
 from ginga import colors
 from ginga.misc import Bunch, Settings
 from ginga.web.pgw import PgHelp
@@ -2311,7 +2312,21 @@ class GridBox(ContainerWidgetMixin, PGW.GridBox):
     def resize_grid(self, rows, columns):
         pass
 
-    def add_widget(self, child, row, col, stretch=0):
+    def set_row_stretch(self, row, stretch):
+        """Set the share of the extra height that a row gets (0 for none)."""
+        check_stretch(row, stretch)
+        # NOTE: pgwidgets-js 0.5.3 doesn't have it
+        if hasattr(PGW.GridBox, 'set_row_stretch'):
+            super().set_row_stretch(row, stretch)
+
+    def set_column_stretch(self, col, stretch):
+        """Set the share of the extra width that a column gets (0 for
+        none)."""
+        check_stretch(col, stretch)
+        if hasattr(PGW.GridBox, 'set_column_stretch'):
+            super().set_column_stretch(col, stretch)
+
+    def add_widget(self, child, row, col):
         super().add_widget(child, row, col)
         # (it takes the place of a widget that was in the cell)
         self._update_children()
