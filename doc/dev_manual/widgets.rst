@@ -643,8 +643,6 @@ A box to type one line of text in.
        **tf** : bool
            If `True`, the text can be edited
 
-   .. note:: ``pg``: this needs a version of pgwidgets-js after 0.5.3.
-
 .. py:method:: TextEntry.set_font(font, size=10)
 
    Set the font.
@@ -2080,9 +2078,7 @@ A knob to choose a number from a range.
    A dial gets larger with the space that it is given (use ``stretch=1`` when
    adding it to a box), and in a large dial so does the text.
 
-   .. note:: ``pg``: `wrap`, `marks`, `marks_only` and the keys need a version
-             of pgwidgets-js after 0.5.3.  With 0.5.3, the number can only be
-             shown at the bottom.  Extra methods are ``set_wrap(tf)``,
+   .. note:: ``pg``: extra methods are ``set_wrap(tf)``,
              ``set_decimals(num)``, ``set_icon(iconpath, size=None)`` (to
              change the picture of the knob) and ``set_knob_diameter(px)``.
 
@@ -3593,8 +3589,6 @@ A line around another widget, with an optional title in the top part of it.
            0.0 (title at the left) to 1.0 (at the right).  Other values raise a
            `ValueError`.
 
-   .. note:: ``pg``: this needs a version of pgwidgets-js after 0.5.3.
-
 .. py:method:: Frame.set_font(font, size=10)
 
    Set the font of the title.  It doesn't change that of the contents.
@@ -3606,9 +3600,6 @@ A line around another widget, with an optional title in the top part of it.
 
        **size** : int
            The size in points, if `font` is a name
-
-   .. note:: ``pg``: with pgwidgets-js 0.5.3 it changes the font of the
-             contents instead.
 
 Expander
 --------
@@ -3639,9 +3630,6 @@ for things that aren't always needed, like instructions.
 
        **closed(widget)**
            The contents were hidden, by the user or by :meth:`expand`
-
-   .. note:: ``pg``: the callbacks and `notoggle` need a version of
-             pgwidgets-js after 0.5.3.
 
 .. py:method:: Expander.set_widget(child, stretch=1)
 
@@ -3965,9 +3953,6 @@ Widgets in rows and columns.
 
    .. note:: GTK: the rows that stretch get equal shares of the extra space,
              whatever their values.
-
-   .. note:: ``pg``: this needs a version of pgwidgets-js after 0.5.3, and has
-             no effect with 0.5.3.
 
 .. py:method:: GridBox.set_column_stretch(col, stretch)
 
@@ -4300,9 +4285,6 @@ and maximize.
 
            It makes the callback ``'close'`` when the user presses the button
            to close it, as well as ``'page-close'`` of the ``MDIWidget``.
-
-   .. note:: ``pg``: ``lower()``, ``maximize()``, ``iconify()`` and the methods
-             that go with them need a version of pgwidgets-js after 0.5.3.
 
 .. py:method:: MDIWidget.get_child_size(child)
 
@@ -4797,8 +4779,7 @@ A window.
    Show the window without borders on the entire screen.  See also
    ``unfullscreen()`` and ``is_fullscreen()``.
 
-   .. note:: ``pg``: the window fills the web page.  This needs a version of
-             pgwidgets-js after 0.5.3.
+   .. note:: ``pg``: the window fills the web page.
 
 .. py:method:: TopLevel.iconify()
 
@@ -4871,10 +4852,6 @@ function that is registered for the callback.
 
    A dialog also has ``set_title()``, ``close()`` and the other methods of a
    :class:`TopLevel`.
-
-   .. note:: ``pg``: ``raise_()``, ``lower()``, ``maximize()``,
-             ``fullscreen()``, ``iconify()`` and the methods that go with them
-             need a version of pgwidgets-js after 0.5.3.
 
 .. py:method:: Dialog.get_content_area()
 

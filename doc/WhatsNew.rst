@@ -4,6 +4,39 @@ What's New
 
 since 7.9.1 (unreleased)
 ========================
+.. note:: There are breaking changes to the wrapped widgets in this version,
+          so the next release will be a major version upgrade.  Programs that
+          use ``ginga.gw.Widgets`` should be checked for the changes below.
+
+Breaking changes to the widgets
+-------------------------------
+- Callbacks are made for the user's changes, and no longer for those made by
+  the program: 'selected' and 'sorted' of ``TreeView`` and ``TableView``;
+  'expanded' and 'collapsed' of ``TreeView``; and those of ``ScrollBar``,
+  ``RadioButton``, ``Dial`` and ``set_limits()``.  (Which ones did this
+  depended on the toolkit.)
+- ``TreeView`` and ``TableView`` no longer have the 'changed' callback: use
+  'cell_edited'.
+- ``GridBox.add_widget()`` no longer has the ``stretch`` parameter, which had
+  no effect: use ``set_row_stretch()`` and ``set_column_stretch()``.
+- ``set_scroll_pos()`` of ``TextArea`` and ``TextSource`` takes a number from
+  0.0 to 1.0, instead of pixels or -1.
+- gtk3 and gtk4: the parameters of ``Label.set_color()`` are in the order
+  ``bg``, ``fg``; labels show their text on the left by default; and a
+  ``Slider`` makes its callback when the user lets go of it, unless tracking
+  is on.
+- gtk3 and gtk4: ``get_expanded()`` and ``get_collapsed()`` of ``TreeView``
+  return a list of paths, as they now also do with pg.
+- gtk4: the 'activated' callback of a ``Dialog`` passes the value of the
+  button, instead of its text.
+- qt: ``TextArea.append_text()`` no longer starts a new line by itself; and
+  ``TableView`` returns the values it was given, and not their text.
+- pg: the callbacks of ``ColorDialog`` pass the color as a tuple, and a
+  ``Dial`` is for ``float`` unless set otherwise.
+- pg: pgwidgets-js and pgwidgets-python 0.6.0 or later are required.
+
+Changes
+-------
 - ``Mosaic``: a new "Sub-pixel" option (off by default) places the tiles to
   a small fraction of a pixel, by interpolating them, instead of to the
   nearest whole pixel; pixels at the edges of tiles are shared according to
@@ -92,15 +125,14 @@ since 7.9.1 (unreleased)
     replacing a widget; a ``Slider`` or ``Dial`` starts at its minimum, as
     with the other toolkits; and ``Dial.set_limits()`` works.
   * pg: a ``TopLevel`` can be maximized or fill the web page, so the "f",
-    "F" and "m" keys of the reference viewer work.  (This needs a newer
-    pgwidgets-js than 0.5.3.)
+    "F" and "m" keys of the reference viewer work.
   * pg: an ``Expander`` makes the 'opened' and 'closed' callbacks, and with
-    ``notoggle`` it starts closed, and can be opened (this needs a newer
-    pgwidgets-js than 0.5.3).  ``Image`` takes the ``style`` and ``menu``
-    parameters, and makes the 'activated' callback.  ``ColorDialog`` takes
-    ``initial_color``, its ``get_color()`` takes ``format``, and its
-    callbacks pass the color as a tuple.  ``get_expanded()`` and
-    ``get_collapsed()`` of ``TreeView`` return a list of paths.
+    ``notoggle`` it starts closed, and can be opened.  ``Image`` takes the
+    ``style`` and ``menu`` parameters, and makes the 'activated' callback.
+    ``ColorDialog`` takes ``initial_color``, its ``get_color()`` takes
+    ``format``, and its callbacks pass the color as a tuple.
+    ``get_expanded()`` and ``get_collapsed()`` of ``TreeView`` return a list
+    of paths.
   * qt: a ``ScrollBar`` can get to 1.0, instead of 0.99.
   * gtk3, gtk4 and qt: ``ScrollBar.set_value()`` no longer makes the
     callback; only the user's changes do, as with the other widgets.
@@ -140,14 +172,14 @@ since 7.9.1 (unreleased)
   * All containers make the 'widget-added' and 'widget-removed' callbacks,
     also for ``set_widget()`` (which didn't make 'widget-added' with gtk3,
     gtk4 and qt) and for ``remove_all()`` (with pg).
-  * pg: ``Dialog`` has ``move()``, ``TextArea`` has ``set_scroll_pos()``,
-    all widgets have ``get_font()``, and a ``Dial`` is for ``float`` unless
-    set otherwise.  With a newer pgwidgets-js than 0.5.3, a ``Dialog`` can
-    also be lowered, maximized, made fullscreen and iconified, and a
-    ``Dial`` can be turned with the keyboard and honors ``wrap``.
+  * pg: ``Dialog`` has ``move()``, ``TextArea`` has ``set_scroll_pos()``, all
+    widgets have ``get_font()``, and a ``Dial`` is for ``float`` unless set
+    otherwise.  A ``Dialog`` can also be lowered, maximized, made fullscreen
+    and iconified, and a ``Dial`` can be turned with the keyboard and honors
+    ``wrap``.
   * pg: ``MDIWidget.add_widget()`` returns an object to move, resize, raise,
     lower, maximize, iconify, retitle or close the subwindow, as with the
-    other toolkits.  (This needs a newer pgwidgets-js than 0.5.3.)
+    other toolkits.
   * ``set_scroll_pos()`` of ``TextArea`` and ``TextSource`` takes a number
     from 0.0 (the start) to 1.0 (the end) with every toolkit, and raises a
     ``ValueError`` for others.  It took pixels, or -1 for the end, with
@@ -197,8 +229,7 @@ since 7.9.1 (unreleased)
     a warning about its ID.
   * pg: a ``TopLevel`` has ``close()``, ``iconify()`` and ``uniconify()``, and
     a ``Dialog`` has ``close()``.  ``TextEntry`` and ``TextEntrySet`` have
-    ``set_editable()``, and ``Dialog`` has ``raise_()`` (these need a newer
-    pgwidgets-js than 0.5.3).
+    ``set_editable()``, and ``Dialog`` has ``raise_()``.
   * qt and gtk3: after the program opens or closes an ``Expander``, the user
     can toggle it with one click, instead of two.  gtk3: its title stays on
     the left when it is opened.  qt: ``Expander.expand()`` works before the
@@ -235,10 +266,10 @@ since 7.9.1 (unreleased)
     raises it, and the cursor shows where a window can be resized.  gtk4:
     the buttons in the title bar no longer need a second press, and
     resizing with the mouse works properly.
-  * gtk3 and gtk4: a ``Button`` can have an icon; ``is_maximized()`` of a ``TopLevel`` works, and so does
-    maximizing the reference viewer.  gtk3: ``clear()`` of an editable
-    ``ComboBox`` and ``set_border_width()`` of simple widgets no longer
-    raise an exception.
+  * gtk3 and gtk4: a ``Button`` can have an icon; ``is_maximized()`` of a
+    ``TopLevel`` works, and so does maximizing the reference viewer.  gtk3:
+    ``clear()`` of an editable ``ComboBox`` and ``set_border_width()`` of
+    simple widgets no longer raise an exception.
   * qt: ``TextSource.find()`` and ``FixedLayout.remove()`` no longer raise
     an exception; and ``TableView`` returns the values it was given (e.g.
     numbers), and not their text, except for cells that the user has
@@ -250,27 +281,27 @@ since 7.9.1 (unreleased)
   focus (arrow, page up, page down, home and end keys), and honors
   ``wrap``: turning it further from one limit goes to the other one.
 - gtk3, gtk4 and pg: a ``Dial`` looks more like that of qt, and with ``wrap``
-  it goes all the way around.  With gtk it uses all of its space.  Dragging it goes by the steps of
-  ``set_limits()``, and letting go of it makes the 'value-changed' callback
-  only if that hasn't been made for the value (when tracking).
-- The new option ``dial_value_pos`` of ``Dial`` says where the value is drawn: 'none', 'top', 'knob' (the default) or 'bottom'.  The
-  new option ``marks`` labels values around the dial; with ``marks_only`` it
-  only goes to those.  The text gets larger with the dial, and its font can
-  be set with ``set_font()``.  See also ``set_dial_value_pos()`` and
-  ``set_marks()``.  (pg needs a newer pgwidgets-js than 0.5.3.)
+  it goes all the way around.  With gtk it uses all of its space.  Dragging
+  it goes by the steps of ``set_limits()``, and letting go of it makes the
+  'value-changed' callback only if that hasn't been made for the value (when
+  tracking).
+- The new option ``dial_value_pos`` of ``Dial`` says where the value is
+  drawn: 'none', 'top', 'knob' (the default) or 'bottom'.  The new option
+  ``marks`` labels values around the dial; with ``marks_only`` it only goes
+  to those.  The text gets larger with the dial, and its font can be set with
+  ``set_font()``.  See also ``set_dial_value_pos()`` and ``set_marks()``.
 - qt: a ``Dial`` gives exactly the value that was set (it could be a little
   less), and can go by steps smaller than 1/10000 of its range.
 - qt and gtk4: a ``Frame`` is drawn as with gtk3 and pg, with the title in
   the top line.  The new option ``title_pos`` and ``set_title_pos()`` say
   where in that line, from 0.0 (at the left) to 1.0 (at the right).
   ``set_text(None)`` removes the title, and ``set_font()`` also applies to a
-  title that is set later.  (pg needs a newer pgwidgets-js than 0.5.3 for
-  the position.)
+  title that is set later.
 - ``GridBox``: added ``set_row_stretch()`` and ``set_column_stretch()``, to
   say how the rows and columns share the extra space.  (With gtk3 and gtk4,
-  those that stretch get equal shares; pg needs a newer pgwidgets-js than
-  0.5.3.)  The ``stretch`` parameter of ``add_widget()``, which had no
-  effect, is removed: calls that pass it now raise a ``TypeError``.
+  those that stretch get equal shares.)  The ``stretch`` parameter of
+  ``add_widget()``, which had no effect, is removed: calls that pass it now
+  raise a ``TypeError``.
 - Image viewers: ``zoom_fit()`` (also when done by the ``autozoom``
   setting) before the size of the window is known is repeated when it is.
   An image loaded before the browser connects to a pg program is no longer

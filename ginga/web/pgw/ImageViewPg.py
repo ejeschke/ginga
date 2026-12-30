@@ -459,9 +459,8 @@ class PgEventMixin:
         dx, dy = -event.get('delta_x', 0.0), -event.get('delta_y', 0.0)
 
         # pgwidgets guesses whether a scroll came from a touchpad or a
-        # mouse wheel (browsers don't say); older versions don't
-        source = event.get('source', 'wheel')
-        if source == 'touchpad' and self.t_.get('scroll_touchpad_pan', True):
+        # mouse wheel (browsers don't say)
+        if event['source'] == 'touchpad' and self.t_.get('scroll_touchpad_pan', True):
             # two-finger touchpad scroll: synthesize a pan gesture, as the
             # Qt and Gtk backends do; deltas are in CSS pixels
             if dx == 0.0 and dy == 0.0:

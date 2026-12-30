@@ -863,10 +863,7 @@ class Dial(WidgetMixin, PGW.Dial):
         self._check_value_pos(dial_value_pos)
         if dial_value_pos != 'none':
             kwargs.setdefault('show_value', True)
-            # NOTE: pgwidgets-js 0.5.3 can only show it at the bottom
-            kwargs.setdefault('show_value_position',
-                              dial_value_pos[0]
-                              if hasattr(PGW.Dial, 'set_marks') else 'b')
+            kwargs.setdefault('show_value_position', dial_value_pos[0])
         if marks_only:
             kwargs['marks_only'] = True
         PGW.Dial.__init__(self, *get_args(args), dtype=_dtype, **kwargs)
@@ -1147,11 +1144,9 @@ class TreeView(WidgetMixin, PGW.TreeView):
         subtree = _treedata_to_bunch(super().get_subtree(status='selected'))
         self._make_callback('selected', subtree)
 
-    def _cb_redirect_activated(self, node_vals, path, col_key=None):
-        # pgwidgets-js sends ``col_key`` as a 3rd arg on newer
-        # builds; older builds send only two.  TreeView's
-        # public ``activated`` signature stays ``(widget, subtree)``,
-        # so col_key is accepted but not surfaced here.
+    def _cb_redirect_activated(self, node_vals, path, col_key):
+        # TreeView's public ``activated`` signature is ``(widget,
+        # subtree)``, so col_key is accepted but not surfaced here.
         subtree = _treedata_to_bunch(super().get_subtree(status=path))
         self._make_callback('activated', subtree)
 
@@ -1771,13 +1766,12 @@ class TableView(WidgetMixin, PGW.TableView):
         # wrapper's get_selected projects to row dicts.
         self._make_callback('selected', self.get_selected())
 
-    def _cb_redirect_activated(self, values, path, col_key=None):
+    def _cb_redirect_activated(self, values, path, col_key):
         # PGW signature: (values_dict, path, col_key).  Re-emit as
         # (row_dict, path, col_key) so it matches qtw/gtk, with path
-        # normalised to integer row indices.  ``col_key`` defaults
-        # to None for older pgwidgets-js builds that don't yet send
-        # the clicked column, and is also None when activation came
-        # from the Enter key rather than a cell dblclick.
+        # normalised to integer row indices.  ``col_key`` is None
+        # when activation came from the Enter key rather than a cell
+        # dblclick.
         self._make_callback('activated', values,
                             self._from_pgw_path(path), col_key)
 
@@ -1959,10 +1953,7 @@ class Frame(SingleChildMixin, PGW.Frame):
     def set_title_pos(self, pos):
         """Set where the title is, from 0.0 (at the left) to 1.0 (at the
         right)."""
-        pos = check_title_pos(pos)
-        # NOTE: pgwidgets-js 0.5.3 doesn't have it
-        if hasattr(PGW.Frame, 'set_title_pos'):
-            super().set_title_pos(pos)
+        super().set_title_pos(check_title_pos(pos))
 
 
 class Expander(SingleChildMixin, PGW.Expander):
@@ -2315,16 +2306,13 @@ class GridBox(ContainerWidgetMixin, PGW.GridBox):
     def set_row_stretch(self, row, stretch):
         """Set the share of the extra height that a row gets (0 for none)."""
         check_stretch(row, stretch)
-        # NOTE: pgwidgets-js 0.5.3 doesn't have it
-        if hasattr(PGW.GridBox, 'set_row_stretch'):
-            super().set_row_stretch(row, stretch)
+        super().set_row_stretch(row, stretch)
 
     def set_column_stretch(self, col, stretch):
         """Set the share of the extra width that a column gets (0 for
         none)."""
         check_stretch(col, stretch)
-        if hasattr(PGW.GridBox, 'set_column_stretch'):
-            super().set_column_stretch(col, stretch)
+        super().set_column_stretch(col, stretch)
 
     def add_widget(self, child, row, col):
         super().add_widget(child, row, col)
@@ -2612,7 +2600,6 @@ class FileDialog(ContainerWidgetMixin, FileBrowser):
         ContainerWidgetMixin.__init__(self)
         # NOTE: in 'directory' mode, accepting with no folder selected in
         # the list chooses the one being shown, as the qt/gtk backends do
-        # (pgwidgets-python >= 0.5.1)
         FileBrowser.__init__(self, *get_args(args), title=title, mode=mode)
 
         # the browser is a dialog of its own, which reports this

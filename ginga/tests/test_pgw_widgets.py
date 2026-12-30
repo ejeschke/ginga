@@ -642,8 +642,6 @@ def test_gridbox_stretch(app, sent):
                 method(*args)
     w.set_row_stretch(0, 1)
     w.set_column_stretch(1, 2)
-    if not hasattr(Widgets.PGW.GridBox, 'set_row_stretch'):
-        pytest.skip("needs a newer pgwidgets-js")
     assert _calls(sent, 'set_row_stretch') == [[0, 1]]
     assert _calls(sent, 'set_column_stretch') == [[1, 2]]
 
@@ -654,8 +652,6 @@ def test_frame_title(app, sent):
     assert _calls(sent, 'set_text')[-1] == ['']
     with pytest.raises(ValueError):
         w.set_title_pos(2)
-    if not hasattr(Widgets.PGW.Frame, 'set_title_pos'):
-        pytest.skip("needs a newer pgwidgets-js")
     assert _calls(sent, 'set_title_pos') == [[0.5]]
 
 
@@ -855,8 +851,6 @@ def test_toplevel_close(app):
 @pytest.mark.parametrize('klass', [Widgets.TopLevel, Widgets.Dialog])
 def test_window_states(app, klass):
     w = klass(title="test")
-    if not hasattr(w, 'set_window_state'):
-        pytest.skip("needs a newer pgwidgets-js")
     w.maximize()
     assert w.is_maximized() and not w.is_fullscreen()
     w.unfullscreen()        # (it isn't)
@@ -881,16 +875,12 @@ def test_window_states(app, klass):
 @pytest.mark.parametrize('cls', ['TextEntry', 'TextEntrySet'])
 def test_entry_set_editable(app, sent, cls):
     w = getattr(Widgets, cls)()
-    if not hasattr(w, 'set_editable'):
-        pytest.skip("needs a newer pgwidgets-js")
     w.set_editable(False)
     assert _calls(sent, 'set_editable') == [[False]]
 
 
 def test_dialog_raise(app, sent):
     w = Widgets.Dialog(title="test")
-    if not hasattr(w, 'raise_'):
-        pytest.skip("needs a newer pgwidgets-js")
     w.raise_()
     assert len(_calls(sent, 'raise_')) == 1
 
@@ -987,20 +977,14 @@ def test_dial_dtype(app, sent):
 
 
 def test_dial_wrap(app, sent):
-    try:
-        Widgets.Dial(wrap=True)
-    except TypeError:
-        pytest.skip("needs a newer pgwidgets-js")
+    Widgets.Dial(wrap=True)
     (msg,) = [m for m in sent if m.get('class') == 'Dial']
     assert msg['args'][0]['wrap'] is True
 
 
 @pytest.fixture
 def mdi(app, sent):
-    mdi = Widgets.MDIWidget()
-    if not hasattr(mdi, 'set_child_state'):
-        pytest.skip("needs a newer pgwidgets-js")
-    return mdi
+    return Widgets.MDIWidget()
 
 
 def test_mdi_window(app, mdi, sent):
@@ -1054,15 +1038,9 @@ def test_mdi_window_close(app, mdi):
     assert mdi.get_children() == []
 
 
-def _new_dial(**kwargs):
-    if not hasattr(Widgets.PGW.Dial, 'set_marks'):
-        pytest.skip("needs a newer pgwidgets-js")
-    return Widgets.Dial(**kwargs)
-
-
 def test_dial_value_pos(app, sent):
-    w = _new_dial()
-    _new_dial(dial_value_pos='none')
+    w = Widgets.Dial()
+    Widgets.Dial(dial_value_pos='none')
     first, second = [m['args'][0] for m in sent
                      if m.get('class') == 'Dial'][-2:]
     assert first['show_value'] is True
@@ -1075,7 +1053,7 @@ def test_dial_value_pos(app, sent):
 
 
 def test_dial_marks(app, sent):
-    w = _new_dial(dtype=int, marks=[0, (50, 'half')])
+    w = Widgets.Dial(dtype=int, marks=[0, (50, 'half')])
     assert _calls(sent, 'set_marks') == [[[(0, '0'), (50, 'half')]]]
     assert _calls(sent, 'set_limits') == []
     w.set_value(30)
@@ -1083,7 +1061,7 @@ def test_dial_marks(app, sent):
 
     # only the marks
     marks = [(1, 'U'), (2, 'B'), (4, 'V')]
-    w = _new_dial(dtype=int, marks=marks, marks_only=True)
+    w = Widgets.Dial(dtype=int, marks=marks, marks_only=True)
     assert _calls(sent, 'set_limits') == [[1, 4, 1]]
     assert w.get_value() == 1
     w.set_value(4)
