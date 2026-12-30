@@ -233,7 +233,8 @@ A more complex example: The ``Ruler`` Plugin
 Finally, in Listing 3 we show a completed plugin for ``Ruler``.  The
 purpose of this plugin to draw triangulation (distance measurement)
 rulers on the image.  For reference, you may want to refer to the ruler
-shown in :ref:`fig6`.
+shown in :ref:`fig6`.  The widgets that it uses, and the ``build_info()``
+function, are described in :ref:`ch-dev-widgets`.
 
 .. _fig6:
 .. figure:: ../manual/plugins_local/figures/ruler_plugin.png

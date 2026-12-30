@@ -16,6 +16,7 @@ Ginga as a visualization solution for their own software.
    plots
    modes
    events
+   widgets
    developers
    callbacks
    desktop

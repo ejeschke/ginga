@@ -279,6 +279,8 @@ since 7.9.1 (unreleased)
 - qt: the 'scene' render type of the image viewer is deprecated: it logs a
   warning and gives a 'widget' type viewer, which is as fast and shows the
   image exactly.
+- There is a new chapter in the developer's manual on the wrapped widgets
+  (``ginga.gw.Widgets``) and ``build_info()``: see :ref:`ch-dev-widgets`.
 
 ver 7.9.1 (2026.12.28)
 ======================

@@ -41,8 +41,8 @@ Frame/Expander titles, menu item names, notebook tab titles and the like.
 ``build_info`` captions
 -----------------------
 
-Captions passed to ``ginga.gw.Widgets.build_info`` are translated
-automatically -- do **not** wrap the caption strings with ``_tr``.  The widget
+Captions passed to ``ginga.gw.Widgets.build_info`` (see
+:ref:`sec-widgets-build-info`) are translated automatically -- do **not** wrap the caption strings with ``_tr``.  The widget
 key is derived from the *English* text, so ``b.<name>`` lookups keep working in
 every language.  Only the displayed widget types (``label``, ``button``,
 ``checkbox``, ``radiobutton``, ``togglebutton``) are translated; the titles of
