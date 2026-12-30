@@ -25,7 +25,7 @@ from ginga.misc import Callback, Bunch, Settings, LineHistory
 from ginga.util.paths import icondir, app_icon_path
 from ginga.fonts import font_asst
 from ginga.gw.widget_helpers import (DIALOG_FLAGS_ONTOP, check_scroll_pos,
-                                     slider_digits)
+                                     check_title_pos, slider_digits)
 from ginga.gw import tab_dnd
 from ginga.gw.dial import limits_for_marks
 from ginga.gw.tab_dnd import TabDnDMixin
@@ -2402,13 +2402,25 @@ class ButtonBox(HBox):
 
 
 class Frame(ContainerBase):
-    def __init__(self, title=None):
+    """A line around another widget, with an optional title in the top part.
+
+    Parameters
+    ----------
+    title : str or None
+        The title; `None` for an unbroken line
+
+    title_pos : float
+        Where to put the title: the part of the free space that is to the
+        left of it, from 0.0 (title at the left) to 1.0 (at the right)
+    """
+
+    def __init__(self, title=None, title_pos=0.1):
         super(Frame, self).__init__()
 
-        fr = Gtk.Frame(label=title)
-        #fr.set_label_align(0.10, 0.5)
-        fr.set_label_align(0.10)
+        fr = GtkHelp.Frame(label=title or None)
         self.widget = fr
+        self._title_font = None
+        self.set_title_pos(title_pos)
 
     def set_widget(self, child):
         self.remove_all()
@@ -2417,21 +2429,32 @@ class Frame(ContainerBase):
         self.make_callback('widget-added', child)
 
     def set_text(self, text):
-        w = self.get_widget()
-        lbl = w.get_label_widget()
-        if lbl is None:
-            # frame built without a title -- create the label from the string
-            w.set_label(text)
+        """Set the title; `None` removes it."""
+        lbl = self.widget.get_label_widget()
+        if lbl is None or not text:
+            # (this makes or removes the label)
+            self.widget.set_label(text or None)
+            self._update_font()
         else:
             lbl.set_text(text)
 
+    def set_title_pos(self, pos):
+        """Set where the title is, from 0.0 (at the left) to 1.0 (at the
+        right)."""
+        self.widget.set_label_align(check_title_pos(pos))
+
     def set_font(self, font, size=10):
+        """Set the font of the title."""
         if isinstance(font, str):
             font = self.get_font(font, size)
+        self._title_font = font
+        self._update_font()
+
+    def _update_font(self):
         # (on the title label only: the contents would inherit it)
         lbl = self.widget.get_label_widget()
-        if lbl is not None:
-            GtkHelp.set_widget_font(lbl, font)
+        if lbl is not None and self._title_font is not None:
+            GtkHelp.set_widget_font(lbl, self._title_font)
 
 
 class Expander(ContainerBase):

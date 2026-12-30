@@ -360,6 +360,15 @@ def show_example(cbox, top, logger):
         change_text = Widgets.TextEntrySet("Change text")
         change_text.add_callback('activated', lambda r: w.set_text(r.get_text()))
         vbox.add_widget(change_text)
+        # Test moving the title along the top of the frame
+        title_pos = Widgets.SpinBox(dtype=float)
+        title_pos.set_limits(0.0, 1.0, incr_value=0.1)
+        title_pos.set_value(0.1)
+        title_pos.add_callback('value-changed', lambda r, val: w.set_title_pos(val))
+        hbox = Widgets.HBox()
+        hbox.add_widget(Widgets.Label("Title position:"))
+        hbox.add_widget(title_pos)
+        vbox.add_widget(hbox)
         vbox.add_widget(button)
 
     elif wname == 'expander':

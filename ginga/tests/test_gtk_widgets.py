@@ -304,6 +304,45 @@ def test_dial_marks_only(app):
     assert calls == [1, 2, 0, 1, 0, 2]
 
 
+def test_frame_title(app):
+    top = app.make_window("test")
+    w = Widgets.Frame("Title")
+    frame = w.get_widget()
+    w.set_widget(Widgets.Label("contents"))
+    top.set_widget(w)
+    top.resize(400, 100)
+    top.show()
+
+    def get_rect():
+        """Returns the left and height of the title."""
+        lbl = frame.get_label_widget()
+        if hasattr(lbl, 'compute_bounds'):
+            rect = lbl.compute_bounds(frame)[1]
+            return rect.get_x(), rect.get_height()
+        rect = lbl.get_allocation()
+        return rect.x, rect.height
+
+    try:
+        _wait_for(lambda: get_rect()[0] > 20)
+        for pos in (0.5, 1.0):
+            left, height = get_rect()
+            w.set_title_pos(pos)
+            _wait_for(lambda: get_rect()[0] > left + 50)
+            assert get_rect()[0] > left + 50
+        with pytest.raises(ValueError):
+            w.set_title_pos(1.1)
+        w.set_font('sans', 30)
+        w.set_text(None)
+        assert frame.get_label_widget() is None
+        # it gets the font, too
+        w.set_text("Other")
+        assert frame.get_label() == "Other"
+        _wait_for(lambda: get_rect()[1] > 1.5 * height)
+        assert get_rect()[1] > 1.5 * height
+    finally:
+        top.delete()
+
+
 def test_dial_font(app):
     w = Widgets.Dial(marks=[0, 50, 100])
     dial = w.get_widget()

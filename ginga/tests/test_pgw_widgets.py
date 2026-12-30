@@ -634,6 +634,17 @@ def test_slider_and_dial_start_at_the_minimum(app, sent):
     assert dial.get_value() == 10
 
 
+def test_frame_title(app, sent):
+    w = Widgets.Frame("Title", title_pos=0.5)
+    w.set_text(None)
+    assert _calls(sent, 'set_text')[-1] == ['']
+    with pytest.raises(ValueError):
+        w.set_title_pos(2)
+    if not hasattr(Widgets.PGW.Frame, 'set_title_pos'):
+        pytest.skip("needs a newer pgwidgets-js")
+    assert _calls(sent, 'set_title_pos') == [[0.5]]
+
+
 def test_gridbox_children(app, sent):
     grid = Widgets.GridBox(rows=2, columns=1)
     a, b, c, d = [Widgets.Label(t) for t in 'abcd']

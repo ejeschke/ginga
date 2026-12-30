@@ -1268,6 +1268,58 @@ class Splitter(Gtk.Fixed):
         return True
 
 
+class Frame(Gtk.Frame):
+    """A frame with the title in the top line, as in GTK 3.  (The themes of
+    GTK 4 draw the line around the title, too.)"""
+
+    # between the line and the title
+    GAP = 4
+    # between the line and the contents
+    PADDING = 3
+
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        # we draw the line
+        set_widget_css(self, 'frame',
+                       ".{name} { border: none; border-radius: 0; "
+                       "padding: %dpx; } "
+                       ".{name} > label { margin: 0 8px; }" % self.PADDING)
+
+    def do_snapshot(self, snapshot):
+        pad = self.PADDING
+        # NOTE: the origin is that of the contents, within the padding
+        x1, y1 = 0.5 - pad, 0.5 - pad
+        x2 = self.get_width() + pad - 0.5
+        y2 = self.get_height() + pad - 0.5
+        gap = None
+        label = self.get_label_widget()
+        if label is not None:
+            ok, rect = label.compute_bounds(self)
+            if ok:
+                y1 = int(rect.get_y() + rect.get_height() / 2) + 0.5
+                gap = (rect.get_x() - self.GAP,
+                       rect.get_x() + rect.get_width() + self.GAP)
+
+        bounds = Graphene.Rect().init(-pad, -pad, self.get_width() + 2 * pad,
+                                      self.get_height() + 2 * pad)
+        cr = snapshot.append_cairo(bounds)
+        color = self.get_color()
+        cr.set_source_rgba(color.red, color.green, color.blue,
+                           0.25 * color.alpha)
+        cr.set_line_width(1)
+        if gap is None:
+            cr.rectangle(x1, y1, x2 - x1, y2 - y1)
+        else:
+            cr.move_to(max(gap[0], x1), y1)
+            for x, y in ((x1, y1), (x1, y2), (x2, y2), (x2, y1),
+                         (min(gap[1], x2), y1)):
+                cr.line_to(x, y)
+        cr.stroke()
+        del cr
+
+        Gtk.Frame.do_snapshot(self, snapshot)
+
+
 class Dial(DialMixin, Gtk.DrawingArea):
     """A dial; see `ginga.gw.dial` for what isn't specific to GTK."""
 

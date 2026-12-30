@@ -259,6 +259,12 @@ since 7.9.1 (unreleased)
   ``set_marks()``.  (pg needs a newer pgwidgets-js than 0.5.3.)
 - qt: a ``Dial`` gives exactly the value that was set (it could be a little
   less), and can go by steps smaller than 1/10000 of its range.
+- qt and gtk4: a ``Frame`` is drawn as with gtk3 and pg, with the title in
+  the top line.  The new option ``title_pos`` and ``set_title_pos()`` say
+  where in that line, from 0.0 (at the left) to 1.0 (at the right).
+  ``set_text(None)`` removes the title, and ``set_font()`` also applies to a
+  title that is set later.  (pg needs a newer pgwidgets-js than 0.5.3 for
+  the position.)
 - Image viewers: ``zoom_fit()`` (also when done by the ``autozoom``
   setting) before the size of the window is known is repeated when it is.
   An image loaded before the browser connects to a pg program is no longer

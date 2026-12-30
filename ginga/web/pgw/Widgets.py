@@ -26,7 +26,7 @@ from ginga.misc.Callback import Callbacks
 from ginga.gw import tab_dnd
 from ginga.gw.dial import VALUE_POSITIONS, limits_for_marks, parse_marks
 from ginga.gw.tab_dnd import TabDnDMixin
-from ginga.gw.widget_helpers import check_scroll_pos
+from ginga.gw.widget_helpers import check_scroll_pos, check_title_pos
 from ginga import colors
 from ginga.misc import Bunch, Settings
 from ginga.web.pgw import PgHelp
@@ -1932,9 +1932,36 @@ class FixedLayout(ContainerWidgetMixin, PGW.FixedLayout):
 
 
 class Frame(SingleChildMixin, PGW.Frame):
-    def __init__(self, *args, **kwargs):
+    """A line around another widget, with an optional title in the top part.
+
+    Parameters
+    ----------
+    title : str or None
+        The title; `None` for an unbroken line
+
+    title_pos : float
+        Where to put the title: the part of the free space that is to the
+        left of it, from 0.0 (title at the left) to 1.0 (at the right)
+    """
+
+    def __init__(self, title=None, title_pos=0.1, **kwargs):
         SingleChildMixin.__init__(self)
-        PGW.Frame.__init__(self, *get_args(args), **kwargs)
+        if title:
+            kwargs['title'] = title
+        PGW.Frame.__init__(self, *get_args(()), **kwargs)
+        self.set_title_pos(title_pos)
+
+    def set_text(self, text):
+        """Set the title; `None` removes it."""
+        super().set_text(text or '')
+
+    def set_title_pos(self, pos):
+        """Set where the title is, from 0.0 (at the left) to 1.0 (at the
+        right)."""
+        pos = check_title_pos(pos)
+        # NOTE: pgwidgets-js 0.5.3 doesn't have it
+        if hasattr(PGW.Frame, 'set_title_pos'):
+            super().set_title_pos(pos)
 
 
 class Expander(SingleChildMixin, PGW.Expander):

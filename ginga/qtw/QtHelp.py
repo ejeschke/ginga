@@ -892,6 +892,98 @@ def load_font(font_tup):
     return new_tup
 
 
+class Frame(QtGui.QFrame):
+    """A line around the contents, with an optional title in the top part of
+    it, like the frames of GTK."""
+
+    # from the ends of the top line to the title, at least
+    INDENT = 8
+    # between the line and the title
+    GAP = 4
+
+    def __init__(self):
+        super().__init__()
+        self._title_pos = 0.1
+        # (not in the layout, which is just for the contents)
+        self.label = QtGui.QLabel(self)
+        self.set_title(None)
+
+    def set_title(self, text):
+        """Set the title; `None` or an empty string for no title."""
+        self.label.setText(text or '')
+        self.label.setVisible(bool(text))
+        self.update_title()
+
+    def set_title_pos(self, pos):
+        """Set the part of the free space that is to the left of the title,
+        from 0.0 to 1.0."""
+        self._title_pos = pos
+        self.update_title()
+
+    def _has_title(self):
+        return len(self.label.text()) > 0
+
+    def _get_min_width(self):
+        if not self._has_title():
+            return 0
+        return self.label.sizeHint().width() + 2 * (self.INDENT + self.GAP)
+
+    def update_title(self):
+        """Place the title, and make room for it above the contents."""
+        top = 1
+        if self._has_title():
+            size = self.label.sizeHint()
+            top = size.height()
+            free = max(self.width() - self._get_min_width(), 0)
+            x = self.INDENT + self.GAP + int(round(self._title_pos * free))
+            self.label.setGeometry(x, 0, size.width(), size.height())
+        self.setContentsMargins(1, top, 1, 1)
+        self.updateGeometry()
+        self.update()
+
+    def sizeHint(self):
+        size = super().sizeHint()
+        return size.expandedTo(QtCore.QSize(self._get_min_width(), 0))
+
+    def minimumSizeHint(self):
+        size = super().minimumSizeHint()
+        return size.expandedTo(QtCore.QSize(self._get_min_width(), 0))
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.update_title()
+
+    def showEvent(self, event):
+        # (a style sheet may only apply to the title now)
+        self.update_title()
+        super().showEvent(event)
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() in (QEvent.Type.FontChange, QEvent.Type.StyleChange):
+            self.update_title()
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        color = QColor(self.palette().color(QPalette.WindowText))
+        color.setAlphaF(0.25)
+        painter.setPen(QPen(color, 1))
+        right, bottom = self.width() - 1, self.height() - 1
+        top = 0
+        if self._has_title():
+            rect = self.label.geometry()
+            top = rect.center().y()
+            painter.drawLine(0, top, rect.left() - self.GAP, top)
+            if rect.right() + self.GAP < right:
+                painter.drawLine(rect.right() + self.GAP, top, right, top)
+        else:
+            painter.drawLine(0, top, right, top)
+        painter.drawLine(0, top + 1, 0, bottom)
+        painter.drawLine(right, top + 1, right, bottom)
+        painter.drawLine(1, bottom, right - 1, bottom)
+        painter.end()
+
+
 class LabeledDial(QtGui.QDial):
     """A QDial that can show its value, and labels around it."""
 

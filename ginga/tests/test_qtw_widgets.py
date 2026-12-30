@@ -439,6 +439,46 @@ def test_dial_marks_only(app):
     assert calls == [1, 2, 0, 1, 0, 2]
 
 
+def test_frame_title(app):
+    w = Widgets.Frame()
+    child = Widgets.Label("contents")
+    w.set_widget(child)
+    frame, label = w.get_widget(), w.get_widget().label
+    frame.resize(400, 100)
+
+    def draw():
+        """Returns where the top line is drawn."""
+        frame.layout().activate()
+        img = frame.grab().toImage()
+        y = label.geometry().center().y() if label.text() else 0
+        return [img.pixel(x, y) != img.pixel(2, img.height() - 3)
+                for x in range(img.width())]
+
+    assert all(draw())
+    top = child.get_widget().y()
+    w.set_text("Title")
+    lefts = []
+    for pos in (0.0, 0.1, 0.5, 1.0):
+        w.set_title_pos(pos)
+        lefts.append(label.x())
+        line = draw()
+        assert line[0] and line[-1] and not line[label.x() - 2]
+    assert lefts == sorted(set(lefts))
+    assert label.geometry().right() < frame.width()
+    assert child.get_widget().y() > top
+    with pytest.raises(ValueError):
+        w.set_title_pos(-0.1)
+
+    # there is room for a larger title
+    height, width = label.height(), frame.minimumSizeHint().width()
+    w.set_font('sans', 30)
+    assert label.height() > height
+    assert frame.minimumSizeHint().width() > width
+    w.set_text(None)
+    assert all(draw())
+    assert child.get_widget().y() == top
+
+
 def test_dial_font(app):
     w = Widgets.Dial(marks=[0, 50, 100])
     dial = w.get_widget()

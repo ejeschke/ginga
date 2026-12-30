@@ -34,7 +34,7 @@ from ginga.misc import Callback, Bunch, Settings, LineHistory
 from ginga.util.paths import icondir, app_icon_path
 from ginga.fonts import font_asst
 from ginga.gw.widget_helpers import (DIALOG_FLAGS_ONTOP, check_scroll_pos,
-                                     slider_digits)
+                                     check_title_pos, slider_digits)
 from ginga.gw import tab_dnd
 from ginga.gw.dial import (format_by_step, limits_for_marks, nearest_mark,
                            parse_marks)
@@ -3176,24 +3176,30 @@ class ButtonBox(HBox):
 
 
 class Frame(ContainerBase):
-    def __init__(self, title=None):
+    """A line around another widget, with an optional title in the top part.
+
+    Parameters
+    ----------
+    title : str or None
+        The title; `None` for an unbroken line
+
+    title_pos : float
+        Where to put the title: the part of the free space that is to the
+        left of it, from 0.0 (title at the left) to 1.0 (at the right)
+    """
+
+    def __init__(self, title=None, title_pos=0.1):
         super(Frame, self).__init__()
 
-        self.widget = QtGui.QFrame()
-        self.widget.setFrameStyle(QtGui.QFrame.Box | QtGui.QFrame.Raised)
+        self.widget = QtHelp.Frame()
         vbox = QtGui.QVBoxLayout()
         self.layout = vbox
         # because of ridiculous defaults
         vbox.setContentsMargins(2, 2, 2, 2)
         self.widget.setLayout(vbox)
-        if title:
-            lbl = QtGui.QLabel(title)
-            lbl.setAlignment(QtCore.Qt.AlignHCenter)
-            # lbl.setAlignment(QtCore.Qt.AlignLeft)
-            vbox.addWidget(lbl, stretch=0)
-            self.label = lbl
-        else:
-            self.label = None
+        self.label = self.widget.label
+        self.set_title_pos(title_pos)
+        self.set_text(title)
 
     def set_widget(self, child, stretch=1):
         self.remove_all()
@@ -3202,23 +3208,20 @@ class Frame(ContainerBase):
         self.make_callback('widget-added', child)
 
     def set_text(self, text):
-        if self.label is None:
-            # No title was supplied at construction.  Create the title label
-            # now (at the top of the frame) so a caller can add/update the
-            # title after the fact, e.g. a filename shown above the content.
-            lbl = QtGui.QLabel(text)
-            lbl.setAlignment(QtCore.Qt.AlignHCenter)
-            self.layout.insertWidget(0, lbl, stretch=0)
-            self.label = lbl
-        else:
-            self.label.setText(text)
+        """Set the title; `None` removes it."""
+        self.widget.set_title(text)
+
+    def set_title_pos(self, pos):
+        """Set where the title is, from 0.0 (at the left) to 1.0 (at the
+        right)."""
+        self.widget.set_title_pos(check_title_pos(pos))
 
     def set_font(self, font, size=10):
-        # set the font of the frame's title label, if there is one
-        if self.label is not None:
-            if not isinstance(font, QFont):
-                font = self.get_font(font, size)
-            self.label.setFont(font)
+        """Set the font of the title."""
+        if not isinstance(font, QFont):
+            font = self.get_font(font, size)
+        self.label.setFont(font)
+        self.widget.update_title()
 
 
 # Qt custom expander widget
