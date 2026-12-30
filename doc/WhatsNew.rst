@@ -137,10 +137,24 @@ since 7.9.1 (unreleased)
     value is still the same.
   * qt: ``TableView.select_paths()`` selects all of the rows, and not just
     the last one, and ``delete_row()`` doesn't select another row.
-  * pg: all containers make the 'widget-added' callback, ``FileDialog`` has
-    'close', and ``TreeView.get_children()`` returns all of the items by
-    default, like the others.  gtk4: ``ColorDialog`` and ``FileDialog`` have
-    'close'.
+  * All containers make the 'widget-added' and 'widget-removed' callbacks,
+    also for ``set_widget()`` (which didn't make 'widget-added' with gtk3,
+    gtk4 and qt) and for ``remove_all()`` (with pg).
+  * pg: ``Dialog`` has ``move()``, ``TextArea`` has ``set_scroll_pos()``,
+    all widgets have ``get_font()``, and a ``Dial`` is for ``float`` unless
+    set otherwise.  With a newer pgwidgets-js than 0.5.3, a ``Dialog`` can
+    also be lowered, maximized, made fullscreen and iconified, and a
+    ``Dial`` can be turned with the keyboard and honors ``wrap``.
+  * pg: ``MDIWidget.add_widget()`` returns an object to move, resize, raise,
+    lower, maximize, iconify, retitle or close the subwindow, as with the
+    other toolkits.  (This needs a newer pgwidgets-js than 0.5.3.)
+  * ``set_scroll_pos()`` of ``TextArea`` and ``TextSource`` takes a number
+    from 0.0 (the start) to 1.0 (the end) with every toolkit, and raises a
+    ``ValueError`` for others.  It took pixels, or -1 for the end, with
+    gtk3, gtk4 and qt.
+  * pg: ``FileDialog`` has the 'close' callback, and
+    ``TreeView.get_children()`` returns all of the items by default, like
+    the others.  gtk4: ``ColorDialog`` and ``FileDialog`` have 'close'.
   * ``set_limits()`` of ``SpinBox``, ``Slider`` and ``Dial`` keeps the
     value if it is within the new limits, or else takes the nearest limit,
     without making the callback.  With gtk3 and gtk4 it went to the
@@ -163,6 +177,36 @@ since 7.9.1 (unreleased)
     after a click, instead of only while the button is pressed.
   * gtk4: a program that deleted a window with a ``TabWidget`` in it no
     longer crashes as it exits.
+  * qt: ``TextArea.append_text()`` adds exactly the text that it is given, as
+    with the other toolkits; it used to always start a new line.  Check
+    that calls that should add a line end the text with a newline.
+  * qt: ``TextArea.set_limit()`` limits the number of lines, a font set with
+    ``TextArea.set_font()`` is kept after ``clear()``, and a ``Slider`` can be
+    used for ``float`` values.
+  * qt, gtk3 and gtk4: ``set_length()`` of ``TextEntrySet`` sets the
+    visible length, and with qt that of ``TextEntry``, too.
+  * gtk3 and gtk4: a ``Slider`` makes its callback when the user lets go of
+    it, as with the other toolkits, unless ``track=True`` is given or set
+    with ``set_tracking()``.
+  * gtk3 and gtk4: ``set_expanding()`` works, and there is a
+    ``FixedLayout``.
+  * gtk3: a ``Dialog`` has the methods of a window, such as ``set_title()``
+    and ``raise_()``.
+  * gtk4: ``Application.process_events()`` handles the waiting events,
+    instead of doing nothing, and starting an application no longer prints
+    a warning about its ID.
+  * pg: a ``TopLevel`` has ``close()``, ``iconify()`` and ``uniconify()``, and
+    a ``Dialog`` has ``close()``.  ``TextEntry`` and ``TextEntrySet`` have
+    ``set_editable()``, and ``Dialog`` has ``raise_()`` (these need a newer
+    pgwidgets-js than 0.5.3).
+  * qt and gtk3: after the program opens or closes an ``Expander``, the user
+    can toggle it with one click, instead of two.  gtk3: its title stays on
+    the left when it is opened.  qt: ``Expander.expand()`` works before the
+    contents are set, or the window is shown.  gtk4: ``notoggle`` is
+    honored.
+  * gtk3: ``TableView.set_column_editable()`` also takes the key of the
+    column.
+  * gtk4: the up and down keys recall earlier lines in a ``TextEntry``.
   * Added ``ScrollArea.scroll_to_pct()`` to all backends.  Like similar
     methods it takes a fraction from 0.0 to 1.0.
   * gtk4: an ``Image`` keeps its own size, instead of getting smaller or
@@ -199,6 +243,8 @@ since 7.9.1 (unreleased)
     numbers), and not their text, except for cells that the user has
     edited; it also no longer makes 'cell_edited' callbacks for changes of
     a cell's appearance, and columns can be inserted or deleted.
+- ``Log``: the first message after opening the plugin starts on a new line,
+  and is no longer added to the last of the earlier ones.
 - gtk3 and gtk4: a ``Dial`` can be turned with the keyboard, when it has the
   focus (arrow, page up, page down, home and end keys), and honors
   ``wrap``: turning it further from one limit goes to the other one.

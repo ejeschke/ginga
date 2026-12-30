@@ -219,7 +219,11 @@ class ImageViewGtk(ImageView.ImageViewBase):
 
             # Process expose events right away so window is responsive
             # to scrolling
-            win.process_updates(True)
+            # NOTE: not under Wayland, where the widgets of a window are
+            # painted into one buffer: doing it while the window is being
+            # laid out can leave other widgets partly unpainted
+            if 'Wayland' not in type(win.get_display()).__name__:
+                win.process_updates(True)
 
     def draw_event(self, widget, cr):
         if self.surface is None:

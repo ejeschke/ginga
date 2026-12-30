@@ -816,3 +816,214 @@ def test_file_dialog_close(app, sent):
     assert calls == [dialog]
     # the browser's own can't report it, but it can be registered for
     Widgets.BrowserFileDialog(title='x').add_callback('close', print)
+
+
+def test_toplevel_close(app):
+    calls = []
+    for w in (app.make_window("test"), Widgets.Dialog(title="test")):
+        w.add_callback('close', lambda w, *args: calls.append((w, args)))
+        w.close()
+        assert calls == [(w, ())]
+        calls.clear()
+
+
+@pytest.mark.parametrize('klass', [Widgets.TopLevel, Widgets.Dialog])
+def test_window_states(app, klass):
+    w = klass(title="test")
+    if not hasattr(w, 'set_window_state'):
+        pytest.skip("needs a newer pgwidgets-js")
+    w.maximize()
+    assert w.is_maximized() and not w.is_fullscreen()
+    w.unfullscreen()        # (it isn't)
+    assert w.is_maximized()
+    w.unmaximize()
+    assert not w.is_maximized()
+    w.fullscreen()
+    assert w.is_fullscreen()
+    w.unfullscreen()
+    assert w.get_window_state() == 'normal'
+    w.uniconify()
+    assert w.get_window_state() == 'normal'
+    for state in ('normal', 'maximized'):
+        w.set_window_state(state)
+        w.iconify()
+        w.iconify()
+        assert w.get_window_state() == 'minimized'
+        w.uniconify()
+        assert w.get_window_state() == state
+
+
+@pytest.mark.parametrize('cls', ['TextEntry', 'TextEntrySet'])
+def test_entry_set_editable(app, sent, cls):
+    w = getattr(Widgets, cls)()
+    if not hasattr(w, 'set_editable'):
+        pytest.skip("needs a newer pgwidgets-js")
+    w.set_editable(False)
+    assert _calls(sent, 'set_editable') == [[False]]
+
+
+def test_dialog_raise(app, sent):
+    w = Widgets.Dialog(title="test")
+    if not hasattr(w, 'raise_'):
+        pytest.skip("needs a newer pgwidgets-js")
+    w.raise_()
+    assert len(_calls(sent, 'raise_')) == 1
+
+
+@pytest.mark.parametrize('name', ['HBox', 'VBox', 'GridBox', 'Splitter',
+                                  'TabWidget', 'StackWidget', 'MDIWidget',
+                                  'Toolbar', 'Frame', 'Expander',
+                                  'ScrollArea', 'TopLevel'])
+def test_container_callbacks(app, name):
+    """The same test is used with every toolkit."""
+    w = getattr(Widgets, name)()
+    one, two = Widgets.Label("one"), Widgets.Label("two")
+    calls = []
+    for cb_name in ('widget-added', 'widget-removed'):
+        w.add_callback(cb_name, lambda w, child, cb_name=cb_name:
+                       calls.append((cb_name, child)))
+
+    def check(*expected):
+        assert calls == [('widget-' + what, child)
+                         for what, child in expected]
+        calls.clear()
+
+    if hasattr(w, 'set_widget'):
+        w.set_widget(one)
+        check(('added', one))
+        w.set_widget(two)
+        check(('removed', one), ('added', two))
+        assert w.get_children() == [two]
+        w.remove(two)
+        check(('removed', two))
+        w.set_widget(one)
+        check(('added', one))
+        w.remove_all()
+        check(('removed', one))
+    else:
+        for col, child in enumerate((one, two)):
+            w.add_widget(child, *((0, col) if name == 'GridBox' else ()))
+            check(('added', child))
+        w.remove(one)
+        check(('removed', one))
+        if hasattr(w, 'insert_widget'):
+            w.insert_widget(0, one)
+        else:
+            w.add_widget(one, *((0, 0) if name == 'GridBox' else ()))
+        check(('added', one))
+        children = list(w.get_children())
+        assert len(children) == 2
+        w.remove_all()
+        check(*[('removed', child) for child in children])
+    assert w.num_children() == 0
+
+
+def test_dialog_move(app, sent):
+    dialog = Widgets.Dialog(title='x')
+    dialog.move(30, 40)
+    assert _calls(sent, 'set_position') == [[30, 40]]
+
+
+@pytest.mark.parametrize('klass', [Widgets.TextArea, Widgets.TextSource])
+def test_set_scroll_pos(app, sent, klass):
+    w = klass()
+    del sent[:]
+    for pos in (0.25, 0, 1):
+        w.set_scroll_pos(pos)
+    for pos in (-1, 1.01, 5, float('nan')):
+        with pytest.raises(ValueError):
+            w.set_scroll_pos(pos)
+    assert _calls(sent, 'set_scroll_position') == [[0.0, 0.25], [0.0, 0.0],
+                                                   [0.0, 1.0]]
+
+
+@pytest.mark.parametrize('klass', [Widgets.Label, Widgets.TextArea,
+                                   Widgets.TextSource])
+def test_get_font(app, sent, klass):
+    """What it returns can be given to set_font()."""
+    w = klass()
+    font = w.get_font('fixed', 14)
+    del sent[:]
+    w.set_font(font)
+    (args,) = _calls(sent, 'set_font')
+    assert args[:2] == [font['family'], 14]
+
+
+def test_dial_dtype(app, sent):
+    calls = []
+    for kwargs, dtype in (({}, float), (dict(dtype=int), int)):
+        dial = Widgets.Dial(**kwargs)
+        assert type(dial.get_value()) is dtype
+        dial.add_callback('value-changed', lambda w, val: calls.append(val))
+        # the browser sends 2.0 as 2
+        _user_does(app, dial, 'activated', 2)
+        assert calls == [2] and type(calls.pop()) is dtype
+        assert type(dial.get_value()) is dtype
+
+
+def test_dial_wrap(app, sent):
+    try:
+        Widgets.Dial(wrap=True)
+    except TypeError:
+        pytest.skip("needs a newer pgwidgets-js")
+    (msg,) = [m for m in sent if m.get('class') == 'Dial']
+    assert msg['args'][0]['wrap'] is True
+
+
+@pytest.fixture
+def mdi(app, sent):
+    mdi = Widgets.MDIWidget()
+    if not hasattr(mdi, 'set_child_state'):
+        pytest.skip("needs a newer pgwidgets-js")
+    return mdi
+
+
+def test_mdi_window(app, mdi, sent):
+    """What add_widget() returns works like that of the other toolkits, also
+    if there is no browser yet."""
+    children = [Widgets.Label(name) for name in ('one', 'two')]
+    one, two = [mdi.add_widget(child, title='x') for child in children]
+    one.move(10, 20)
+    one.resize(200, 100)
+    assert _calls(sent, 'move_child')[-1][1:] == [10, 20]
+    assert _calls(sent, 'resize_child')[-1][1:] == [200, 100]
+    one.set_title('new')
+    assert _calls(sent, 'set_tab_title')[-1][1] == 'new'
+    assert children[0].extdata.tab_title == 'new'
+    assert one.get_pos() == (None, None)
+    assert one.get_size() == (10, 10)
+
+    one.maximize()
+    assert one.is_maximized() and not two.is_maximized()
+    one.uniconify()         # (it isn't)
+    assert one.is_maximized()
+    one.unmaximize()
+    assert not one.is_maximized()
+    one.iconify()
+    one.unmaximize()
+    assert mdi.get_child_state(children[0]) == 'minimized'
+    one.uniconify()
+    assert mdi.get_child_state(children[0]) == 'normal'
+
+    two.raise_()
+    assert mdi.get_index() == 1
+    two.lower()
+    assert len(_calls(sent, 'lower_child')) == 1
+    with pytest.raises(Widgets.WidgetError):
+        one.fullscreen()
+
+
+def test_mdi_window_close(app, mdi):
+    child = Widgets.Label('one')
+    subwin = mdi.add_widget(child, title='x')
+    calls = []
+    subwin.add_callback('close', lambda w: calls.append(w))
+    mdi.add_callback('page-close', lambda w, c: calls.append((w, c)))
+    _user_does(app, mdi, 'page-close', child)
+    assert calls == [subwin, (mdi, child)]
+    subwin.close()
+    assert calls == [subwin, (mdi, child)] * 2
+    # it is up to the application to remove it
+    assert mdi.get_children() == [child]
+    mdi.remove(child)
+    assert mdi.get_children() == []

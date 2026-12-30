@@ -21,7 +21,8 @@ from ginga.util.paths import icondir as ginga_icon_dir
 from ginga.misc import Callback, Bunch, Settings, LineHistory
 from ginga.util.paths import icondir, app_icon_path
 from ginga.fonts import font_asst
-from ginga.gw.widget_helpers import DIALOG_FLAGS_ONTOP, slider_digits
+from ginga.gw.widget_helpers import (DIALOG_FLAGS_ONTOP, check_scroll_pos,
+                                     slider_digits)
 from ginga.gw import tab_dnd
 from ginga.gw.tab_dnd import TabDnDMixin
 from ginga.util.syncops import Shelf
@@ -41,7 +42,7 @@ __all__ = ['WidgetError', 'Widget', 'WidgetBase', 'TextEntry', 'TextEntrySet',
            'TableView', 'ContainerBase', 'Box', 'HBox', 'VBox', 'Frame',
            'ButtonBox', 'Expander', 'TabWidget', 'StackWidget', 'MDIWidget',
            'ScrollArea',
-           'Splitter', 'GridBox', 'Toolbar', 'MenuAction',
+           'Splitter', 'FixedLayout', 'GridBox', 'Toolbar', 'MenuAction',
            'Menu', 'Menubar', 'TopLevelMixin', 'TopLevel', 'Application',
            'Dialog', 'SaveDialog', 'ColorDialog', 'FileDialog', 'MessageDialog',
            'DragPackage', 'WidgetMoveEvent', 'name_mangle', 'make_widget',
@@ -240,8 +241,11 @@ class WidgetBase(Callback.Callbacks):
         pass
 
     def set_expanding(self, horizontal=False, vertical=False):
-        # NOTE: no direct equivalent in Gtk
-        pass
+        # NOTE: as with Qt, `False` leaves it as it is
+        if horizontal:
+            self.widget.set_hexpand(True)
+        if vertical:
+            self.widget.set_vexpand(True)
 
     def set_border_width(self, pix):
         if hasattr(self.widget, 'set_border_width'):
@@ -317,7 +321,6 @@ class TextEntry(WidgetBase):
     def set_length(self, numchars):
         # this only sets the visible length of the widget
         self.widget.set_width_chars(numchars)
-        pass
 
 
 class TextEntrySet(WidgetBase):
@@ -360,8 +363,8 @@ class TextEntrySet(WidgetBase):
         GtkHelp.set_widget_font(self.widget, font)
 
     def set_length(self, numchars):
-        # self.widget.set_width_chars(numchars)
-        pass
+        # this only sets the visible length of the entry
+        self.entry.set_width_chars(numchars)
 
     def set_enabled(self, tf):
         super(TextEntrySet, self).set_enabled(tf)
@@ -463,11 +466,11 @@ class TextArea(WidgetBase):
             self.tw.set_wrap_mode(d[kind])
 
     def set_scroll_pos(self, pos):
+        """Scroll vertically to `pos`, from 0.0 (the start) to 1.0 (the
+        end)."""
+        pos = check_scroll_pos(pos)
         vadj = self.widget.get_vadjustment()
-        if pos == -1:
-            vadj.set_value(vadj.get_upper())
-        else:
-            vadj.set_value(pos)
+        vadj.set_value(pos * (vadj.get_upper() - vadj.get_page_size()))
 
     def scroll_to_lineno(self, lineno, align='nearest'):
         """Scroll so that line ``lineno`` (0-based) is visible.
@@ -947,13 +950,34 @@ class Slider(WidgetBase):
         w.set_value_pos(Gtk.PositionType.BOTTOM)
         # NOTE: what the user sets is rounded to this many decimals
         w.set_digits(0 if dtype is int else 2)
-        self.set_tracking(track)
+        self._tracking = track
+        # the user is holding the mouse button (or touching the slider)
+        self._held = False
+        # there is a change that we haven't made the callback for
+        self._changed = False
         w.sconnect('value-changed', self._cb_redirect)
+        w.connect('event', self._event_cb)
 
         self.enable_callback('value-changed')
 
     def _cb_redirect(self, range):
+        if self._held and not self._tracking:
+            # wait until the user lets go of the slider
+            self._changed = True
+            return
         self.make_callback('value-changed', self.get_value())
+
+    def _event_cb(self, widget, event):
+        kind = event.type
+        if kind in (Gdk.EventType.BUTTON_PRESS, Gdk.EventType.TOUCH_BEGIN):
+            self._held = True
+        elif kind in (Gdk.EventType.BUTTON_RELEASE, Gdk.EventType.TOUCH_END,
+                      Gdk.EventType.TOUCH_CANCEL, Gdk.EventType.GRAB_BROKEN):
+            self._held = False
+            if self._changed:
+                self._changed = False
+                self.make_callback('value-changed', self.get_value())
+        return False
 
     def get_value(self):
         val = self.widget.get_value()
@@ -963,12 +987,9 @@ class Slider(WidgetBase):
         self.widget.set_value(val)
 
     def set_tracking(self, tf):
-        if tf:
-            # self.widget.set_update_policy(Gtk.UPDATE_CONTINUOUS)
-            pass
-        else:
-            # self.widget.set_update_policy(Gtk.UPDATE_DISCONTINUOUS)
-            pass
+        """Set whether the callback is made while the user drags the slider
+        (`True`) or when the user lets go of it (`False`)."""
+        self._tracking = tf
 
     def set_limits(self, minval, maxval, incr_value=1):
         # NOTE: keeps the value, if it is within the limits
@@ -2930,7 +2951,10 @@ class TableView(TreeView):
             r.pop(removed['key'], None)
         self._rebuild_table(rows=rows)
 
-    def set_column_editable(self, col_idx, tf):
+    def set_column_editable(self, col, tf):
+        """Make one column editable, named by index or by key."""
+        col_idx = col if isinstance(col, int) else [
+            c['key'] for c in self._user_columns].index(col)
         if tf:
             self._editable_cols.add(col_idx)
         else:
@@ -4407,6 +4431,7 @@ class Frame(ContainerBase):
         self.add_ref(child)
         self.widget.add(child.get_widget())
         self.widget.show_all()
+        self.make_callback('widget-added', child)
 
     def set_text(self, text):
         w = self.get_widget()
@@ -4455,15 +4480,7 @@ class Expander(ContainerBase):
             self.toggle = toggle
             toggle_w = toggle.get_widget()
             toggle_w.set_always_show_image(True)
-            r_arrow = Gtk.Image.new_from_pixbuf(Expander.r_arrow)
-            toggle_w.set_image(r_arrow)
-            # The button's internal HBox (image + label) defaults to
-            # centred inside the full-width toggle; halign=START on
-            # that inner box pushes the arrow + title flush left to
-            # match the gtk4 Expander styling.
-            inner = toggle_w.get_child()
-            if inner is not None:
-                inner.set_halign(Gtk.Align.START)
+            self._set_arrow(self._r_arrow)
             toggle.add_callback('activated', self._toggle_widget)
             vbox.add_widget(toggle, stretch=0)
 
@@ -4473,12 +4490,25 @@ class Expander(ContainerBase):
         for name in ('opened', 'closed'):
             self.enable_callback(name)
 
+    def _set_arrow(self, image):
+        toggle_w = self.toggle.get_widget()
+        toggle_w.set_image(image)
+        # The button's internal HBox (image + label) defaults to
+        # centered inside the full-width toggle; halign=START on
+        # that inner box pushes the arrow + title flush left to
+        # match the gtk4 Expander styling.
+        # NOTE: set_image() makes a new box each time
+        inner = toggle_w.get_child()
+        if inner is not None:
+            inner.set_halign(Gtk.Align.START)
+
     def set_widget(self, child, stretch=1):
         self.remove_all()
         self.add_ref(child)
         self.content = child
         if self._expanded:
-            self._show_content()
+            self._vbox.add_widget(self.content, stretch=1)
+        self.make_callback('widget-added', child)
 
     def _remove(self, childw, delete=False):
         # NOTE: our box holds the contents only while expanded
@@ -4488,27 +4518,22 @@ class Expander(ContainerBase):
         if delete:
             childw.destroy()
 
-    def _show_content(self):
-        if self.toggle is not None:
-            self.toggle.get_widget().set_image(self._d_arrow)
-        self._vbox.add_widget(self.content, stretch=1)
-
     def expand(self, tf):
+        """Show (or hide) the contents, which can also be set later."""
+        tf = bool(tf)
+        if tf == self._expanded:
+            return
         self._expanded = tf
-        children = self._vbox.get_children()
-        if tf:
-            if self.content is None or self.content in children:
-                return
-            self._show_content()
-            self.make_callback('opened')
-
-        else:
-            if self.content is None or self.content not in children:
-                return
-            if self.toggle is not None:
-                self.toggle.get_widget().set_image(self._r_arrow)
-            self._vbox.remove(self.content)
-            self.make_callback('closed')
+        if self.toggle is not None:
+            # NOTE: or else the user would have to click twice
+            self.toggle.set_state(tf)
+            self._set_arrow(self._d_arrow if tf else self._r_arrow)
+        if self.content is not None:
+            if tf:
+                self._vbox.add_widget(self.content, stretch=1)
+            else:
+                self._vbox.remove(self.content)
+        self.make_callback('opened' if tf else 'closed')
 
     def _toggle_widget(self, w, tf):
         self.expand(tf)
@@ -5015,6 +5040,7 @@ class ScrollArea(ContainerBase):
         self.add_ref(child)
         self._viewport.add(child.get_widget())
         self.widget.show_all()
+        self.make_callback('widget-added', child)
 
     def _remove(self, childw, delete=False):
         self._viewport.remove(childw)
@@ -5285,6 +5311,24 @@ class Splitter2(ContainerBase):
 
     def set_sizes(self, sizes):
         self.widget.set_sizes(sizes)
+
+
+class FixedLayout(ContainerBase):
+    """A container widget in which children can be placed at fixed
+    positions.
+    """
+    def __init__(self):
+        super().__init__()
+
+        self.widget = Gtk.Fixed()
+
+    def add_widget(self, child, x_px, y_px):
+        """Place `child` with its upper left corner at (`x_px`, `y_px`)."""
+        self.add_ref(child)
+        child_w = child.get_widget()
+        self.widget.put(child_w, x_px, y_px)
+        child_w.show()
+        self.make_callback('widget-added', child)
 
 
 class GridBox(ContainerBase):
@@ -5867,6 +5911,7 @@ class TopLevel(TopLevelMixin, ContainerBase):
         self.widget.add(child_w)
         # (this doesn't show the window itself)
         child_w.show_all()
+        self.make_callback('widget-added', child)
 
     def set_icon(self, iconpath):
         # NOTE: not guaranteed to work after the window is created because
@@ -6043,11 +6088,12 @@ class Application(Callback.Callbacks):
         Gtk.main_quit()
 
 
-class Dialog(WidgetBase):
+class Dialog(TopLevelMixin, WidgetBase):
 
     def __init__(self, title='', flags=DIALOG_FLAGS_ONTOP, buttons=[],
                  parent=None, modal=False, autoclose=False):
-        super().__init__()
+        WidgetBase.__init__(self)
+        self._fullscreen = False
         self.flags = flags if flags is not None else 0
         # NOTE: PyGObject deprecates the "flags" argument
         self.widget = Gtk.Dialog(destroy_with_parent=True)
@@ -6057,7 +6103,11 @@ class Dialog(WidgetBase):
 
         self.widget.set_title(title)
         self.widget.connect('response', self._cb_redirect)
+        # NOTE: not TopLevelMixin.__init__(), because it would also make the
+        # 'close' callback when the dialog is deleted
         self.widget.connect('delete-event', self._cb_close)
+        self.widget.connect('window-state-event', self._window_event)
+        self.widget.connect('configure-event', self._configure_event)
         vbox = self.widget.get_content_area()
         self.content = VBox()
         self.content.widget = vbox

@@ -24,7 +24,8 @@ from ginga.util.paths import icondir as ginga_icon_dir
 from ginga.misc import Callback, Bunch, Settings, LineHistory
 from ginga.util.paths import icondir, app_icon_path
 from ginga.fonts import font_asst
-from ginga.gw.widget_helpers import DIALOG_FLAGS_ONTOP, slider_digits
+from ginga.gw.widget_helpers import (DIALOG_FLAGS_ONTOP, check_scroll_pos,
+                                     slider_digits)
 from ginga.gw import tab_dnd
 from ginga.gw.tab_dnd import TabDnDMixin
 from ginga.locale.localize import translate_caption, _tr
@@ -46,7 +47,7 @@ __all__ = ['WidgetError', 'Widget', 'WidgetBase', 'TextEntry', 'TextEntrySet',
            'TableView', 'ContainerBase', 'Box', 'HBox', 'VBox', 'Frame',
            'ButtonBox', 'Expander', 'TabWidget', 'StackWidget', 'MDIWidget',
            'ScrollArea',
-           'Splitter', 'GridBox', 'Toolbar', 'MenuAction',
+           'Splitter', 'FixedLayout', 'GridBox', 'Toolbar', 'MenuAction',
            'Menu', 'Menubar', 'TopLevelMixin', 'TopLevel', 'Application',
            'Dialog', 'SaveDialog', 'ColorDialog', 'FileDialog', 'MessageDialog',
            'DragPackage', 'WidgetMoveEvent', 'name_mangle', 'make_widget',
@@ -103,6 +104,8 @@ class WidgetBase(Callback.Callbacks):
         super(WidgetBase, self).__init__()
 
         self.widget = None
+        # directions that set_expanding() was called for
+        self._expanding = (False, False)
         self._widget_name = f"W{id(self)}"
         # external data can be attached here
         self.extdata = Bunch.Bunch()
@@ -258,8 +261,13 @@ class WidgetBase(Callback.Callbacks):
         pass
 
     def set_expanding(self, horizontal=False, vertical=False):
-        # NOTE: no direct equivalent in Gtk
-        pass
+        # NOTE: as with Qt, `False` leaves it as it is
+        if horizontal:
+            self.widget.set_hexpand(True)
+        if vertical:
+            self.widget.set_vexpand(True)
+        self._expanding = (self._expanding[0] or horizontal,
+                           self._expanding[1] or vertical)
 
     def set_border_width(self, pix):
         GtkHelp.set_border_width(self.widget, pix)
@@ -282,8 +290,11 @@ class TextEntry(WidgetBase):
         w.set_halign(Gtk.Align.FILL)
         w.set_text(text)
         w.set_editable(editable)
-        # TODO
-        #w.connect('key-press-event', self._key_press_event)
+        ctrl = Gtk.EventControllerKey()
+        # NOTE: before the entry uses the key itself
+        ctrl.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        ctrl.connect('key-pressed', self._key_press_event)
+        w.add_controller(ctrl)
         w.connect('activate', self._cb_redirect)
         self.widget = w
 
@@ -295,8 +306,8 @@ class TextEntry(WidgetBase):
         self.history.append(self.get_text())
         self.make_callback('activated')
 
-    def _key_press_event(self, widget, event):
-        keyname = Gdk.keyval_name(event.keyval)
+    def _key_press_event(self, controller, keyval, keycode, state):
+        keyname = Gdk.keyval_name(keyval)
         if keyname == 'Up':
             try:
                 text = self.history.prev()
@@ -332,7 +343,6 @@ class TextEntry(WidgetBase):
     def set_length(self, numchars):
         # this only sets the visible length of the widget
         self.widget.set_width_chars(numchars)
-        pass
 
 
 class TextEntrySet(WidgetBase):
@@ -375,8 +385,8 @@ class TextEntrySet(WidgetBase):
         GtkHelp.set_widget_font(self.widget, font)
 
     def set_length(self, numchars):
-        # self.widget.set_width_chars(numchars)
-        pass
+        # this only sets the visible length of the entry
+        self.entry.set_width_chars(numchars)
 
     def set_enabled(self, tf):
         super(TextEntrySet, self).set_enabled(tf)
@@ -479,11 +489,11 @@ class TextArea(WidgetBase):
             self.tw.set_wrap_mode(d[kind])
 
     def set_scroll_pos(self, pos):
+        """Scroll vertically to `pos`, from 0.0 (the start) to 1.0 (the
+        end)."""
+        pos = check_scroll_pos(pos)
         vadj = self.widget.get_vadjustment()
-        if pos == -1:
-            vadj.set_value(vadj.get_upper())
-        else:
-            vadj.set_value(pos)
+        vadj.set_value(pos * (vadj.get_upper() - vadj.get_page_size()))
 
     def scroll_to_lineno(self, lineno, align='nearest'):
         """Scroll so that line ``lineno`` (0-based) is visible.
@@ -1050,13 +1060,39 @@ class Slider(WidgetBase):
         w.set_value_pos(Gtk.PositionType.BOTTOM)
         # NOTE: what the user sets is rounded to this many decimals
         w.set_digits(0 if dtype is int else 2)
-        self.set_tracking(track)
+        self._tracking = track
+        # the user is holding the mouse button (or touching the slider)
+        self._held = False
+        # there is a change that we haven't made the callback for
+        self._changed = False
         w.sconnect('value-changed', self._cb_redirect)
+        # NOTE: a gesture would be canceled by those of the slider
+        ctrl = Gtk.EventControllerLegacy()
+        ctrl.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        ctrl.connect('event', self._event_cb)
+        w.add_controller(ctrl)
 
         self.enable_callback('value-changed')
 
     def _cb_redirect(self, range):
+        if self._held and not self._tracking:
+            # wait until the user lets go of the slider
+            self._changed = True
+            return
         self.make_callback('value-changed', self.get_value())
+
+    def _event_cb(self, controller, event):
+        # NOTE: PyGObject passes `None` for `event`
+        kind = controller.get_current_event().get_event_type()
+        if kind in (Gdk.EventType.BUTTON_PRESS, Gdk.EventType.TOUCH_BEGIN):
+            self._held = True
+        elif kind in (Gdk.EventType.BUTTON_RELEASE, Gdk.EventType.TOUCH_END,
+                      Gdk.EventType.TOUCH_CANCEL, Gdk.EventType.GRAB_BROKEN):
+            self._held = False
+            if self._changed:
+                self._changed = False
+                self.make_callback('value-changed', self.get_value())
+        return False
 
     def get_value(self):
         val = self.widget.get_value()
@@ -1066,12 +1102,9 @@ class Slider(WidgetBase):
         self.widget.set_value(val)
 
     def set_tracking(self, tf):
-        if tf:
-            # self.widget.set_update_policy(Gtk.UPDATE_CONTINUOUS)
-            pass
-        else:
-            # self.widget.set_update_policy(Gtk.UPDATE_DISCONTINUOUS)
-            pass
+        """Set whether the callback is made while the user drags the slider
+        (`True`) or when the user lets go of it (`False`)."""
+        self._tracking = tf
 
     def set_limits(self, minval, maxval, incr_value=1):
         # NOTE: keeps the value, if it is within the limits
@@ -2173,10 +2206,15 @@ class Box(ContainerBase):
     def set_spacing(self, val):
         self.widget.set_spacing(val)
 
+    def _is_expanding(self, child):
+        # was set_expanding() called for our direction?
+        horizontal, vertical = getattr(child, '_expanding', (False, False))
+        return horizontal if self.orientation == 'horizontal' else vertical
+
     def insert_widget(self, idx, child, stretch=0):
         child_w = child.get_widget()
         # TODO: can this be made more accurate?
-        expand = (float(stretch) > 0)
+        expand = float(stretch) > 0 or self._is_expanding(child)
         if self.orientation == 'horizontal':
             child_w.set_hexpand(expand)
         else:
@@ -2195,7 +2233,7 @@ class Box(ContainerBase):
         child_w = child.get_widget()
         # TODO: can this be made more accurate?
         # old style was pack_start(child, expand_bool, fill_bool, padding_px_int)
-        expand = (float(stretch) > 0)
+        expand = float(stretch) > 0 or self._is_expanding(child)
         if self.orientation == 'horizontal':
             child_w.set_hexpand(expand)
         else:
@@ -2317,6 +2355,7 @@ class Frame(ContainerBase):
         self.remove_all()
         self.add_ref(child)
         self.widget.set_child(child.get_widget())
+        self.make_callback('widget-added', child)
 
     def set_text(self, text):
         w = self.get_widget()
@@ -2340,17 +2379,23 @@ class Expander(ContainerBase):
     def __init__(self, title=None, notoggle=False):
         super().__init__()
 
-        self.widget = Gtk.Expander()
-        self.widget.set_label(title)
-        # NOTE: "activate" comes before the change
-        self.widget.connect("notify::expanded", self._cb_redirect)
-        # NOTE: currently no support for notoggle
+        self._notoggle = notoggle
+        if notoggle:
+            # there is no title for the user to click
+            self.widget = Gtk.Revealer()
+            self.widget.set_transition_type(Gtk.RevealerTransitionType.NONE)
+            self.widget.connect("notify::reveal-child", self._cb_redirect)
+        else:
+            self.widget = Gtk.Expander()
+            self.widget.set_label(title)
+            # NOTE: "activate" comes before the change
+            self.widget.connect("notify::expanded", self._cb_redirect)
 
         for name in ('opened', 'closed'):
             self.enable_callback(name)
 
     def _cb_redirect(self, w, pspec):
-        if w.get_expanded():
+        if w.get_reveal_child() if self._notoggle else w.get_expanded():
             self.make_callback('opened')
         else:
             self.make_callback('closed')
@@ -2359,11 +2404,18 @@ class Expander(ContainerBase):
         self.remove_all()
         self.add_ref(child)
         self.widget.set_child(child.get_widget())
+        self.make_callback('widget-added', child)
 
     def expand(self, tf):
-        self.widget.set_expanded(tf)
+        """Show (or hide) the contents, which can also be set later."""
+        if self._notoggle:
+            self.widget.set_reveal_child(tf)
+        else:
+            self.widget.set_expanded(tf)
 
     def set_font(self, font, size=10):
+        if self._notoggle:
+            return
         if isinstance(font, str):
             font = self.get_font(font, size)
         # (on the title label only: the contents would inherit it)
@@ -2906,6 +2958,7 @@ class ScrollArea(ContainerBase):
         self.remove_all()
         self.add_ref(child)
         self.widget.set_child(child.get_widget())
+        self.make_callback('widget-added', child)
 
     def scroll_to_end(self, vertical=True, horizontal=False):
         if vertical:
@@ -3154,6 +3207,23 @@ class Splitter2(ContainerBase):
 
     def set_sizes(self, sizes):
         self.widget.set_sizes(sizes)
+
+
+class FixedLayout(ContainerBase):
+    """A container widget in which children can be placed at fixed
+    positions.
+    """
+    def __init__(self):
+        super().__init__()
+
+        self.widget = Gtk.Fixed()
+
+    def add_widget(self, child, x_px, y_px):
+        """Place `child` with its upper left corner at (`x_px`, `y_px`)."""
+        self.add_ref(child)
+        child_w = child.get_widget()
+        self.widget.put(child_w, x_px, y_px)
+        self.make_callback('widget-added', child)
 
 
 class GridBox(ContainerBase):
@@ -3823,6 +3893,7 @@ class TopLevel(TopLevelMixin, ContainerBase):
         self.add_ref(child)
         child_w = child.get_widget()
         self.widget.set_child(child_w)
+        self.make_callback('widget-added', child)
 
     def set_icon(self, iconpath):
         # NOTE: not guaranteed to work after the window is created because
@@ -3872,7 +3943,7 @@ class Application(Callback.Callbacks):
         # self.logger.debug("screen dimensions %dx%d" % (
         #     self.screen_wd, self.screen_ht))
 
-        app = Gtk.Application(application_id="ginga")
+        app = Gtk.Application()
         app.connect('activate', self.on_activate_cb)
         self._gtkapp = app
         self._gtkapp.connect('window-added', self._show_window)
@@ -3880,6 +3951,10 @@ class Application(Callback.Callbacks):
         self._activated = False
         self._pending = []
         self._periodic = []
+        # >0 while in process_events()
+        self._processing = 0
+        # periodic callbacks to continue with after that
+        self._postponed = []
         _app = self
 
         # NOTE: GObject.threads_init() used to be called here for
@@ -3916,7 +3991,19 @@ class Application(Callback.Callbacks):
                                           method=method))
 
     def process_events(self):
-        pass
+        """Handle the events that are waiting, e.g. to update the windows
+        while the program is busy."""
+        context = GLib.MainContext.default()
+        self._processing += 1
+        try:
+            while context.pending():
+                context.iteration(False)
+        finally:
+            self._processing -= 1
+            if self._processing == 0:
+                postponed, self._postponed = self._postponed, []
+                for bnch in postponed:
+                    GLib.idle_add(self._process_custom_events, bnch)
 
     def process_end(self):
         # stop the Gtk main loop (_gtkapp.run) so the application can exit
@@ -3928,7 +4015,12 @@ class Application(Callback.Callbacks):
         finally:
             #GLib.timeout_add(bnch.after_msec,
             #                 self._process_custom_events, bnch)
-            GLib.idle_add(self._process_custom_events, bnch)
+            if self._processing > 0:
+                # NOTE: otherwise there would always be an event waiting,
+                # and process_events() would never return
+                self._postponed.append(bnch)
+            else:
+                GLib.idle_add(self._process_custom_events, bnch)
 
     def _boot_periodic(self):
         for bnch in self._periodic:

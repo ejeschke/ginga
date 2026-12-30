@@ -25,3 +25,27 @@ def slider_digits(incr_value):
     """
     exponent = Decimal(repr(float(incr_value))).normalize().as_tuple().exponent
     return min(max(2, -exponent), 10)
+
+
+def check_scroll_pos(pos):
+    """Check a position to scroll to.
+
+    Parameters
+    ----------
+    pos : float
+        The position, from 0.0 (the start) to 1.0 (the end)
+
+    Returns
+    -------
+    pos : float
+        The same position
+
+    Raises
+    ------
+    ValueError
+        If the position is outside of these limits
+    """
+    pos = float(pos)
+    if not 0.0 <= pos <= 1.0:
+        raise ValueError(f"scroll position should be from 0.0 to 1.0: {pos}")
+    return pos

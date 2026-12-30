@@ -377,3 +377,218 @@ def test_viewer_scene_render_type_deprecated(app, caplog):
     viewer2 = CanvasView(logger=logger, render='widget')
     assert type(viewer.get_widget()) is type(viewer2.get_widget())
     assert not caplog.records
+
+
+def test_textarea_append_text(app):
+    w = Widgets.TextArea()
+    # exactly the text: no lines are started or left out
+    for text in ('a', 'b\n', 'c\n', '\n', 'd'):
+        w.append_text(text)
+    assert w.get_text() == 'ab\nc\n\nd'
+    w.set_text('one\n')
+    assert w.get_text() == 'one\n'
+
+
+def test_textarea_append_text_autoscroll(app):
+    w = Widgets.TextArea()
+    w.resize(200, 100)
+    w.show()
+    w.set_text('line\n' * 100)
+    QtGui.QApplication.processEvents()
+    vsb = w.get_widget().verticalScrollBar()
+    # (the margin of the document may be left)
+    assert vsb.value() >= vsb.maximum() - 5 > 100
+    w.set_scroll_pos(0.5)
+    pos = vsb.value()
+    assert pos == pytest.approx(vsb.maximum() / 2, abs=1)
+    w.append_text('more\n', autoscroll=False)
+    QtGui.QApplication.processEvents()
+    assert vsb.value() == pos
+    w.append_text('more\n')
+    QtGui.QApplication.processEvents()
+    assert vsb.value() >= vsb.maximum() - 5
+
+
+def test_textarea_limit(app):
+    w = Widgets.TextArea()
+    w.set_text('\n'.join('abcde'))
+    w.set_limit(3)
+    assert w.get_text() == 'c\nd\ne'
+    w.append_text('\nf')
+    assert w.get_text() == 'd\ne\nf'
+    w.set_limit(0)          # no limit
+    w.append_text('\ng\nh')
+    assert w.get_text() == 'd\ne\nf\ng\nh'
+
+
+def test_textarea_keeps_font(app):
+    w = Widgets.TextArea()
+
+    def heights():
+        doc = w.get_widget().document()
+        return {round(doc.documentLayout().blockBoundingRect(
+            doc.findBlockByNumber(i)).height())
+            for i in range(doc.blockCount())}
+
+    w.append_text('one\n')
+    w.append_text('two\n')
+    w.set_font('monospace', 10)
+    small = heights()
+    w.set_font('monospace', 23)     # also for the text that is there
+    big = heights()
+    assert len(small) == len(big) == 1 and min(big) > 1.5 * max(small)
+    w.clear()
+    w.append_text('three\nfour')
+    assert heights() == big
+    w.set_text('five')
+    assert heights() == big
+
+
+@pytest.mark.parametrize('cls', ['TextEntry', 'TextEntrySet'])
+def test_entry_length(app, cls):
+    w = getattr(Widgets, cls)()
+    entry = w.get_widget() if cls == 'TextEntry' else w.entry
+    widths = []
+    for num in (5, 20, 60):
+        w.set_length(num)
+        widths.append(entry.sizeHint().width())
+        # there is room for them
+        entry.resize(entry.sizeHint())
+        option = QtGui.QStyleOptionFrame()
+        entry.initStyleOption(option)
+        rect = entry.style().subElementRect(
+            QtGui.QStyle.SubElement.SE_LineEditContents, option, entry)
+        need = entry.fontMetrics().horizontalAdvance('0' * num)
+        assert need <= rect.width() <= need + 40
+    assert widths == sorted(set(widths))
+    # it doesn't limit the text
+    w.set_length(5)
+    w.set_text('0123456789')
+    assert w.get_text() == '0123456789'
+
+
+def test_slider_float(app):
+    calls = []
+    w = Widgets.Slider(dtype=float)
+    w.add_callback('value-changed', lambda w, val: calls.append(val))
+    w.set_limits(-1.0, 1.0, 0.1)
+    w.set_value(0.25)
+    assert w.get_value() == 0.25
+    assert calls == []              # only the user makes the callback
+    qw = w.get_widget()
+    w.set_value(0.2)
+    qw.triggerAction(QtGui.QSlider.SliderSingleStepAdd)
+    assert calls == [0.3] and w.get_value() == 0.3
+    qw.triggerAction(QtGui.QSlider.SliderToMaximum)
+    assert w.get_value() == 1.0
+    qw.triggerAction(QtGui.QSlider.SliderToMinimum)
+    assert w.get_value() == -1.0
+    calls.clear()
+
+    # keeps the value, if it is within the limits
+    w.set_value(0.5)
+    w.set_limits(0.0, 2.0, 0.01)
+    assert w.get_value() == 0.5
+    w.set_limits(0.0, 0.25, 0.1)
+    assert w.get_value() == 0.25
+    assert calls == []
+    # the last step is a shorter one
+    qw.triggerAction(QtGui.QSlider.SliderToMinimum)
+    for i in range(5):
+        qw.triggerAction(QtGui.QSlider.SliderSingleStepAdd)
+    assert calls == [0.0, 0.1, 0.2, 0.25]
+
+    # no change for int
+    w = Widgets.Slider()
+    w.set_limits(0, 10, 1)
+    w.set_value(3)
+    assert w.get_value() == 3 and type(w.get_value()) is int
+
+
+@pytest.mark.parametrize('notoggle', [False, True])
+def test_expander_program_opens(app, notoggle):
+    calls = []
+    w = Widgets.Expander("title", notoggle=notoggle)
+    for name in ('opened', 'closed'):
+        w.add_callback(name, lambda w, name=name: calls.append(name))
+    # also before it has contents, or is shown
+    for tf in (False, True, True, False, True):
+        w.expand(tf)
+    assert calls == ['opened', 'closed', 'opened']
+    child = Widgets.Label("one")
+    w.set_widget(child)
+    w.get_widget().show()
+    assert child.get_widget().isVisible()
+    calls.clear()
+    if notoggle:
+        w.expand(False)
+    else:
+        w.toggle.get_widget().click()       # once is enough
+    assert calls == ['closed']
+    assert not child.get_widget().isVisible()
+
+
+@pytest.mark.parametrize('name', ['HBox', 'VBox', 'GridBox', 'Splitter',
+                                  'TabWidget', 'StackWidget', 'MDIWidget',
+                                  'Toolbar', 'Frame', 'Expander',
+                                  'ScrollArea', 'TopLevel'])
+def test_container_callbacks(app, name):
+    """The same test is used with every toolkit."""
+    w = getattr(Widgets, name)()
+    one, two = Widgets.Label("one"), Widgets.Label("two")
+    calls = []
+    for cb_name in ('widget-added', 'widget-removed'):
+        w.add_callback(cb_name, lambda w, child, cb_name=cb_name:
+                       calls.append((cb_name, child)))
+
+    def check(*expected):
+        assert calls == [('widget-' + what, child)
+                         for what, child in expected]
+        calls.clear()
+
+    if hasattr(w, 'set_widget'):
+        w.set_widget(one)
+        check(('added', one))
+        w.set_widget(two)
+        check(('removed', one), ('added', two))
+        assert w.get_children() == [two]
+        w.remove(two)
+        check(('removed', two))
+        w.set_widget(one)
+        check(('added', one))
+        w.remove_all()
+        check(('removed', one))
+    else:
+        for col, child in enumerate((one, two)):
+            w.add_widget(child, *((0, col) if name == 'GridBox' else ()))
+            check(('added', child))
+        w.remove(one)
+        check(('removed', one))
+        if hasattr(w, 'insert_widget'):
+            w.insert_widget(0, one)
+        else:
+            w.add_widget(one, *((0, 0) if name == 'GridBox' else ()))
+        check(('added', one))
+        children = list(w.get_children())
+        assert len(children) == 2
+        w.remove_all()
+        check(*[('removed', child) for child in children])
+    assert w.num_children() == 0
+
+
+@pytest.mark.parametrize('klass', [Widgets.TextArea, Widgets.TextSource])
+def test_set_scroll_pos(app, klass):
+    w = klass()
+    w.resize(200, 100)
+    w.get_widget().show()
+    w.set_text('line\n' * 100)
+    QtGui.QApplication.processEvents()
+    vsb = w.tw.verticalScrollBar()
+    assert vsb.maximum() > 50
+    for pos in (0.5, 1, 0, 1.0, 0.0):
+        w.set_scroll_pos(pos)
+        assert vsb.value() == pytest.approx(pos * vsb.maximum(), abs=1)
+    for pos in (-1, 1.01, 5, float('nan')):
+        with pytest.raises(ValueError):
+            w.set_scroll_pos(pos)
+    assert vsb.value() == 0

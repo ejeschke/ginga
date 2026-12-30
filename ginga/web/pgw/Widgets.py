@@ -25,6 +25,7 @@ except ImportError:
 from ginga.misc.Callback import Callbacks
 from ginga.gw import tab_dnd
 from ginga.gw.tab_dnd import TabDnDMixin
+from ginga.gw.widget_helpers import check_scroll_pos
 from ginga import colors
 from ginga.misc import Bunch, Settings
 from ginga.web.pgw import PgHelp
@@ -158,6 +159,10 @@ class WidgetMixin(CallbackMixin):
         # delete() => destroy() in pgwidgets
         self.destroy()
 
+    def get_font(self, font_family, point_size):
+        """Get a font that can be given to `set_font()`."""
+        return PgHelp.get_font(font_family, point_size)
+
     def set_font(self, font, size=10):
         # The pgwidgets-js ``set_font`` is positional —
         # ``set_font(family, size, weight, style)`` setting the
@@ -227,7 +232,9 @@ class ContainerWidgetMixin(WidgetMixin):
 
     def remove_all(self, delete=False):
         super().remove_all(destroy=delete)
-        self.children = []
+        children, self.children = self.children, []
+        for child in children:
+            self._make_callback('widget-removed', child)
 
     def set_tab_title(self, child, title):
         """Set the title of `child` (e.g. on its tab, or its MDI window)."""
@@ -243,8 +250,11 @@ class SingleChildMixin(ContainerWidgetMixin):
     """For the containers that have one child, set with set_widget()."""
 
     def set_widget(self, child, *args, **kwargs):
-        self.children = [child]
+        # (this replaces the current child, if there is one)
+        replaced, self.children = self.children, [child]
         res = super().set_widget(child, *args, **kwargs)
+        for old_child in replaced:
+            self._make_callback('widget-removed', old_child)
         self._make_callback('widget-added', child)
         return res
 
@@ -562,6 +572,11 @@ class TextArea(WidgetMixin, PGW.TextArea):
         if autoscroll:
             super().set_scroll_position(0.0, 1.0)
 
+    def set_scroll_pos(self, pos):
+        """Scroll vertically to `pos`, from 0.0 (the start) to 1.0 (the
+        end)."""
+        self.set_scroll_position(0.0, check_scroll_pos(pos))
+
 
 class TextSource(WidgetMixin, PGW.TextSource):
     """Ginga wrapper over the pgwidgets TextSource.  The pgwidgets side is
@@ -627,16 +642,18 @@ class TextSource(WidgetMixin, PGW.TextSource):
         pass
 
     def set_font(self, font, size=10):
-        family = font if isinstance(font, str) else getattr(font, 'family',
-                                                            str(font))
+        if isinstance(font, dict):
+            # <-- from get_font()
+            family, size = font['family'], font['size']
+        else:
+            family = font if isinstance(font, str) else getattr(
+                font, 'family', str(font))
         return PGW.TextSource.set_font(self, family, size)
 
     def set_scroll_pos(self, pos):
-        # pos is a vertical fraction (0..1); pgwidgets takes (h_pct, v_pct)
-        try:
-            self.set_scroll_position(0.0, float(pos))
-        except (TypeError, ValueError):
-            pass
+        """Scroll vertically to `pos`, from 0.0 (the start) to 1.0 (the
+        end)."""
+        self.set_scroll_position(0.0, check_scroll_pos(pos))
 
     def show_line_numbers(self, tf):
         return self.set_line_numbers(tf)
@@ -806,8 +823,9 @@ class Slider(WidgetMixin, PGW.Slider):
 
 
 class Dial(WidgetMixin, PGW.Dial):
-    def __init__(self, *args, dtype=int, **kwargs):
+    def __init__(self, *args, dtype=float, **kwargs):
         WidgetMixin.__init__(self)
+        self._dtype = dtype
         _dtype = 'float' if dtype is float else 'int'
         # start at the minimum, as in the other widget sets
         kwargs.setdefault('value', kwargs.get('min', 0))
@@ -818,7 +836,11 @@ class Dial(WidgetMixin, PGW.Dial):
         self._enable_callback('value-changed')
 
     def _cb_redirect(self, value):
-        self._make_callback('value-changed', value)
+        self._make_callback('value-changed', self._dtype(value))
+
+    def get_value(self):
+        # NOTE: the browser sends e.g. 2.0 as 2
+        return self._dtype(super().get_value())
 
     def set_limits(self, minval, maxval, incr_value=1):
         PGW.Dial.set_limits(self, minval, maxval, incr_value)
@@ -2015,12 +2037,35 @@ class MDIWidget(ContainerWidgetMixin, PGW.MDIWidget):
 
         self.true_mdi = True
         self.icon_data_uri = PgHelp.get_icon(app_icon_path, size=(16, 16))
+        # the subwindows of our children
+        self._subwins = {}
+
+        self.on('page-close', self._page_close_cb)
+        self._enable_callback('page-close')
+
+    def _page_close_cb(self, child):
+        subwin = self._subwins.get(child)
+        if subwin is not None:
+            subwin.close()
 
     def add_widget(self, child, title=''):
+        """Add `child` in a subwindow, which is returned."""
+        subwin = MDIWindow(self, child)
+        self._subwins[child] = subwin
+        child.extdata.tab_title = title
         # pgwidgets' add_widget takes (child, options); pack the title
         # and window icon into the options object it expects
-        return super().add_widget(child, dict(title=title,
-                                              icon_url=self.icon_data_uri))
+        super().add_widget(child, dict(title=title,
+                                       icon_url=self.icon_data_uri))
+        return subwin
+
+    def remove(self, child, delete=False):
+        self._subwins.pop(child, None)
+        super().remove(child, delete=delete)
+
+    def remove_all(self, delete=False):
+        self._subwins.clear()
+        super().remove_all(delete=delete)
 
     def tile_panes(self):
         super().tile_windows()
@@ -2029,13 +2074,92 @@ class MDIWidget(ContainerWidgetMixin, PGW.MDIWidget):
         super().cascade_windows()
 
 
-# class MDISubWindow(ContainerWidgetMixin, PGW.MDISubWindow):
-#     def __init__(self, *args, **kwargs):
-#         ContainerWidgetMixin.__init__(self)
-#         PGW.MDISubWindow.__init__(self, *get_args(args), **kwargs)
+class MDIWindow(CallbackMixin):
+    """A subwindow of an `MDIWidget`.
 
-#     def move(self, x, y):
-#         super().set_position(x, y)
+    NOTE: this is not meant to be instantiated except *inside* of the
+    MDIWidget implementation.
+
+    The subwindow in the browser is replaced by another one if the page is
+    reloaded, so this doesn't refer to it: it asks the MDIWidget for what it
+    does to the subwindow of `child`.
+    """
+
+    def __init__(self, parent, child):
+        CallbackMixin.__init__(self)
+        self.parent = parent
+        self.child = child
+        self.extdata = Bunch.Bunch()
+
+        self.enable_callback('close')
+
+    def get_app(self):
+        return _app
+
+    def get_widget(self):
+        return self
+
+    def get_pos(self):
+        # (None if there is no browser)
+        pos = self.parent.get_child_position(self.child)
+        return (None, None) if pos is None else tuple(pos)
+
+    def get_size(self):
+        size = self.parent.get_child_size(self.child)
+        return (10, 10) if size is None else tuple(size)
+
+    def move(self, x, y):
+        self.parent.move_child(self.child, x, y)
+
+    def resize(self, wd, ht):
+        self.parent.resize_child(self.child, wd, ht)
+
+    def raise_(self):
+        idx = self.parent.index_of(self.child)
+        if idx >= 0:
+            self.parent.set_index(idx)
+
+    def lower(self):
+        self.parent.lower_child(self.child)
+
+    def focus(self):
+        self.raise_()
+        self.child.focus()
+
+    def maximize(self):
+        self.parent.set_child_state(self.child, 'maximized')
+
+    def unmaximize(self):
+        if self.is_maximized():
+            self.parent.set_child_state(self.child, 'normal')
+
+    def is_maximized(self):
+        return self.parent.get_child_state(self.child) == 'maximized'
+
+    def fullscreen(self):
+        raise WidgetError("this call not available for MDIWindow")
+
+    def unfullscreen(self):
+        raise WidgetError("this call not available for MDIWindow")
+
+    def is_fullscreen(self):
+        raise WidgetError("this call not available for MDIWindow")
+
+    def iconify(self):
+        self.parent.set_child_state(self.child, 'minimized')
+
+    def uniconify(self):
+        if self.parent.get_child_state(self.child) == 'minimized':
+            self.parent.set_child_state(self.child, 'normal')
+
+    def set_title(self, title):
+        self.parent.set_tab_title(self.child, title)
+
+    def close(self):
+        """Ask to close the subwindow: this makes the 'close' callback, and
+        'page-close' of the MDIWidget, as when the user closes it."""
+        self.make_callback('close')
+        self.parent.make_callback('page-close', self.child)
 
 
 class ScrollArea(SingleChildMixin, PGW.ScrollArea):
@@ -2243,10 +2367,11 @@ class Page(SingleChildMixin, PGW.Page):
         PGW.Page.__init__(self, *get_args(args), **kwargs)
 
 
-class TopLevel(SingleChildMixin, PGW.TopLevel):
-    def __init__(self, *args, **kwargs):
-        SingleChildMixin.__init__(self)
-        PGW.TopLevel.__init__(self, *get_args(args), **kwargs)
+class WindowMixin:
+    """The state and position of a window on the web page."""
+
+    # the state to go back to from being an icon
+    _uniconified_state = 'normal'
 
     def move(self, x, y):
         # move() => set_position() in pgwidgets
@@ -2273,8 +2398,37 @@ class TopLevel(SingleChildMixin, PGW.TopLevel):
     def is_fullscreen(self):
         return self.get_window_state() == 'fullscreen'
 
+    def iconify(self):
+        """Minimize the window to the bottom of the web page."""
+        state = self.get_window_state()
+        if state != 'minimized':
+            self._uniconified_state = state
+            self.set_window_state('minimized')
 
-class Dialog(ContainerWidgetMixin, PGW.Dialog):
+    def uniconify(self):
+        """Give the window the state that it had before `iconify()`."""
+        if self.get_window_state() == 'minimized':
+            self.set_window_state(self._uniconified_state)
+
+
+class TopLevel(WindowMixin, SingleChildMixin, PGW.TopLevel):
+    def __init__(self, *args, **kwargs):
+        SingleChildMixin.__init__(self)
+        PGW.TopLevel.__init__(self, *get_args(args), **kwargs)
+
+        self.on('close', self._close_cb)
+        self._enable_callback('close')
+
+    def _close_cb(self, *args):
+        self.close()
+
+    def close(self):
+        """Ask to close the window: this makes the 'close' callback, as when
+        the user closes it."""
+        self._make_callback('close')
+
+
+class Dialog(WindowMixin, ContainerWidgetMixin, PGW.Dialog):
     def __init__(self, *args, parent=None, flags=None, **kwargs):
         # `parent` and `flags` are accepted for API parity with the qt/gtk
         # backends but are not needed here: a browser Dialog is a DOM overlay
@@ -2282,6 +2436,21 @@ class Dialog(ContainerWidgetMixin, PGW.Dialog):
         # window stacking to manage (cf. DIALOG_FLAGS_ONTOP).
         ContainerWidgetMixin.__init__(self)
         PGW.Dialog.__init__(self, *get_args(args), **kwargs)
+        self._autoclose = kwargs.get('autoclose', False)
+
+        self.on('close', self._close_cb)
+        self._enable_callback('close')
+
+    def _close_cb(self, *args):
+        # (if `autoclose` was given, the browser has hidden it)
+        self._make_callback('close')
+
+    def close(self):
+        """Ask to close the dialog: this makes the 'close' callback, as when
+        the user closes it."""
+        if self._autoclose:
+            self.hide()
+        self._make_callback('close')
 
     def get_content_area(self):
         # NOTE: this is a bit of a hack--get_content_area is not directly

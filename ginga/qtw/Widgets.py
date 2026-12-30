@@ -5,6 +5,7 @@
 # Please see the file LICENSE.txt for details.
 #
 import contextlib
+import math
 import threading
 import os.path
 import pathlib
@@ -32,7 +33,8 @@ _TREE_CHECK_ROLE = 0x0100 + 3
 from ginga.misc import Callback, Bunch, Settings, LineHistory
 from ginga.util.paths import icondir, app_icon_path
 from ginga.fonts import font_asst
-from ginga.gw.widget_helpers import DIALOG_FLAGS_ONTOP
+from ginga.gw.widget_helpers import (DIALOG_FLAGS_ONTOP, check_scroll_pos,
+                                     slider_digits)
 from ginga.gw import tab_dnd
 from ginga.gw.mdi import MDI_BACKGROUND
 from ginga.gw.tab_dnd import TabDnDMixin
@@ -273,7 +275,7 @@ class TextEntry(WidgetBase):
     def __init__(self, text='', editable=True):
         super(TextEntry, self).__init__()
 
-        self.widget = QtGui.QLineEdit()
+        self.widget = QtHelp.LineEdit()
         self.widget.setText(text)
         self.widget.setReadOnly(not editable)
         self.widget.returnPressed.connect(self._cb_redirect)
@@ -318,10 +320,8 @@ class TextEntry(WidgetBase):
         self.widget.setFont(font)
 
     def set_length(self, numchars):
-        # this is only supposed to set the visible length (but Qt doesn't
-        # really have a good way to do that)
-        # self.widget.setMaxLength(numchars)
-        pass
+        # this only sets the visible length of the widget
+        self.widget.set_visible_length(numchars)
 
 
 class TextEntrySet(WidgetBase):
@@ -329,7 +329,7 @@ class TextEntrySet(WidgetBase):
         super(TextEntrySet, self).__init__()
 
         self.widget = QtHelp.HBox()
-        self.entry = QtGui.QLineEdit()
+        self.entry = QtHelp.LineEdit()
         self.entry.setText(text)
         self.entry.setReadOnly(not editable)
         layout = self.widget.layout()
@@ -359,10 +359,8 @@ class TextEntrySet(WidgetBase):
         self.widget.setFont(font)
 
     def set_length(self, numchars):
-        # this is only supposed to set the visible length (but Qt doesn't
-        # really have a good way to do that)
-        # self.widget.setMaxLength(numchars)
-        pass
+        # this only sets the visible length of the entry
+        self.entry.set_visible_length(numchars)
 
     def set_enabled(self, tf):
         super(TextEntrySet, self).set_enabled(tf)
@@ -384,9 +382,10 @@ class TextArea(WidgetBase):
         self.widget = tw
 
     def append_text(self, text, autoscroll=True):
-        if text.endswith('\n'):
-            text = text[:-1]
-        self.tw.append(text)
+        # NOTE: QTextEdit.append() would always start a new line
+        cursor = QTextCursor(self.tw.document())
+        cursor.movePosition(QTextCursor.End)
+        cursor.insertText(text, self.tw.currentCharFormat())
         if not autoscroll:
             return
 
@@ -408,13 +407,14 @@ class TextArea(WidgetBase):
         self.tw.setReadOnly(not tf)
 
     def set_limit(self, numlines):
-        # self.tw.setMaximumBlockCount(numlines)
-        pass
+        # NOTE: 0 means no limit, as in the other backends
+        self.tw.document().setMaximumBlockCount(max(0, numlines))
 
     def set_font(self, font, size=10):
         if not isinstance(font, QFont):
             font = self.get_font(font, size)
-        self.tw.setCurrentFont(font)
+        # NOTE: setCurrentFont() would be lost after clear()
+        self.tw.setFont(font)
 
     def set_wrap(self, kind):
         if isinstance(kind, bool):
@@ -431,11 +431,11 @@ class TextArea(WidgetBase):
                 self.tw.setWordWrapMode(QTextOption.WrapAtWordBoundaryOrAnywhere)
 
     def set_scroll_pos(self, pos):
+        """Scroll vertically to `pos`, from 0.0 (the start) to 1.0 (the
+        end)."""
+        pos = check_scroll_pos(pos)
         vsb = self.tw.verticalScrollBar()
-        if pos == -1:
-            vsb.setValue(vsb.maximum())
-        else:
-            vsb.setValue(pos)
+        vsb.setValue(round(pos * vsb.maximum()))
 
     def scroll_to_lineno(self, lineno, align='nearest'):
         """Scroll so that line ``lineno`` (0-based) is visible.
@@ -1061,10 +1061,28 @@ class SpinBox(WidgetBase):
 
 
 class Slider(WidgetBase):
+    """A slider to choose a number between two limits.
+
+    Parameters
+    ----------
+    orientation : str
+        'horizontal' or 'vertical'
+    dtype : type
+        `int` or `float`: the type of the values
+    track : bool
+        If `True` the callback is made while the user drags the slider,
+        otherwise when the user lets go of it
+    """
     def __init__(self, orientation='horizontal', dtype=int, track=False):
         super(Slider, self).__init__()
 
-        # NOTE: parameter dtype is ignored for now for Qt
+        self.dtype = dtype
+        # NOTE: a QSlider has only integers: for float values, it has the
+        # number of steps from the minimum
+        self._minval, self._maxval, self._incr = 0.0, 99.0, 1.0
+        # the exact value, which can be between two steps if it was set by
+        # the program
+        self._value = 0.0
 
         if orientation == 'horizontal':
             w = QtGui.QSlider(QtCore.Qt.Horizontal)
@@ -1082,14 +1100,28 @@ class Slider(WidgetBase):
         self.enable_callback('value-changed')
 
     def _cb_redirect(self, val):
+        if self.dtype is float:
+            val = min(self._minval + val * self._incr, self._maxval)
+            # (no 0.30000000000000004)
+            self._value = val = round(val, slider_digits(self._incr))
         self.make_callback('value-changed', val)
 
+    def _set_float(self, val):
+        # NOTE: signals should be blocked
+        self._value = min(max(float(val), self._minval), self._maxval)
+        self.widget.setValue(round((self._value - self._minval) / self._incr))
+
     def get_value(self):
+        if self.dtype is float:
+            return self._value
         return self.widget.value()
 
     def set_value(self, val):
         self.widget.blockSignals(True)
-        self.widget.setValue(val)
+        if self.dtype is float:
+            self._set_float(val)
+        else:
+            self.widget.setValue(val)
         self.widget.blockSignals(False)
 
     def set_tracking(self, tf):
@@ -1099,8 +1131,17 @@ class Slider(WidgetBase):
         # NOTE: this changes a value that is outside of the limits; as with
         # set_value(), only the user makes the callback
         self.widget.blockSignals(True)
-        self.widget.setRange(minval, maxval)
-        self.widget.setSingleStep(incr_value)
+        if self.dtype is float:
+            self._minval, self._maxval = float(minval), float(maxval)
+            self._incr = float(incr_value)
+            # (the last step can be a shorter one)
+            num_steps = (self._maxval - self._minval) / self._incr
+            self.widget.setRange(0, math.ceil(round(num_steps, 6)))
+            self.widget.setSingleStep(1)
+            self._set_float(self._value)
+        else:
+            self.widget.setRange(minval, maxval)
+            self.widget.setSingleStep(incr_value)
         self.widget.blockSignals(False)
 
 
@@ -3048,6 +3089,7 @@ class Frame(ContainerBase):
         self.remove_all()
         self.add_ref(child)
         self.widget.layout().addWidget(child.get_widget(), stretch=stretch)
+        self.make_callback('widget-added', child)
 
     def set_text(self, text):
         if self.label is None:
@@ -3102,6 +3144,7 @@ class Expander(ContainerBase):
         vbox.setSpacing(0)
         self.layout = vbox
 
+        self._expanded = False
         self.toggle = None
         if not notoggle:
             toggle = ToggleButton(title)
@@ -3118,34 +3161,28 @@ class Expander(ContainerBase):
             self.enable_callback(name)
 
     def set_widget(self, child, stretch=1):
-        # stay open, if we are
-        is_open = any(not old.get_widget().isHidden()
-                      for old in self.get_children())
         self.remove_all()
         self.add_ref(child)
         child_w = child.get_widget()
         self.widget.layout().addWidget(child_w, stretch=stretch)
-        child_w.setVisible(is_open)
+        # stay open, if we are
+        child_w.setVisible(self._expanded)
+        self.make_callback('widget-added', child)
 
     def expand(self, tf):
-        child = self.get_children()[0]
-        child_w = child.get_widget()
-        if tf:
-            if child_w.isVisible():
-                # child already open
-                return
-            if self.toggle is not None:
-                self.toggle.get_widget().setIcon(Expander.d_arrow)
-            child_w.setVisible(True)
-            self.make_callback('opened')
-        else:
-            if not child_w.isVisible():
-                # child already closed
-                return
-            if self.toggle is not None:
-                self.toggle.get_widget().setIcon(Expander.r_arrow)
-            child_w.setVisible(False)
-            self.make_callback('closed')
+        """Show (or hide) the contents, which can also be set later."""
+        tf = bool(tf)
+        if tf == self._expanded:
+            return
+        self._expanded = tf
+        if self.toggle is not None:
+            # NOTE: or else the user would have to click twice
+            self.toggle.set_state(tf)
+            self.toggle.get_widget().setIcon(Expander.d_arrow if tf
+                                             else Expander.r_arrow)
+        for child in self.get_children():
+            child.get_widget().setVisible(tf)
+        self.make_callback('opened' if tf else 'closed')
 
     def _toggle_widget(self, w, tf):
         self.expand(tf)
@@ -3631,6 +3668,7 @@ class ScrollArea(ContainerBase):
         self.remove_all()
         self.add_ref(child)
         self.widget.setWidget(child.get_widget())
+        self.make_callback('widget-added', child)
 
     def _remove(self, childw, delete=False):
         # NOTE: otherwise, the scroll area deletes it
@@ -4391,6 +4429,7 @@ class TopLevel(TopLevelMixin, ContainerBase):
         self.add_ref(child)
         child_w = child.get_widget()
         self.widget.layout().addWidget(child_w)
+        self.make_callback('widget-added', child)
 
     def set_icon(self, iconpath):
         # NOTE: not guaranteed to work after the window is created because

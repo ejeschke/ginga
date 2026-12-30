@@ -148,7 +148,8 @@ class Log(GingaPlugin.GlobalPlugin):
         return True
 
     def start(self):
-        self.tw.set_text('\n'.join(self._lines))
+        # NOTE: each line needs its newline, as the next one is appended
+        self.tw.set_text(''.join(line + '\n' for line in self._lines))
         self._lines.clear()
 
     def stop(self):

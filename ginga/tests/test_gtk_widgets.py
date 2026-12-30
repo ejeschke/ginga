@@ -8,6 +8,7 @@ skipped when gi or a display is missing.
 
 import importlib
 import itertools
+import logging
 import os
 import subprocess
 import sys
@@ -1877,3 +1878,358 @@ def test_native_dialog_close(app, name):
     assert calls == []
     dialog._done_cb(NativeDialog(Gtk.DialogError.DISMISSED), None, *args)
     assert calls == [dialog]
+
+
+@pytest.mark.parametrize('cls', ['TextEntry', 'TextEntrySet'])
+def test_entry_length(app, cls):
+    w = getattr(Widgets, cls)()
+    entry = w.get_widget() if cls == 'TextEntry' else w.entry
+    w.set_length(12)
+    assert entry.get_width_chars() == 12
+    w.set_text('x' * 20)            # it doesn't limit the text
+    assert w.get_text() == 'x' * 20
+
+
+@pytest.mark.parametrize('how', ['argument', 'method'])
+def test_slider_tracking(app, calls, how):
+    def press(w, down):
+        if is_gtk4:
+            class Controller:
+                def get_current_event(self):
+                    return self
+
+                def get_event_type(self):
+                    return (Gdk.EventType.BUTTON_PRESS if down
+                            else Gdk.EventType.BUTTON_RELEASE)
+            w._event_cb(Controller(), None)
+        else:
+            event = Gdk.Event.new(Gdk.EventType.BUTTON_PRESS if down
+                                  else Gdk.EventType.BUTTON_RELEASE)
+            w.get_widget().emit('event', event)
+
+    def make(track):
+        if how == 'argument':
+            w = Widgets.Slider(track=track)
+        else:
+            w = Widgets.Slider(track=not track)
+            w.set_tracking(track)
+        w.set_limits(0, 10, 1)
+        w.add_callback('value-changed', lambda w, val: calls.append(val))
+        return w
+
+    def move(w, val):
+        w.get_widget().emit('change-value', Gtk.ScrollType.JUMP, val)
+
+    w = make(False)
+    press(w, True)
+    move(w, 3)
+    move(w, 5)
+    assert calls == []
+    press(w, False)
+    assert calls == [5]
+    press(w, True)                  # nothing has changed
+    press(w, False)
+    assert calls == [5]
+    move(w, 6)                      # e.g. with the keyboard
+    assert calls == [5, 6]
+    press(w, True)
+    w.set_value(2)                  # the program makes no callback
+    press(w, False)
+    assert calls == [5, 6]
+
+    calls.clear()
+    w = make(True)
+    press(w, True)
+    move(w, 3)
+    move(w, 5)
+    assert calls == [3, 5]
+    press(w, False)
+    assert calls == [3, 5]
+
+
+def test_set_expanding(app):
+    box = Widgets.VBox()
+    one, two = Widgets.Label("one"), Widgets.Label("two")
+    two.set_expanding(vertical=True)
+    box.add_widget(one, stretch=0)
+    box.add_widget(two, stretch=0)
+    top = _show(app, box)
+    try:
+        ht1, ht2 = [w.get_widget().get_height() if is_gtk4 else
+                    w.get_widget().get_allocated_height()
+                    for w in (one, two)]
+        assert ht2 > 2 * ht1
+    finally:
+        top.delete()
+    # `False` leaves it as it is
+    two.set_expanding(horizontal=True)
+    assert two.get_widget().get_vexpand()
+    assert two.get_widget().get_hexpand()
+
+
+def test_fixed_layout(app, calls):
+    w = Widgets.FixedLayout()
+    w.add_callback('widget-added', lambda w, child: calls.append(child))
+    one, two = Widgets.Button("one"), Widgets.Button("two")
+    w.add_widget(one, 10, 20)
+    top = _show(app, w)
+    try:
+        w.add_widget(two, 50, 70)   # also if it is shown
+        _settle()
+        assert calls == w.get_children() == [one, two]
+        for child, pos in ((one, (10, 20)), (two, (50, 70))):
+            child_w = child.get_widget()
+            assert child_w.get_mapped()
+            if is_gtk4:
+                found, rect = child_w.compute_bounds(w.get_widget())
+                assert (rect.get_x(), rect.get_y()) == pos
+            else:
+                assert child_w.translate_coordinates(
+                    w.get_widget(), 0, 0) == pos
+        w.remove(one)
+        assert w.get_children() == [two]
+        assert not _is_inside(one, w)
+    finally:
+        top.delete()
+
+
+def test_dialog_window_methods(app, calls):
+    w = Widgets.Dialog(title="one", buttons=[("OK", 1)])
+    w.add_callback('close', lambda w: calls.append('close'))
+    w.set_title("two")
+    assert w.get_widget().get_title() == "two"
+    w.raise_()                      # does nothing before it is shown
+    w.show()
+    _settle()
+    w.raise_()
+    w.close()
+    assert calls == ['close']
+    w.delete()
+    _settle()
+
+
+def test_process_events(app, calls):
+    GLib.idle_add(lambda: calls.append('idle') and False)
+    app.process_events()
+    assert calls == ['idle']
+
+
+@needs_gtk4
+def test_process_events_periodic(app):
+    # these are always waiting, but that shouldn't keep us from returning
+    counts = [0, 0]
+    done = []
+
+    def periodic(i):
+        counts[i] += 1
+        app.process_events()
+        if len(done) > 0:
+            raise RuntimeError("stop")
+
+    bnchs = [Widgets.Bunch.Bunch(method=lambda i=i: periodic(i))
+             for i in range(2)]
+    ids = [GLib.idle_add(app._process_custom_events, b) for b in bnchs]
+    assert len(ids) == 2
+    app.process_events()
+    before = list(counts)
+    assert min(before) >= 1
+    _settle(0.1)
+    # and they continue after that
+    assert min(counts) > max(before)
+    for bnch in bnchs:
+        bnch.method = lambda: None
+    app._process_custom_events = lambda bnch: None
+
+
+@needs_gtk4
+def test_application_no_warnings():
+    code = ("from ginga.gtk4w import Widgets; "
+            "app = Widgets.Application(); app.process_events()")
+    proc = subprocess.run([sys.executable, '-c', code], capture_output=True,
+                          text=True, timeout=60)
+    assert proc.returncode == 0
+    assert 'g_application' not in proc.stderr
+
+
+@pytest.mark.parametrize('notoggle', [False, True])
+def test_expander_program_opens(app, notoggle):
+    calls = []
+    w = Widgets.Expander("title", notoggle=notoggle)
+    for name in ('opened', 'closed'):
+        w.add_callback(name, lambda w, name=name: calls.append(name))
+    # also before it has contents, or is shown
+    for tf in (False, True, True, False, True):
+        w.expand(tf)
+    assert calls == ['opened', 'closed', 'opened']
+    child = Widgets.Label("one")
+    w.set_widget(child)
+    top = _show(app, w)
+    try:
+        assert child.get_widget().get_mapped()
+        calls.clear()
+        if notoggle:
+            assert not w.get_widget().activate()    # nothing to click
+            _settle()
+            assert calls == []
+            w.expand(False)
+        else:
+            # once is enough
+            toggle = w.get_widget() if is_gtk4 else w.toggle.get_widget()
+            toggle.activate()
+        _settle(0.5)
+        assert calls == ['closed']
+        assert not child.get_widget().get_mapped()
+    finally:
+        top.delete()
+
+
+@pytest.mark.skipif(is_gtk4, reason="gtk3 only")
+def test_tableview_column_editable_by_key(app):
+    w = Widgets.TableView(columns=[('A', 'a'), ('B', 'b')])
+    w.append_row(dict(a='1', b='2'))
+    w.set_column_editable('b', True)
+    assert w._editable_cols == {1}
+    w.set_column_editable('b', False)
+    w.set_column_editable(0, True)
+    assert w._editable_cols == {0}
+    with pytest.raises(ValueError):
+        w.set_column_editable('c', True)
+
+
+@needs_gtk4
+def test_entry_history(app):
+    w = Widgets.TextEntry()
+    for text in ('one', 'two'):
+        w.set_text(text)
+        w.get_widget().emit('activate')
+    w.set_text('')
+    ctrl = [c for c in w.get_widget().observe_controllers()
+            if isinstance(c, Gtk.EventControllerKey) and
+            c.get_propagation_phase() == Gtk.PropagationPhase.CAPTURE][0]
+
+    def press(key):
+        return ctrl.emit('key-pressed', key, 0, Gdk.ModifierType(0))
+
+    shown = []
+    for key in (Gdk.KEY_Up, Gdk.KEY_Up, Gdk.KEY_Up, Gdk.KEY_Down):
+        assert press(key)
+        shown.append(w.get_text())
+    assert shown == ['two', 'one', 'one', 'two']
+    assert not press(Gdk.KEY_a)
+
+
+@pytest.mark.skipif(is_gtk4, reason="gtk3 only")
+def test_expander_title_stays_left(app):
+    w = Widgets.Expander("title")
+    w.set_widget(Widgets.Label("one"))
+    for tf in (False, True, False):
+        w.expand(tf)
+        inner = w.toggle.get_widget().get_child()
+        assert inner.get_halign() == Gtk.Align.START
+
+
+@pytest.mark.skipif(is_gtk4, reason="gtk3 only")
+@pytest.mark.parametrize('display, expected', [('GdkX11Display', 1),
+                                               ('GdkWaylandDisplay', 0)])
+def test_viewer_process_updates(display, expected):
+    from ginga.gtk3w.ImageViewGtk import ImageViewGtk
+
+    class Window:
+        count = 0
+
+        def get_display(self):
+            return type(display, (), {})()
+
+        def process_updates(self, tf):
+            self.count += 1
+
+    class Stub:
+        logger = logging.getLogger('test')
+        wtype = 'widget'
+        surface = object()
+        win = Window()
+
+        class renderer:
+            dims = (10, 10)
+
+        class imgwin:
+            queue_draw_area = staticmethod(lambda *args: None)
+
+        def _renderer_to_surface(self):
+            pass
+
+        def get_window_size(self):
+            return (10, 10)
+
+    stub = Stub()
+    stub.imgwin.get_window = lambda: stub.win
+    ImageViewGtk.update_widget(stub)
+    assert stub.win.count == expected
+
+
+@pytest.mark.parametrize('name', ['HBox', 'VBox', 'GridBox', 'Splitter',
+                                  'TabWidget', 'StackWidget', 'MDIWidget',
+                                  'Toolbar', 'Frame', 'Expander',
+                                  'ScrollArea', 'TopLevel'])
+def test_container_callbacks(app, name):
+    """The same test is used with every toolkit."""
+    w = getattr(Widgets, name)()
+    one, two = Widgets.Label("one"), Widgets.Label("two")
+    calls = []
+    for cb_name in ('widget-added', 'widget-removed'):
+        w.add_callback(cb_name, lambda w, child, cb_name=cb_name:
+                       calls.append((cb_name, child)))
+
+    def check(*expected):
+        assert calls == [('widget-' + what, child)
+                         for what, child in expected]
+        calls.clear()
+
+    if hasattr(w, 'set_widget'):
+        w.set_widget(one)
+        check(('added', one))
+        w.set_widget(two)
+        check(('removed', one), ('added', two))
+        assert w.get_children() == [two]
+        w.remove(two)
+        check(('removed', two))
+        w.set_widget(one)
+        check(('added', one))
+        w.remove_all()
+        check(('removed', one))
+    else:
+        for col, child in enumerate((one, two)):
+            w.add_widget(child, *((0, col) if name == 'GridBox' else ()))
+            check(('added', child))
+        w.remove(one)
+        check(('removed', one))
+        if hasattr(w, 'insert_widget'):
+            w.insert_widget(0, one)
+        else:
+            w.add_widget(one, *((0, 0) if name == 'GridBox' else ()))
+        check(('added', one))
+        children = list(w.get_children())
+        assert len(children) == 2
+        w.remove_all()
+        check(*[('removed', child) for child in children])
+    assert w.num_children() == 0
+
+
+def test_set_scroll_pos(app):
+    w = Widgets.TextArea()
+    w.set_text('line\n' * 100)
+    top = _show(app, w)
+    try:
+        _settle()
+        vadj = w.get_widget().get_vadjustment()
+        end = vadj.get_upper() - vadj.get_page_size()
+        assert end > 50
+        for pos in (0.5, 1, 0, 1.0, 0.0):
+            w.set_scroll_pos(pos)
+            assert vadj.get_value() == pytest.approx(pos * end, abs=1)
+        for pos in (-1, 1.01, 5, float('nan')):
+            with pytest.raises(ValueError):
+                w.set_scroll_pos(pos)
+        assert vadj.get_value() == 0
+    finally:
+        top.delete()

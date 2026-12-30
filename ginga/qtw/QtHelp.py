@@ -20,6 +20,7 @@ from ginga.fonts import font_asst
 from ginga import colors
 from ginga.events import KeyEvent
 from ginga.gw.text_model import TextModel
+from ginga.gw.widget_helpers import check_scroll_pos
 
 configured = False
 
@@ -332,6 +333,37 @@ class QGrowingTextEdit(QtGui.QTextEdit):
         docHeight += 20
         if self.heightMin <= docHeight <= self.heightMax:
             self.setMaximumHeight(int(docHeight))
+
+
+class LineEdit(QtGui.QLineEdit):
+    """A `QLineEdit` that can be asked to show a number of characters."""
+
+    # number of characters that Qt makes room for
+    _default_chars = 17
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._numchars = None
+
+    def set_visible_length(self, numchars):
+        """Set the preferred width, so that `numchars` characters show.
+
+        This doesn't limit the length of the text.  As usual with Qt, the
+        widget can be made wider or narrower than that by its layout.
+        """
+        self._numchars = numchars
+        self.updateGeometry()
+
+    def sizeHint(self):
+        hint = super().sizeHint()
+        if self._numchars is not None:
+            fm = self.fontMetrics()
+            # what the frame and margins take
+            extra = hint.width() - self._default_chars * fm.horizontalAdvance('x')
+            char_wd = max(fm.averageCharWidth(), fm.horizontalAdvance('0'))
+            # (+1: for the cursor)
+            hint.setWidth(max(0, extra) + self._numchars * char_wd + 1)
+        return hint
 
 
 class ComboBox(QtGui.QComboBox):
@@ -1557,11 +1589,11 @@ class QTextSource(QtGui.QFrame, TextModel):
             vbar.setValue(int(max(0.0, min(1.0, v_pct)) * vbar.maximum()))
 
     def set_scroll_pos(self, pos):
+        """Scroll vertically to `pos`, from 0.0 (the start) to 1.0 (the
+        end)."""
+        pos = check_scroll_pos(pos)
         vsb = self.tw.verticalScrollBar()
-        if pos == -1:
-            vsb.setValue(vsb.maximum())
-        else:
-            vsb.setValue(pos)
+        vsb.setValue(round(pos * vsb.maximum()))
 
     def set_font(self, qfont):
         self.tw.setFont(qfont)
