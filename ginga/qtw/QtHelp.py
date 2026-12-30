@@ -19,6 +19,8 @@ from ginga.misc import Callback, Bunch
 from ginga.fonts import font_asst
 from ginga import colors
 from ginga.events import KeyEvent
+from ginga.gw.dial import (VALUE_POSITIONS, fit_knob_text, get_font_scales,
+                           get_ticks)
 from ginga.gw.text_model import TextModel
 from ginga.gw.widget_helpers import check_scroll_pos
 
@@ -888,6 +890,207 @@ def load_font(font_tup):
                              weight=font_tup.weight)
     qt_fonts[font_tup] = new_tup
     return new_tup
+
+
+class LabeledDial(QtGui.QDial):
+    """A QDial that can show its value, and labels around it."""
+
+    def __init__(self):
+        super().__init__()
+        self._value_pos = 'none'
+        # (part of the range, label) tuples
+        self._marks = []
+        # parts of the range that the values are for; empty if they are
+        # evenly spaced
+        self._stops = []
+        # returns the text for the value
+        self.format_value = lambda: str(self.sliderPosition())
+
+    def set_value_pos(self, pos):
+        """Set where to draw the value (one of
+        `ginga.gw.dial.VALUE_POSITIONS`)."""
+        if pos not in VALUE_POSITIONS:
+            raise ValueError("position '{}' should be one of {}".format(
+                pos, VALUE_POSITIONS))
+        self._value_pos = pos
+        self.update()
+
+    def set_marks(self, marks, marks_only=False):
+        """Set the labels: a list of (part of the range, label) tuples, from
+        0.0 for the minimum to 1.0 for the maximum.  With `marks_only`, the
+        values of the QDial are the indexes of the sorted marks."""
+        self._marks = marks
+        self._stops = sorted(frac for frac, _ in marks) if marks_only else []
+        if len(self._stops) > 0 and self.wrapping():
+            # (the maximum is the first one, again)
+            self._stops.append(self._stops[0] + 1.0)
+        self.update()
+
+    def _get_font(self, scale):
+        font = QFont(self.font())
+        if font.pointSizeF() > 0:
+            font.setPointSizeF(font.pointSizeF() * scale)
+        else:
+            font.setPixelSize(max(int(round(font.pixelSize() * scale)), 1))
+        return font
+
+    def _get_layout(self):
+        """Get the center and radius for the dial in the widget."""
+        _, scale = get_font_scales(min(self.width(), self.height()))
+        fm = QFontMetrics(self._get_font(scale))
+        text_ht = fm.height()
+        margin_x = margin_y = 0
+        if len(self._marks) > 0:
+            margin_x = max(fm.boundingRect(label).width()
+                           for _, label in self._marks) + 4
+            margin_y = text_ht
+        top = text_ht if self._value_pos == 'top' else 0
+        bottom = text_ht if self._value_pos == 'bottom' else 0
+        ht = self.height() - top - bottom
+        radius = max(min(self.width() - 2 * margin_x, ht - 2 * margin_y) // 2,
+                     5)
+        return self.width() / 2, top + ht / 2, radius
+
+    def _get_angle(self, frac):
+        """Get the angle of the pointer (counterclockwise from the right, in
+        radians) for a part of the range."""
+        if self.wrapping():
+            return math.pi * (1.5 - 2 * frac)
+        return math.pi * (4 - 5 * frac) / 3
+
+    def paintEvent(self, event):
+        cx, cy, radius = self._get_layout()
+        opt = QtGui.QStyleOptionSlider()
+        self.initStyleOption(opt)
+        opt.rect = QtCore.QRect(int(cx - radius), int(cy - radius),
+                                2 * radius, 2 * radius)
+        if len(self._stops) > 0:
+            frac = self._stops[self.sliderPosition()] % 1.0
+            if self._stops[self.sliderPosition()] == 1.0:
+                frac = 1.0
+            opt.minimum, opt.maximum = 0, 36000
+            opt.sliderPosition = opt.sliderValue = int(round(frac * 36000))
+        # we draw the ticks: those of Qt get too many if there are many steps
+        opt.subControls &= ~QtGui.QStyle.SC_DialTickmarks
+        opt.tickPosition = QtGui.QSlider.NoTicks
+
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing)
+        self.style().drawComplexControl(QtGui.QStyle.CC_Dial, opt, painter,
+                                        self)
+        frac = ((opt.sliderPosition - opt.minimum) /
+                max(opt.maximum - opt.minimum, 1))
+        self._draw_notch(painter, cx, cy, radius, self._get_angle(frac))
+
+        value_scale, label_scale = get_font_scales(min(self.width(),
+                                                       self.height()))
+        font = self._get_font(label_scale)
+        painter.setFont(font)
+        fm = QFontMetrics(font)
+
+        def draw_text(x, y, text, fm=fm):
+            # (x, y) is the center
+            painter.drawText(
+                QtCore.QPointF(x - fm.boundingRect(text).width() / 2,
+                               y + (fm.ascent() - fm.descent()) / 2), text)
+
+        def draw_tick(frac, length):
+            angle = self._get_angle(frac)
+            c, s = math.cos(angle), -math.sin(angle)
+            painter.drawLine(
+                QtCore.QPointF(cx + 0.88 * radius * c, cy + 0.88 * radius * s),
+                QtCore.QPointF(cx + (0.88 + length) * radius * c,
+                               cy + (0.88 + length) * radius * s))
+            return c, s
+
+        color = self.palette().color(QPalette.WindowText)
+        if len(self._marks) == 0:
+            tick_color = QColor(color)
+            tick_color.setAlphaF(0.55)
+            painter.setPen(QPen(tick_color, max(0.008 * 2 * radius, 1.0)))
+            for frac, is_long in get_ticks(0, self.maximum(), 1):
+                draw_tick(frac, 0.12 if is_long else 0.06)
+
+        painter.setPen(color)
+        for frac, label in self._marks:
+            c, s = draw_tick(frac, 0.09)
+            wd = fm.boundingRect(label).width() + 4
+            draw_text(cx + (radius + wd / 2) * c,
+                      cy + (radius + fm.height() / 2) * s, label)
+
+        if self._value_pos != 'none':
+            y = {'knob': cy, 'top': fm.height() / 2,
+                 'bottom': self.height() - fm.height() / 2}[self._value_pos]
+            text = self.format_value()
+            if self._value_pos == 'knob':
+                painter.setPen(self.palette().color(QPalette.ButtonText))
+                wd = QFontMetrics(
+                    self._get_font(value_scale)).boundingRect(text).width()
+                font = self._get_font(value_scale *
+                                      fit_knob_text(2 * radius, wd))
+                painter.setFont(font)
+                fm = QFontMetrics(font)
+            draw_text(cx, y, text, fm=fm)
+        painter.end()
+
+    def _draw_notch(self, painter, cx, cy, radius, angle):
+        """Draw a line from the pointer to the edge of the knob."""
+        # NOTE: that of Qt is hard to see.  Other styles than this one have
+        # another kind of pointer
+        if QtGui.QApplication.style().objectName().lower() != 'fusion':
+            return
+        length = radius - min(max(radius // 6, 4), radius // 2) - 5
+        start = 0.7 * length + radius / 7
+        end = radius * 5 / 6 - 2
+        if start >= end:
+            return
+        c, s = math.cos(angle), -math.sin(angle)
+        painter.setPen(QPen(QColor(77, 77, 77), max(0.016 * 2 * radius, 1.0)))
+        painter.drawLine(QtCore.QPointF(cx + start * c, cy + start * s),
+                         QtCore.QPointF(cx + end * c, cy + end * s))
+
+    # NOTE: QDial assumes that the dial is in the center of the widget
+
+    def _point_to(self, event):
+        pos = _event_pos(event)
+        cx, cy, _ = self._get_layout()
+        angle = math.atan2(cy - pos.y(), pos.x() - cx)
+        if angle < -math.pi / 2:
+            angle += 2 * math.pi
+        if self.wrapping():
+            frac = (1.5 - angle / math.pi) / 2
+        else:
+            frac = (4 - 3 * angle / math.pi) / 5
+        frac = min(max(frac, 0.0), 1.0)
+        if len(self._stops) > 0:
+            # (with wrapping, the first mark can be the closest to the end)
+            _, idx = min((abs(stop - val), i) for val in (frac, frac + 1.0)
+                         for i, stop in enumerate(self._stops)
+                         if val == frac or self.wrapping())
+            self.setSliderPosition(idx)
+            return
+        rng = self.maximum() - self.minimum()
+        self.setSliderPosition(self.minimum() + int(round(frac * rng)))
+
+    def mousePressEvent(self, event):
+        if event.button() != QtCore.Qt.LeftButton:
+            event.ignore()
+            return
+        self.setSliderDown(True)
+        self._point_to(event)
+
+    def mouseMoveEvent(self, event):
+        if not self.isSliderDown():
+            event.ignore()
+            return
+        self._point_to(event)
+
+    def mouseReleaseEvent(self, event):
+        if event.button() != QtCore.Qt.LeftButton or not self.isSliderDown():
+            event.ignore()
+            return
+        self._point_to(event)
+        self.setSliderDown(False)
 
 
 # cache of QPainters for surfaces

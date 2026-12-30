@@ -24,6 +24,7 @@ except ImportError:
 
 from ginga.misc.Callback import Callbacks
 from ginga.gw import tab_dnd
+from ginga.gw.dial import VALUE_POSITIONS, limits_for_marks, parse_marks
 from ginga.gw.tab_dnd import TabDnDMixin
 from ginga.gw.widget_helpers import check_scroll_pos
 from ginga import colors
@@ -823,17 +824,81 @@ class Slider(WidgetMixin, PGW.Slider):
 
 
 class Dial(WidgetMixin, PGW.Dial):
-    def __init__(self, *args, dtype=float, **kwargs):
+    """A knob to choose a number from a range.
+
+    Parameters
+    ----------
+    dtype : type
+        The type of the number: `int` or `float`
+
+    wrap : bool
+        The knob can be turned past the end of the range to the start
+
+    track : bool
+        Make the 'value-changed' callback while the knob is dragged, and not
+        only when it is let go
+
+    dial_value_pos : str
+        Where to draw the value: 'none', 'top', 'knob' or 'bottom'
+
+    marks : list or None
+        The values to mark around the dial (see `set_marks()`)
+
+    marks_only : bool
+        If `True`, the dial only goes to the values in `marks`, and shows
+        their labels.  The limits come from the marks, unless they are set.
+    """
+
+    def __init__(self, *args, dtype=float, dial_value_pos='knob', marks=None,
+                 marks_only=False, **kwargs):
         WidgetMixin.__init__(self)
         self._dtype = dtype
         _dtype = 'float' if dtype is float else 'int'
         # start at the minimum, as in the other widget sets
         kwargs.setdefault('value', kwargs.get('min', 0))
+        self._wrap = kwargs.get('wrap', False)
+        self._marks_only = marks_only
+        self._has_limits = 'min' in kwargs or 'max' in kwargs
+        self._check_value_pos(dial_value_pos)
+        if dial_value_pos != 'none':
+            kwargs.setdefault('show_value', True)
+            # NOTE: pgwidgets-js 0.5.3 can only show it at the bottom
+            kwargs.setdefault('show_value_position',
+                              dial_value_pos[0]
+                              if hasattr(PGW.Dial, 'set_marks') else 'b')
+        if marks_only:
+            kwargs['marks_only'] = True
         PGW.Dial.__init__(self, *get_args(args), dtype=_dtype, **kwargs)
+        if marks is not None:
+            self.set_marks(marks)
 
         # remapping 'activated' to 'value-changed'
         self.on('activated', self._cb_redirect)
         self._enable_callback('value-changed')
+
+    def _check_value_pos(self, pos):
+        if pos not in VALUE_POSITIONS:
+            raise ValueError("position '{}' should be one of {}".format(
+                pos, VALUE_POSITIONS))
+
+    def set_dial_value_pos(self, pos):
+        """Set where to draw the value: 'none', 'top', 'knob' or 'bottom'."""
+        self._check_value_pos(pos)
+        self.set_value_position(pos)
+
+    def set_marks(self, marks):
+        """Mark values around the dial.
+
+        Parameters
+        ----------
+        marks : list or None
+            Values, or (value, label) tuples; `None` for plain ticks.  Those
+            outside of the limits are not shown.
+        """
+        marks = parse_marks(marks)
+        if self._marks_only and len(marks) > 0 and not self._has_limits:
+            PGW.Dial.set_limits(self, *limits_for_marks(marks, self._wrap), 1)
+        super().set_marks(marks)
 
     def _cb_redirect(self, value):
         self._make_callback('value-changed', self._dtype(value))
@@ -843,6 +908,7 @@ class Dial(WidgetMixin, PGW.Dial):
         return self._dtype(super().get_value())
 
     def set_limits(self, minval, maxval, incr_value=1):
+        self._has_limits = True
         PGW.Dial.set_limits(self, minval, maxval, incr_value)
 
     def set_icon(self, iconpath, size=None):

@@ -36,6 +36,8 @@ from ginga.fonts import font_asst
 from ginga.gw.widget_helpers import (DIALOG_FLAGS_ONTOP, check_scroll_pos,
                                      slider_digits)
 from ginga.gw import tab_dnd
+from ginga.gw.dial import (format_by_step, limits_for_marks, nearest_mark,
+                           parse_marks)
 from ginga.gw.mdi import MDI_BACKGROUND
 from ginga.gw.tab_dnd import TabDnDMixin
 from ginga.locale.localize import translate_caption, _tr
@@ -1146,71 +1148,179 @@ class Slider(WidgetBase):
 
 
 class Dial(WidgetBase):
-    def __init__(self, dtype=float, wrap=False, track=False):
+    """A knob to choose a number from a range.
+
+    Parameters
+    ----------
+    dtype : type
+        The type of the number: `int` or `float`
+
+    wrap : bool
+        The knob can be turned past the end of the range to the start
+
+    track : bool
+        Make the 'value-changed' callback while the knob is dragged, and not
+        only when it is let go
+
+    dial_value_pos : str
+        Where to draw the value: 'none', 'top', 'knob' or 'bottom'
+
+    marks : list or None
+        The values to mark around the dial (see `set_marks()`)
+
+    marks_only : bool
+        If `True`, the dial only goes to the values in `marks`, and shows
+        their labels.  The limits come from the marks, unless they are set.
+    """
+
+    def __init__(self, dtype=float, wrap=False, track=False,
+                 dial_value_pos='knob', marks=None, marks_only=False):
         super(Dial, self).__init__()
 
-        w = QtGui.QDial()
-        w.setWrapping(wrap)
-        w.setNotchesVisible(True)
-
-        self._precision = 10000
-        w.setRange(0, self._precision)
-        w.setSingleStep(int(self._precision / 100))
         self.dtype = dtype
         self.min_val = dtype(0)
         self.max_val = dtype(100)
         self.inc_val = dtype(1)
+        # the value that was set, until the user changes it: it may be
+        # between two steps
+        self._set_val = self.min_val
 
+        self._marks_only = marks_only
+        self._has_limits = False
+        # the marks to go to, if `marks_only`
+        self._stops = []
+
+        # NOTE: the integer value of the QDial is a number of steps, or the
+        # index of a mark
+        w = QtHelp.LabeledDial()
+        w.format_value = self._format_value
+        w.setWrapping(wrap)
+        w.setNotchesVisible(True)
+        w.set_value_pos(dial_value_pos)
         # this controls whether the callbacks are made *as the user
         # moves the slider* or afterwards
         w.setTracking(track)
         self.widget = w
+        self._marks = []
+        self._set_limits(self.min_val, self.max_val, self.inc_val)
+        self.set_marks(marks)
         w.valueChanged.connect(self._cb_redirect)
 
         self.enable_callback('value-changed')
 
-    def _cb_redirect(self, val):
-        val = self.get_value()
-        self.make_callback('value-changed', val)
+    def _cb_redirect(self, steps):
+        self._set_val = None
+        self.make_callback('value-changed', self.get_value())
 
-    def _cvt_value_out(self, int_val):
-        pct = int_val / self._precision
-        rng = self.max_val - self.min_val
-        val = self.dtype(self.min_val + pct * rng)
-        return val
+    def _steps_to_value(self, steps):
+        if len(self._stops) > 0:
+            # (after the last one comes the first one again, with wrapping)
+            return self.dtype(self._stops[steps % len(self._stops)][0])
+        if steps >= self.widget.maximum():
+            # (needn't be a number of steps from the smallest value)
+            val = self.max_val
+        else:
+            # without the error of calculating with e.g. 0.1
+            val = float("%.15g" % (self.min_val + steps * self._step))
+        return self.dtype(val)
 
-    def _cvt_value_in(self, ext_val):
-        rng = self.max_val - self.min_val
-        pct = (ext_val - self.min_val) / rng
-        val = int(round(pct * self._precision))
-        return val
+    def _format_value(self):
+        # (while dragging, the position is ahead of the value)
+        steps = self.widget.sliderPosition()
+        if steps == self.widget.value():
+            val = self.get_value()
+        else:
+            val = self._steps_to_value(steps)
+        for mark, label in self._stops:
+            if self.dtype(mark) == val:
+                return label
+        return format_by_step(val, self.min_val, self._step)
 
     def get_value(self):
-        int_val = self.widget.value()
-        return self._cvt_value_out(int_val)
+        if self._set_val is not None:
+            return self.dtype(self._set_val)
+        return self._steps_to_value(self.widget.value())
 
     def set_value(self, val):
         if val < self.min_val or val > self.max_val:
             raise ValueError("Value '{}' is out of range".format(val))
-        self.changed = True
-        int_val = self._cvt_value_in(val)
-        self.widget.blockSignals(True)
-        self.widget.setValue(int_val)
-        self.widget.blockSignals(False)
+        w = self.widget
+        if len(self._stops) > 0:
+            values = [mark for mark, _ in self._stops]
+            if val not in values:
+                raise ValueError("Value '{}' is not one of the marks".format(val))
+            self._show_steps(values.index(val), val)
+            return
+        steps = (w.maximum() if val == self.max_val else
+                 int(round((val - self.min_val) / self._step)))
+        self._show_steps(steps, val)
+
+    def _show_steps(self, steps, val):
+        w = self.widget
+        w.blockSignals(True)
+        w.setValue(steps)
+        w.blockSignals(False)
+        self._set_val = val
+        w.update()
 
     def set_tracking(self, tf):
         self.widget.setTracking(tf)
 
     def set_limits(self, minval, maxval, incr_value=1):
+        self._has_limits = True
+        self._set_limits(minval, maxval, incr_value)
+
+    def _set_limits(self, minval, maxval, incr_value):
         # NOTE: keeps the value, if it is within the limits
         val = min(max(self.get_value(), minval), maxval)
         self.min_val = minval
         self.max_val = maxval
         self.inc_val = incr_value
 
-        step = incr_value / (maxval - minval) * self._precision
-        self.widget.setSingleStep(max(1, int(round(step))))
+        marks = [tup for tup in self._marks if minval <= tup[0] <= maxval]
+        self._stops = sorted(marks) if self._marks_only else []
+
+        rng = maxval - minval
+        # (no more steps than a QDial can have)
+        self._step = max(incr_value, rng / 1e9) if incr_value > 0 else rng / 1e4
+        num = max(int(math.ceil(rng / self._step - 1e-6)), 1) if rng > 0 else 1
+        w = self.widget
+        if len(self._stops) > 0:
+            values = [mark for mark, _ in self._stops]
+            val = values[nearest_mark(values, val)]
+            num = len(values) - (0 if w.wrapping() else 1)
+        w.blockSignals(True)
+        w.setRange(0, num)
+        w.blockSignals(False)
+        w.set_marks([((mark - minval) / (rng or 1), label)
+                     for mark, label in marks], marks_only=self._marks_only)
         self.set_value(val)
+
+    def set_font(self, font, size=10):
+        """Set the font of the value and the marks.  They get larger than
+        `size` if the dial is large."""
+        if not isinstance(font, QFont):
+            font = self.get_font(font, size)
+        self.widget.setFont(font)
+
+    def set_dial_value_pos(self, pos):
+        """Set where to draw the value: 'none', 'top', 'knob' or 'bottom'."""
+        self.widget.set_value_pos(pos)
+
+    def set_marks(self, marks):
+        """Mark values around the dial.
+
+        Parameters
+        ----------
+        marks : list or None
+            Values, or (value, label) tuples; `None` for plain ticks.  Those
+            outside of the limits are not shown.
+        """
+        self._marks = parse_marks(marks)
+        lo, hi = self.min_val, self.max_val
+        if self._marks_only and len(self._marks) > 0 and not self._has_limits:
+            lo, hi = limits_for_marks(self._marks, self.widget.wrapping())
+        self._set_limits(lo, hi, self.inc_val)
 
 
 class ScrollBar(WidgetBase):

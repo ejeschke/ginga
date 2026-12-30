@@ -1275,7 +1275,7 @@ class Dial(DialMixin, Gtk.DrawingArea):
 
     __gsignals__ = {
         "value-changed": (GObject.SignalFlags.RUN_FIRST, GObject.TYPE_NONE,
-                          (GObject.TYPE_FLOAT,)),
+                          (GObject.TYPE_DOUBLE,)),
     }
 
     def __init__(self):
@@ -1308,7 +1308,21 @@ class Dial(DialMixin, Gtk.DrawingArea):
         event.connect('leave', self.focus_event, False)
         self.add_controller(event)
 
+    def set_font_desc(self, font_desc):
+        """Set the font of the text, from a `Pango.FontDescription`."""
+        size = font_desc.get_size() / Pango.SCALE
+        if not font_desc.get_size_is_absolute():
+            # points to pixels
+            size *= 96 / 72
+        self.set_font((font_desc.get_family() or '').strip('"\''),
+                      size if size > 0 else self.fontsize,
+                      italic=(font_desc.get_style() != Pango.Style.NORMAL),
+                      bold=(font_desc.get_weight() >= Pango.Weight.SEMIBOLD))
+
     def draw_event(self, widget, cr, width, height):
+        # the text has the color of the theme
+        color = self.get_color()
+        self.fg = (color.red, color.green, color.blue)
         self.draw_dial(cr, width, height)
 
     def drag_begin_event(self, gesture, x, y):
@@ -1326,7 +1340,7 @@ class Dial(DialMixin, Gtk.DrawingArea):
         if ok:
             self.release(x + dx, y + dy)
         else:
-            self._dragging = False
+            self.end_drag()
 
     def scroll_event(self, controller, dx, dy):
         # NOTE: GTK's delta is negative for scrolling up

@@ -248,6 +248,17 @@ since 7.9.1 (unreleased)
 - gtk3 and gtk4: a ``Dial`` can be turned with the keyboard, when it has the
   focus (arrow, page up, page down, home and end keys), and honors
   ``wrap``: turning it further from one limit goes to the other one.
+- gtk3, gtk4 and pg: a ``Dial`` looks more like that of qt, and with ``wrap``
+  it goes all the way around.  With gtk it uses all of its space.  Dragging it goes by the steps of
+  ``set_limits()``, and letting go of it makes the 'value-changed' callback
+  only if that hasn't been made for the value (when tracking).
+- The new option ``dial_value_pos`` of ``Dial`` says where the value is drawn: 'none', 'top', 'knob' (the default) or 'bottom'.  The
+  new option ``marks`` labels values around the dial; with ``marks_only`` it
+  only goes to those.  The text gets larger with the dial, and its font can
+  be set with ``set_font()``.  See also ``set_dial_value_pos()`` and
+  ``set_marks()``.  (pg needs a newer pgwidgets-js than 0.5.3.)
+- qt: a ``Dial`` gives exactly the value that was set (it could be a little
+  less), and can go by steps smaller than 1/10000 of its range.
 - Image viewers: ``zoom_fit()`` (also when done by the ``autozoom``
   setting) before the size of the window is known is repeated when it is.
   An image loaded before the browser connects to a pg program is no longer

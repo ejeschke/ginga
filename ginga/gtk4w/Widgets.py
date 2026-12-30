@@ -27,6 +27,7 @@ from ginga.fonts import font_asst
 from ginga.gw.widget_helpers import (DIALOG_FLAGS_ONTOP, check_scroll_pos,
                                      slider_digits)
 from ginga.gw import tab_dnd
+from ginga.gw.dial import limits_for_marks
 from ginga.gw.tab_dnd import TabDnDMixin
 from ginga.locale.localize import translate_caption, _tr
 
@@ -1117,15 +1118,44 @@ class Slider(WidgetBase):
 
 
 class Dial(WidgetBase):
-    def __init__(self, dtype=float, wrap=False, track=False):
+    """A knob to choose a number from a range.
+
+    Parameters
+    ----------
+    dtype : type
+        The type of the number: `int` or `float`
+
+    wrap : bool
+        Turning it further from one limit goes to the other one
+
+    track : bool
+        Make the 'value-changed' callback while the knob is dragged, and not
+        only when it is let go
+
+    dial_value_pos : str
+        Where to draw the value: 'none', 'top', 'knob' or 'bottom'
+
+    marks : list or None
+        The values to mark around the dial (see `set_marks()`)
+
+    marks_only : bool
+        If `True`, the dial only goes to the values in `marks`, and shows
+        their labels.  The limits come from the marks, unless they are set.
+    """
+
+    def __init__(self, dtype=float, wrap=False, track=False,
+                 dial_value_pos='knob', marks=None, marks_only=False):
         super(Dial, self).__init__()
 
         w = GtkHelp.ValueDial()
         self.widget = w
 
-        w.draw_value = False
-        w.wrap = wrap
+        w.set_wrap(wrap)
         w.set_tracking(track)
+        w.set_value_pos(dial_value_pos)
+        self._marks_only = marks_only
+        self._has_limits = False
+        self.set_marks(marks)
         self._changed_id = w.connect('value-changed', self._cb_redirect)
         self.dtype = dtype
 
@@ -1147,7 +1177,36 @@ class Dial(WidgetBase):
     def set_tracking(self, tf):
         self.widget.set_tracking(tf)
 
+    def set_font(self, font, size=10):
+        """Set the font of the value and the marks.  They get larger than
+        `size` if the dial is large."""
+        if isinstance(font, str):
+            font = self.get_font(font, size)
+        self.widget.set_font_desc(font)
+
+    def set_dial_value_pos(self, pos):
+        """Set where to draw the value: 'none', 'top', 'knob' or 'bottom'."""
+        self.widget.set_value_pos(pos)
+
+    def set_marks(self, marks):
+        """Mark values around the dial.
+
+        Parameters
+        ----------
+        marks : list or None
+            Values, or (value, label) tuples; `None` for plain ticks.  Those
+            outside of the limits are not shown.
+        """
+        w = self.widget
+        w.set_marks_only(False)
+        w.set_marks(marks)
+        if self._marks_only and len(w.marks) > 0:
+            if not self._has_limits:
+                w.set_limits(*limits_for_marks(w.marks, w.wrap), 1)
+            w.set_marks_only(True)
+
     def set_limits(self, minval, maxval, incr_value=1):
+        self._has_limits = True
         self.widget.set_limits(minval, maxval, incr_value)
 
 

@@ -19,12 +19,193 @@ import numpy as np
 
 __all__ = ['DialMixin', 'ValueDialMixin', 'IndexDialMixin']
 
+# for a dial with a size of 100
+KNOB_RADIUS = 39
+
+# up to this size, in pixels, the text has its normal size
+NORMAL_SIZE = 120
+
+# most spaces between the ticks
+MAX_TICKS = 50
+
+# where the value can be drawn
+VALUE_POSITIONS = ('none', 'top', 'knob', 'bottom')
+
 # number of steps taken by the page up and page down keys
 PAGE_STEPS = 10
 
 # X names of the keys that turn the dial, and the number of steps
 _step_keys = {'Up': 1, 'Right': 1, 'Down': -1, 'Left': -1,
               'Page_Up': PAGE_STEPS, 'Page_Down': -PAGE_STEPS}
+
+
+def parse_marks(marks):
+    """Check the marks for a dial, and give all of them a label.
+
+    Parameters
+    ----------
+    marks : list or None
+        Values, or (value, label) tuples
+
+    Returns
+    -------
+    marks : list of tuple
+        (value, label) tuples; empty if `marks` is `None`
+    """
+    res = []
+    for mark in (marks if marks is not None else []):
+        if isinstance(mark, (tuple, list)):
+            value, label = mark
+        else:
+            value, label = mark, "%.10g" % mark
+        res.append((value, str(label)))
+    return res
+
+
+def nearest_mark(values, value, span=None):
+    """Find the mark that is closest to a value.
+
+    Parameters
+    ----------
+    values : list
+        The values of the marks
+
+    value : int or float
+        The value
+
+    span : int or float (optional, defaults to `None`)
+        The size of the range, if its ends are the same place on the dial
+
+    Returns
+    -------
+    idx : int
+        The index of the mark in `values`
+    """
+    def distance(idx):
+        dist = abs(values[idx] - value)
+        return dist if span is None else min(dist, abs(span - dist))
+    return min(range(len(values)), key=distance)
+
+
+def limits_for_marks(marks, wrap):
+    """Get the limits for a dial that only goes to its marks.
+
+    Parameters
+    ----------
+    marks : list of tuple
+        The result of `parse_marks()`, not empty
+
+    wrap : bool
+        `True` if the dial goes all the way around: then there is a space
+        between the last mark and the first one
+
+    Returns
+    -------
+    limits : tuple
+        The smallest and largest value
+    """
+    values = [value for value, _ in marks]
+    lo, hi = min(values), max(values)
+    if hi == lo:
+        return lo, lo + 1
+    if wrap:
+        space = (hi - lo) / (len(values) - 1)
+        hi += int(space) if space == int(space) else space
+    return lo, hi
+
+
+def get_ticks(min_val, max_val, step):
+    """Choose the ticks for a dial without marks.
+
+    Parameters
+    ----------
+    min_val, max_val : int or float
+        The limits
+
+    step : int or float
+        The size of a step
+
+    Returns
+    -------
+    ticks : list of tuple
+        (part of the range, whether it is a longer tick) tuples
+    """
+    rng = max_val - min_val
+    if rng <= 0:
+        return []
+    num = rng / step if step > 0 else 100
+    # a tick for every 1, 2, 5, 10, 20... steps
+    scale = 1
+    while num / scale > MAX_TICKS:
+        scale *= 2.5 if str(scale).startswith('2') else 2
+        scale = int(scale)
+    return [(i * scale / num, i % 5 == 0)
+            for i in range(int(num / scale + 1e-6) + 1)]
+
+
+def get_font_scales(size):
+    """Get how much larger than normal the text of a dial is.
+
+    Parameters
+    ----------
+    size : int or float
+        The smaller of the width and height of the widget, in pixels
+
+    Returns
+    -------
+    value_scale : float
+        For the value on the knob (see also `fit_knob_text()`)
+
+    label_scale : float
+        For the text around the dial, which takes room from the knob
+    """
+    ratio = max(size / NORMAL_SIZE, 1.0)
+    return min(ratio, 2.5), min(1.0 + 0.6 * (ratio - 1.0), 2.0)
+
+
+def fit_knob_text(size, width):
+    """Get by how much to scale the text on the knob, so that the pointer
+    doesn't touch it.
+
+    Parameters
+    ----------
+    size : int or float
+        The diameter of the dial, with the ticks
+
+    width : int or float
+        The width of the text
+
+    Returns
+    -------
+    scale : float
+        At most 1.0.  The text doesn't get smaller than about half.
+    """
+    return min(max(0.42 * size / max(width, 1), 0.55), 1.0)
+
+
+def format_by_step(value, min_val, step):
+    """Get the text for a value, with as many decimals as the steps from the
+    smallest value have.
+
+    Parameters
+    ----------
+    value : int or float
+        The value
+
+    min_val : int or float
+        The smallest value
+
+    step : int or float
+        The size of a step
+
+    Returns
+    -------
+    text : str
+        The text
+    """
+    num = max(len(("%.6f" % val).rstrip("0").partition(".")[2])
+              for val in (min_val, step))
+    return "%.*f" % (num, value)
 
 
 def step_between(value, delta, min_val, max_val, wrap=False):
@@ -67,13 +248,18 @@ class DialMixin:
         widget, after that of the toolkit's class."""
         self.dims = np.array((0, 0))
         self.center = np.array((0.0, 0.0))
-        self.bg = (0.94, 0.94, 0.94)
-        self.fg = (0.4, 0.4, 0.4)
-        self.knob_fg = (1.0, 1.0, 1.0)
-        self.knob_fill = (0.2, 0.2, 0.2)
-        self.focus_fg = (0.2, 0.6, 0.9)
+        # background; None to leave that of the container
+        self.bg = None
+        # text
+        self.fg = (0.2, 0.2, 0.2)
+        # outline of the knob with the focus
+        self.focus_fg = (0.29, 0.565, 0.85)
+        # value on the knob
+        self.knob_text_fg = (0.2, 0.2, 0.2)
         self.fontname = 'Sans Serif'
         self.fontsize = 10.0
+        self.font_italic = False
+        self.font_bold = False
         self._has_focus = False
 
         # draw labels
@@ -81,13 +267,18 @@ class DialMixin:
         # how to rotate the labels
         self.label_style = 1
         self.values = []
-        self.draw_value_pos = 0
+        # where to draw the value (see set_value_pos())
+        self.value_pos = 'none'
+        # part of the size below the knob that the ring leaves free
+        self.ring_gap = 0.0
 
         self.value = 0.0
         self.value_text = str(self.value)
 
         # internal state
         self._dragging = False
+        # the value that a drag was last known to have
+        self._drag_value = None
         self.tracking = False
         self.wrap = False
         self.angle = 0.0
@@ -102,6 +293,7 @@ class DialMixin:
     def press(self, x, y):
         """The main button of the pointer was pressed at (x, y)."""
         self._dragging = True
+        self._drag_value = self._get_signal_value()
         self._calc_action(x, y)
 
     def drag(self, x, y):
@@ -119,8 +311,18 @@ class DialMixin:
 
     def release(self, x, y):
         """The main button of the pointer was released at (x, y)."""
-        self._dragging = False
-        self._calc_action(x, y)
+        if self._dragging:
+            self._calc_action(x, y)
+            self.end_drag()
+
+    def end_drag(self):
+        """The dial is no longer being turned with the pointer.  This emits
+        "value-changed", unless tracking has done so for the value."""
+        if self._dragging:
+            self._dragging = False
+            value = self._get_signal_value()
+            if value != self._drag_value:
+                self._emit_changed(value)
 
     def scroll(self, up):
         """The dial was scrolled, up if `up` is `True`, or else down."""
@@ -179,155 +381,189 @@ class DialMixin:
             The size of the widget
         """
         self.dims = np.array((width, height))
-        self.center = np.array((width / 2, height / 2))
 
-        cr.select_font_face(self.fontname)
-        cr.set_font_size(self.fontsize)
+        cr.select_font_face(self.fontname, int(self.font_italic),
+                            int(self.font_bold))
+        value_scale, label_scale = get_font_scales(min(width, height))
+        cr.set_font_size(self.fontsize * label_scale)
 
-        # fill background
-        wd, ht = self.dims
-        cr.rectangle(0, 0, wd, ht)
-        r, g, b = self.bg
-        cr.set_source_rgba(r, g, b)
-        cr.fill()
+        if self.bg is not None:
+            cr.set_source_rgb(*self.bg)
+            cr.rectangle(0, 0, width, height)
+            cr.fill()
 
-        r, g, b = self.fg
-        cr.set_source_rgba(r, g, b)
-        cr.set_line_width(2.0)
+        # leave room for the value, and the labels around the dial
+        ascent, descent = cr.font_extents()[:2]
+        text_ht = ascent + descent
+        margin = margin_x = 0.0
+        if self.draw_scale and len(self.values) > 0:
+            margin = margin_x = text_ht
+            if self.label_style != 1:
+                margin_x = max(cr.text_extents(tup[0] if len(tup) == 3
+                                               else str(tup[0]))[2]
+                               for tup in self.values) + 4
+                if self.label_style == 2:
+                    margin = margin_x
+        top = bottom = 0.0
+        if self.value_pos == 'top':
+            top = text_ht
+        elif self.value_pos == 'bottom':
+            # (it may fit where the ring is open)
+            size = min(width - 2 * margin_x, height - 2 * margin)
+            bottom = max(text_ht - self.ring_gap * size - margin, 0.0)
+            if self.ring_gap <= 0:
+                bottom = text_ht
+        size = max(min(width - 2 * margin_x,
+                       height - top - bottom - 2 * margin), 10.0)
+        self.center = np.array((width / 2, top + (height - top - bottom) / 2))
 
+        # NOTE: the numbers used in drawing these are for a dial with a size
+        # of 100
         cr.save()
-        cx, cy = self.center
-        cr.translate(cx, cy)
-        cr.move_to(0, 0)
-
-        # draw circle
-        cradius = min(cx, cy)
-        cradius *= 0.66
-        cr.arc(0, 0, cradius, 0, 2 * np.pi)
-        cr.fill()
-
-        if self._has_focus:
-            r, g, b = self.focus_fg
-        else:
-            r, g, b = (0.0, 0.0, 0.0)
-        cr.set_source_rgba(r, g, b)
-        cr.new_path()
-        cr.set_line_width(2)
-        cr.arc(0, 0, cradius, 0, 2 * np.pi)
-        cr.stroke()
-        cr.new_path()
-        cr.set_line_width(1)
-
-        if self.draw_scale:
-            cr.new_path()
-            cr.set_source_rgba(0.0, 0.0, 0.0)
-            for tup in self.values:
-                if len(tup) == 3:
-                    label, value, theta = tup
-                else:
-                    value, theta = tup
-                    label = str(value)
-                if self.ang_invert:
-                    theta = 360.0 - theta
-                theta_pos = self.normalize_angle(theta + 90.0 - self.ang_offset)
-                theta_rad = np.radians(theta_pos)
-                a, b, wd, ht, i, j = cr.text_extents(label)
-                crad2 = cradius + ht / 2.0
-                if self.label_style == 0:
-                    crad2 += wd
-
-                # draw small filled dot as position marker
-                cx, cy = (np.sin(theta_rad) * cradius,
-                          np.cos(theta_rad) * cradius)
-                cr.move_to(cx, cy)
-                r, g, b = self.knob_fill
-                cr.set_source_rgba(r, g, b)
-                cr.arc(cx, cy, 2, 0, 2 * np.pi)
-                cr.stroke_preserve()
-                cr.fill()
-
-                # draw label
-                cx, cy = np.sin(theta_rad) * crad2, np.cos(theta_rad) * crad2
-                cr.move_to(cx, cy)
-
-                text_rad = np.arctan2(cx, cy)
-                if self.label_style == 0:
-                    text_rad = 0.0
-                elif self.label_style == 1:
-                    text_rad += np.pi
-                elif self.label_style == 2:
-                    text_rad += - np.pi / 2
-                cr.save()
-                cr.translate(cx, cy)
-                cr.rotate(-text_rad)
-                if self.label_style == 1:
-                    cr.move_to(-wd / 2, 0)
-                cr.show_text(label)
-                #cr.rotate(text_rad)
-                cr.restore()
-
-            cr.new_path()
-
-        cr.move_to(0, 0)
-        theta = self.angle
-        if self.ang_invert:
-            theta = 360.0 - theta
-        theta = self.normalize_angle(theta - self.ang_offset)
-
-        cr.rotate(-np.radians(theta))
-
-        # draw knob (pointer)
-        r, g, b = self.knob_fg
-        cr.set_source_rgba(r, g, b)
-        crad2 = cradius
-        cr.new_path()
-        x1, y1, x2, y2 = -crad2, 0, crad2, 0
-        cx1, cy1, cx2, cy2 = self.calc_vertexes(x1, y1, x2, y2,
-                                                arrow_length=crad2)
-        cr.move_to(x2, y2)
-        cr.line_to(cx1, cy1)
-        #cr.line_to(0, 0)
-        cr.line_to(cx2, cy2)
-        cr.close_path()
-        r, g, b = self.knob_fg
-        cr.set_source_rgba(r, g, b)
-        cr.stroke_preserve()
-        r, g, b = self.knob_fill
-        cr.set_source_rgba(r, g, b)
-        cr.fill()
-        cr.move_to(0, 0)
-        cr.arc(0, 0, abs(cx1 + cx2) * 2.1, 0, 2 * np.pi)
-        cr.stroke_preserve()
-        cr.fill()
-
-        text = self.value_text
-        if self.draw_value_pos == 1:
-            r, g, b = self.bg
-            cr.set_source_rgba(r, g, b)
-            cr.move_to(0, 0)
-            cr.show_text(text)
-
+        cr.translate(*self.center)
+        cr.scale(size / 100.0, size / 100.0)
+        self._draw_ticks(cr)
+        self._draw_knob(cr)
         cr.restore()
 
-        if self.draw_value_pos == 2:
-            a, b, wd, ht, i, j = cr.text_extents(text)
-            r, g, b = self.fg
-            cr.set_source_rgba(r, g, b)
+        if margin > 0:
+            self._draw_labels(cr, size / 2 + 2)
+
+        if self.value_pos != 'none':
+            # (the knob doesn't have a color of the theme)
+            cr.set_source_rgb(*(self.knob_text_fg if self.value_pos == 'knob'
+                                else self.fg))
+            if self.value_pos == 'knob':
+                fontsize = self.fontsize * value_scale
+                cr.set_font_size(fontsize)
+                wd = cr.text_extents(self.value_text)[2]
+                cr.set_font_size(fontsize * fit_knob_text(size, wd))
+            xb, yb, wd, ht = cr.text_extents(self.value_text)[:4]
             x, y = self.center
-            cr.move_to(x - wd / 2, (y - cradius) * 0.5 + ht)
-            cr.show_text(text)
+            if self.value_pos == 'knob':
+                y += - yb - ht / 2
+            elif self.value_pos == 'top':
+                y += - size / 2 - margin - descent
+            elif self.ring_gap > 0:
+                y += size * (0.5 - self.ring_gap) + ascent
+            else:
+                y += size / 2 + margin + ascent
+            cr.move_to(x - xb - wd / 2, y)
+            cr.show_text(self.value_text)
 
-    def calc_vertexes(self, start_cx, start_cy, end_cx, end_cy,
-                      arrow_length=10, arrow_degrees=0.35):
+    def _get_screen_angle(self, theta):
+        """Get the angle at which to draw something, as Cairo measures it.
 
-        angle = np.arctan2(end_cy - start_cy, end_cx - start_cx) + np.pi
+        Parameters
+        ----------
+        theta : float
+            An angle of the pointer, in degrees
 
-        cx1 = end_cx + arrow_length * np.cos(angle - arrow_degrees)
-        cy1 = end_cy + arrow_length * np.sin(angle - arrow_degrees)
-        cx2 = end_cx + arrow_length * np.cos(angle + arrow_degrees)
-        cy2 = end_cy + arrow_length * np.sin(angle + arrow_degrees)
+        Returns
+        -------
+        phi : float
+            The angle in radians, clockwise from the right
+        """
+        # NOTE: the opposite of _calc_action()
+        if self.ang_invert:
+            theta = 360.0 - theta
+        return np.radians(self.ang_offset - theta)
 
-        return (cx1, cy1, cx2, cy2)
+    def _get_ticks(self):
+        """Get the ticks: a list of (angle, whether it is a longer one)
+        tuples.
+
+        Subclass overrides to provide custom behavior"""
+        return [(tup[-1], True) for tup in self.values]
+
+    def _draw_ticks(self, cr):
+        cr.set_source_rgba(*self.fg, 0.55)
+        cr.set_line_width(0.8)
+        for theta, is_long in self._get_ticks():
+            phi = self._get_screen_angle(theta)
+            c, s = np.cos(phi), np.sin(phi)
+            end = 49.5 if is_long else 46.0
+            cr.move_to(42.5 * c, 42.5 * s)
+            cr.line_to(end * c, end * s)
+            cr.stroke()
+
+    def _draw_knob(self, cr):
+        # NOTE: comes with GTK's bindings
+        import cairo
+
+        def shade(y1, y2, *stops):
+            # from top to bottom
+            gradient = cairo.LinearGradient(0, y1, 0, y2)
+            for offset, gray, alpha in stops:
+                gradient.add_color_stop_rgba(offset, gray, gray, gray, alpha)
+            cr.set_source(gradient)
+
+        # shadow
+        gradient = cairo.RadialGradient(0, 1.5, 36, 0, 1.5, 42)
+        gradient.add_color_stop_rgba(0.0, 0, 0, 0, 0.35)
+        gradient.add_color_stop_rgba(1.0, 0, 0, 0, 0.0)
+        cr.set_source(gradient)
+        cr.arc(0, 1.5, 42, 0, 2 * np.pi)
+        cr.fill()
+
+        # knob, with a lighter edge at the top
+        cr.arc(0, 0, KNOB_RADIUS, 0, 2 * np.pi)
+        shade(-KNOB_RADIUS, KNOB_RADIUS, (0.0, 0.99, 1.0), (1.0, 0.83, 1.0))
+        cr.fill_preserve()
+        if self._has_focus:
+            cr.set_source_rgb(*self.focus_fg)
+            cr.set_line_width(1.8)
+        else:
+            cr.set_source_rgb(0.42, 0.42, 0.42)
+            cr.set_line_width(0.8)
+        cr.stroke()
+        cr.arc(0, 0, KNOB_RADIUS - 1.4, 0, 2 * np.pi)
+        shade(-KNOB_RADIUS, KNOB_RADIUS, (0.0, 1.0, 1.0), (1.0, 1.0, 0.25))
+        cr.set_line_width(1.2)
+        cr.stroke()
+
+        # pointer: a dent in the knob, with a notch from there to the edge
+        phi = self._get_screen_angle(self.angle)
+        c, s = np.cos(phi), np.sin(phi)
+        cr.set_source_rgb(0.3, 0.3, 0.3)
+        cr.set_line_width(1.6)
+        cr.move_to(33 * c, 33 * s)
+        cr.line_to(KNOB_RADIUS * c, KNOB_RADIUS * s)
+        cr.stroke()
+        cr.save()
+        cr.translate(28 * c, 28 * s)
+        cr.arc(0, 0, 6, 0, 2 * np.pi)
+        shade(-6, 6, (0.0, 0.68, 1.0), (1.0, 0.92, 1.0))
+        cr.fill_preserve()
+        cr.set_source_rgb(0.5, 0.5, 0.5)
+        cr.set_line_width(0.8)
+        cr.stroke()
+        cr.restore()
+
+    def _draw_labels(self, cr, radius):
+        """Draw the labels, `radius` pixels away from the center."""
+        cr.set_source_rgb(*self.fg)
+        for tup in self.values:
+            label = tup[0] if len(tup) == 3 else str(tup[0])
+            phi = self._get_screen_angle(tup[-1])
+            yb, wd, ht = cr.text_extents(label)[1:4]
+            cr.save()
+            cr.translate(self.center[0] + radius * np.cos(phi),
+                         self.center[1] + radius * np.sin(phi))
+            if self.label_style == 1:
+                # along the ring
+                cr.rotate(phi + np.pi / 2)
+                cr.move_to(-wd / 2, 0)
+            elif self.label_style == 2:
+                # away from the ring
+                cr.rotate(phi)
+                cr.move_to(0, 0)
+            else:
+                # horizontal
+                cr.move_to(wd * (np.cos(phi) - 1) / 2,
+                           ht * (np.sin(phi) - 1) / 2 - yb)
+            cr.show_text(label)
+            cr.restore()
 
     # -- angles and values --
 
@@ -351,14 +587,56 @@ class DialMixin:
         self.values = val_ang_pairs
         self.queue_draw()
 
+    def set_font(self, family, size, italic=False, bold=False):
+        """Set the font of the value and the labels.
+
+        Parameters
+        ----------
+        family : str
+            The family of the font
+
+        size : int or float
+            The size in pixels.  The text gets larger in a large dial.
+
+        italic, bold : bool
+            The style
+        """
+        self.fontname = family
+        self.fontsize = size
+        self.font_italic = italic
+        self.font_bold = bold
+        self.queue_draw()
+
+    def set_value_pos(self, pos):
+        """Set where the value is drawn.
+
+        Parameters
+        ----------
+        pos : str
+            'none' to not draw it, 'top' for above the dial, 'knob' for in
+            the middle of the knob, or 'bottom' for below the knob
+        """
+        if pos not in VALUE_POSITIONS:
+            raise ValueError("position '{}' should be one of {}".format(
+                pos, VALUE_POSITIONS))
+        self.value_pos = pos
+        self.queue_draw()
+
     def set_tracking(self, tf):
         """Set whether "value-changed" is emitted while the dial is dragged,
         and not only at the end."""
         self.tracking = tf
 
+    def _get_signal_value(self):
+        """Get what is emitted with "value-changed"."""
+        return self.value
+
     def _emit_changed(self, value):
-        if not self._dragging or self.tracking:
-            self.emit("value-changed", value)
+        if self._dragging:
+            if not self.tracking or value == self._drag_value:
+                return
+            self._drag_value = value
+        self.emit("value-changed", value)
 
     def angle_action(self, x, y, ang_deg):
         """The user pointed to an angle.
@@ -412,44 +690,128 @@ class ValueDialMixin(DialMixin):
     def init_dial(self):
         super().init_dial()
 
-        # for drawing value
-        self.label_style = 1
-        self.draw_value_pos = 2
+        self.label_style = 0
+        self.marks = []
+        # only go to the marks
+        self.marks_only = False
 
-        # setup axis orientation to match value
-        self.ang_offset = 140.0
         self.ang_invert = True
         self.min_ang_deg = 0.0
-        self.max_ang_deg = 260.0
-        self.set_labels([("min", 0.0), ("max", 260.0)])
+        self.min_val, self.max_val, self.inc_val = 0.0, 100.0, 1.0
+        self.set_wrap(False)
 
-        self.set_limits(0.0, 100.0, 1.0)
+    def set_wrap(self, tf):
+        """Set whether a step from one limit goes to the other one.  The dial
+        then goes all the way around, with the limits at the bottom."""
+        self.wrap = tf
+        self.ang_offset = 90.0 if tf else 120.0
+        self.max_ang_deg = 360.0 if tf else 300.0
+        self.ring_gap = 0.0 if tf else 0.085
+        self._update()
+
+    def set_marks_only(self, tf):
+        """Set whether the dial only goes to the marks (see `set_marks()`)."""
+        self.marks_only = tf
+        self._update()
 
     def angle_action(self, x, y, ang_deg):
         if ang_deg > (self.max_ang_deg + 360.0) / 2:
             # in the part without values, but closer to the smallest one
             ang_deg = 0.0
-        self._set_value(self._angle_to_value(ang_deg))
+        value = self._angle_to_value(ang_deg)
+        stops = self._get_stops()
+        if len(stops) > 0:
+            span = (self.max_val - self.min_val) if self.wrap else None
+            value = stops[nearest_mark(stops, value, span=span)]
+        else:
+            value = self._round_to_step(value)
+        self._set_value(value)
+
+    def _get_stops(self):
+        """Get the only values that the dial goes to; empty for all steps."""
+        if not self.marks_only:
+            return []
+        return sorted(tup[1] for tup in self.values)
 
     def step(self, num):
+        stops = self._get_stops()
+        if len(stops) > 0:
+            idx = nearest_mark(stops, self.value)
+            new_idx = step_between(idx, num, 0, len(stops) - 1,
+                                   wrap=self.wrap)
+            if new_idx != idx:
+                self._set_value(stops[new_idx])
+            return
         value = step_between(self.value, num * self.inc_val,
                              self.min_val, self.max_val, wrap=self.wrap)
         if value != self.value:
             self._set_value(value)
 
     def go_to_limit(self, last):
-        value = self.max_val if last else self.min_val
+        stops = self._get_stops() or [self.min_val, self.max_val]
+        value = stops[-1 if last else 0]
         if value != self.value:
             self._set_value(value)
 
+    def set_marks(self, marks):
+        """Set the values that are marked on the ring.
+
+        Parameters
+        ----------
+        marks : list or None
+            Values, or (value, label) tuples; `None` for plain ticks.  Those
+            outside of the limits are not shown.
+        """
+        self.marks = parse_marks(marks)
+        self._update()
+
+    def _update(self):
+        # adapt to the limits and marks, without emitting "value-changed"
+        self.set_labels([(label, value, self._value_to_angle(value))
+                         for value, label in self.marks
+                         if self.min_val <= value <= self.max_val])
+        value = min(max(self.value, self.min_val), self.max_val)
+        stops = self._get_stops()
+        if len(stops) > 0:
+            value = stops[nearest_mark(stops, value)]
+        self._show_value(value)
+
+    def _round_to_step(self, value):
+        """Get the closest value that is a number of steps from the smallest
+        one, or is the largest one."""
+        if self.inc_val <= 0:
+            return value
+        # (without the error of calculating with e.g. 0.1)
+        num = round((value - self.min_val) / self.inc_val)
+        step = float("%.15g" % (self.min_val + num * self.inc_val))
+        if step > self.max_val or self.max_val - value < abs(step - value):
+            return self.max_val
+        return step
+
+    def _format_value(self, value):
+        if self.marks_only:
+            for label, mark, _ in self.values:
+                if mark == value:
+                    return label
+        return format_by_step(value, self.min_val, self.inc_val)
+
+    def _get_ticks(self):
+        if len(self.values) > 0:
+            return super()._get_ticks()
+        return [(frac * self.max_ang_deg, is_long) for frac, is_long in
+                get_ticks(self.min_val, self.max_val, self.inc_val)]
+
     def _show_value(self, value):
         self.value = value
-        self.value_text = "%.2f" % self.value
+        self.value_text = self._format_value(value)
         self.finalize_angle(self._value_to_angle(value))
 
     def _set_value(self, value):
         if value < self.min_val or value > self.max_val:
             raise ValueError("value '{}' is out of range".format(value))
+        stops = self._get_stops()
+        if len(stops) > 0 and value not in stops:
+            raise ValueError("value '{}' is not one of the marks".format(value))
 
         self._show_value(value)
         self._emit_changed(self.value)
@@ -467,8 +829,7 @@ class ValueDialMixin(DialMixin):
         pct = ang_deg / self.max_ang_deg
         rng = self.max_val - self.min_val
         value = self.min_val + pct * rng
-        value = np.clip(value, self.min_val, self.max_val)
-        return value
+        return min(max(value, self.min_val), self.max_val)
 
     def set_limits(self, min_val, max_val, inc_val):
         """Set the limits.  The value is changed if it is outside of them,
@@ -486,7 +847,7 @@ class ValueDialMixin(DialMixin):
         self.max_val = max_val
         self.inc_val = inc_val
 
-        self._show_value(min(max(self.value, min_val), max_val))
+        self._update()
 
 
 class IndexDialMixin(DialMixin):
@@ -497,6 +858,9 @@ class IndexDialMixin(DialMixin):
 
         self.idx = 0
         self.label_style = 1
+
+    def _get_signal_value(self):
+        return self.idx
 
     def angle_action(self, x, y, ang_deg):
         idx = self.best_index(ang_deg)

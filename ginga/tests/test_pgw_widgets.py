@@ -1027,3 +1027,43 @@ def test_mdi_window_close(app, mdi):
     assert mdi.get_children() == [child]
     mdi.remove(child)
     assert mdi.get_children() == []
+
+
+def _new_dial(**kwargs):
+    if not hasattr(Widgets.PGW.Dial, 'set_marks'):
+        pytest.skip("needs a newer pgwidgets-js")
+    return Widgets.Dial(**kwargs)
+
+
+def test_dial_value_pos(app, sent):
+    w = _new_dial()
+    _new_dial(dial_value_pos='none')
+    first, second = [m['args'][0] for m in sent
+                     if m.get('class') == 'Dial'][-2:]
+    assert first['show_value'] is True
+    assert first['show_value_position'] == 'k'
+    assert not second.get('show_value')
+    w.set_dial_value_pos('top')
+    assert _calls(sent, 'set_value_position') == [['top']]
+    with pytest.raises(ValueError):
+        w.set_dial_value_pos('left')
+
+
+def test_dial_marks(app, sent):
+    w = _new_dial(dtype=int, marks=[0, (50, 'half')])
+    assert _calls(sent, 'set_marks') == [[[(0, '0'), (50, 'half')]]]
+    assert _calls(sent, 'set_limits') == []
+    w.set_value(30)
+    assert w.get_value() == 30
+
+    # only the marks
+    marks = [(1, 'U'), (2, 'B'), (4, 'V')]
+    w = _new_dial(dtype=int, marks=marks, marks_only=True)
+    assert _calls(sent, 'set_limits') == [[1, 4, 1]]
+    assert w.get_value() == 1
+    w.set_value(4)
+    assert w.get_value() == 4
+    # the limits that were set are kept
+    w.set_limits(0, 10, 1)
+    w.set_marks(marks[:2])
+    assert _calls(sent, 'set_limits')[1:] == [[0, 10, 1]]

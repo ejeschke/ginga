@@ -254,6 +254,83 @@ def test_dial_is_drawn(app):
         top.delete()
 
 
+def test_dial_value_pos():
+    assert Widgets.Dial().get_widget().value_pos == 'knob'
+    w = Widgets.Dial(dial_value_pos='bottom')
+    assert w.get_widget().value_pos == 'bottom'
+    w.set_dial_value_pos('none')
+    assert w.get_widget().value_pos == 'none'
+    with pytest.raises(ValueError):
+        w.set_dial_value_pos('left')
+
+
+def test_dial_marks():
+    w = Widgets.Dial(marks=[0, (50, 'half'), 200])
+    dial = w.get_widget()
+    assert dial.values == [('0', 0, 0.0), ('half', 50, 150.0)]
+    # they follow the limits
+    w.set_limits(0, 200, 1)
+    assert [tup[-1] for tup in dial.values] == [0.0, 75.0, 300.0]
+    w.set_marks(None)
+    assert dial.values == []
+
+
+def test_dial_marks_only(app):
+    marks = [(0, 'U'), (1, 'B'), (5, 'I')]
+    calls = []
+    w = Widgets.Dial(dtype=int, marks=marks, marks_only=True)
+    w.add_callback('value-changed', lambda w, val: calls.append(val))
+    assert w.get_value() == 0
+    w.set_value(1)
+    with pytest.raises(ValueError):
+        w.set_value(2)
+    for up in (True, True, False):
+        w.get_widget().scroll(up)
+    assert calls == [5, 1]
+    assert w.get_widget().value_text == 'B'
+    # to the closest one
+    w.set_marks([(0, 'U'), (3, 'V')])
+    assert w.get_value() == 0
+    w.set_limits(2, 10, 1)
+    assert w.get_value() == 3
+    assert calls == [5, 1]
+
+    calls.clear()
+    w = Widgets.Dial(dtype=int, marks=marks[:2] + [(2, 'V')], wrap=True,
+                     marks_only=True)
+    w.add_callback('value-changed', lambda w, val: calls.append(val))
+    for up in (True, True, True, True, False, False):
+        w.get_widget().scroll(up)
+    assert calls == [1, 2, 0, 1, 0, 2]
+
+
+def test_dial_font(app):
+    w = Widgets.Dial(marks=[0, 50, 100])
+    dial = w.get_widget()
+    w.set_font('sans', 18)
+    assert dial.fontsize == pytest.approx(24)       # in pixels
+    assert not dial.font_bold
+    font = w.get_font('sans', 9)
+    font.set_weight(700)
+    w.set_font(font)
+    assert dial.fontsize == pytest.approx(12)
+    assert dial.font_bold
+
+
+def test_dial_fills_its_space(app):
+    w = Widgets.Dial()
+    vbox = Widgets.VBox()
+    vbox.add_widget(w, stretch=1)
+    top = _show(app, vbox)
+    try:
+        top.resize(300, 250)
+        _settle(0.3)
+        wd, ht = w.get_size()
+        assert wd > 250 and ht > 200
+    finally:
+        top.delete()
+
+
 @pytest.mark.parametrize('wrap', [False, True])
 def test_dial_keys(app, calls, wrap):
     w = Widgets.Dial(dtype=int, wrap=wrap)
@@ -281,7 +358,7 @@ def test_dial_keys(app, calls, wrap):
 def test_dial_mouse(app, calls):
     w = Widgets.Dial(track=False)
     w.set_limits(0.0, 10.0, 0.5)
-    w.set_value(5.0)
+    w.set_value(2.0)
     top = _show(app, w)
     w.add_callback('value-changed', lambda w, val: calls.append(val))
 

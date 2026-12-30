@@ -186,7 +186,7 @@ def show_example(cbox, top, logger):
         w.set_limits(-20, 20, incr_value=0.5)
         w.add_callback('value-changed',
                        lambda w, val: logger.info("value changed to {}".format(w.get_value())))
-        vbox.add_widget(w)
+        vbox.add_widget(w, stretch=1)
 
     elif wname == 'togglebutton':
         w = Widgets.ToggleButton("Toggle me")

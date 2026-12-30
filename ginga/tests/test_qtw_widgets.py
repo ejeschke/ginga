@@ -1,5 +1,6 @@
 """Tests for various widgets of the qt backend."""
 
+import math
 import os
 
 import pytest
@@ -14,7 +15,7 @@ except Exception:                            # pragma: no cover
     pytest.skip("no usable qt binding", allow_module_level=True)
 
 from ginga.qtw import Widgets  # noqa: E402
-from ginga.qtw.QtHelp import QtCore, QtGui  # noqa: E402
+from ginga.qtw.QtHelp import QMouseEvent, QtCore, QtGui  # noqa: E402
 from qtpy.QtTest import QTest  # noqa: E402
 
 COLUMNS = [("Name", 'name'), ("Num", 'num', 'int'), ("Mag", 'mag', 'float'),
@@ -347,6 +348,126 @@ def test_dial_step(app):
     w.set_limits(-20, 20, 0.5)
     w.get_widget().triggerAction(QtGui.QDial.SliderSingleStepAdd)
     assert w.get_value() == pytest.approx(0.5)
+
+
+@pytest.mark.parametrize('dtype, limits', [
+    (int, (0, 100, 1)), (int, (0, 360, 1)), (int, (5, 100000, 7)),
+    (float, (-180.0, 180.0, 0.1)), (float, (0.0, 1000.0, 0.01))])
+def test_dial_values_are_exact(app, dtype, limits):
+    w = Widgets.Dial(dtype=dtype)
+    w.set_limits(*limits)
+    dial = w.get_widget()
+    lo, hi, step = limits
+    for i in range(0, 300, 7):
+        val = dtype(round(lo + i * step, 6))
+        if val > hi:
+            break
+        w.set_value(val)
+        assert w.get_value() == val
+        dial.triggerAction(QtGui.QDial.SliderSingleStepAdd)
+        assert w.get_value() == pytest.approx(min(val + step, hi), abs=1e-9)
+    # also between two steps
+    w.set_value(dtype(lo + step * 1.5))
+    assert w.get_value() == dtype(lo + step * 1.5)
+    w.set_value(hi)
+    assert w.get_value() == hi
+
+
+@pytest.mark.parametrize('wrap', [False, True])
+@pytest.mark.parametrize('pos', ['knob', 'top', 'bottom'])
+def test_dial_mouse(app, pos, wrap):
+    calls = []
+    w = Widgets.Dial(dtype=int, dial_value_pos=pos, wrap=wrap)
+    w.set_limits(0, 100, 5)
+    w.add_callback('value-changed', lambda w, val: calls.append(val))
+    dial = w.get_widget()
+    dial.resize(120, 150)
+    cx, cy, radius = dial._get_layout()
+
+    def send(kind, frac, buttons=QtCore.Qt.LeftButton):
+        angle = dial._get_angle(frac)
+        pt = QtCore.QPointF(cx + radius * math.cos(angle) / 2,
+                            cy - radius * math.sin(angle) / 2)
+        button = (QtCore.Qt.NoButton if kind == QtCore.QEvent.MouseMove
+                  else QtCore.Qt.LeftButton)
+        QtGui.QApplication.sendEvent(dial, QMouseEvent(
+            kind, pt, pt, button, buttons, QtCore.Qt.NoModifier))
+
+    for tracking in (False, True):
+        w.set_value(0)
+        calls.clear()
+        w.set_tracking(tracking)
+        send(QtCore.QEvent.MouseButtonPress, 0.21)
+        send(QtCore.QEvent.MouseMove, 0.52)
+        assert calls == ([20, 50] if tracking else [])
+        assert dial.format_value() == '50'
+        send(QtCore.QEvent.MouseButtonRelease, 0.52, QtCore.Qt.NoButton)
+        assert calls == ([20, 50] if tracking else [50])
+        assert w.get_value() == 50
+
+
+def test_dial_marks_only(app):
+    marks = [(0, 'U'), (1, 'B'), (5, 'I')]
+    calls = []
+    w = Widgets.Dial(dtype=int, marks=marks, marks_only=True)
+    w.add_callback('value-changed', lambda w, val: calls.append(val))
+    assert w.get_value() == 0
+    w.set_value(1)
+    with pytest.raises(ValueError):
+        w.set_value(2)
+    for up in (True, True, False):
+        w.get_widget().triggerAction(
+            QtGui.QDial.SliderSingleStepAdd if up else
+            QtGui.QDial.SliderSingleStepSub)
+    assert calls == [5, 1]
+    assert w.get_widget().format_value() == 'B'
+    # to the closest one
+    w.set_marks([(0, 'U'), (3, 'V')])
+    assert w.get_value() == 0
+    w.set_limits(2, 10, 1)
+    assert w.get_value() == 3
+    assert calls == [5, 1]
+
+    calls.clear()
+    w = Widgets.Dial(dtype=int, marks=marks[:2] + [(2, 'V')], wrap=True,
+                     marks_only=True)
+    w.add_callback('value-changed', lambda w, val: calls.append(val))
+    for up in (True, True, True, True, False, False):
+        w.get_widget().triggerAction(
+            QtGui.QDial.SliderSingleStepAdd if up else
+            QtGui.QDial.SliderSingleStepSub)
+    assert calls == [1, 2, 0, 1, 0, 2]
+
+
+def test_dial_font(app):
+    w = Widgets.Dial(marks=[0, 50, 100])
+    dial = w.get_widget()
+    dial.resize(100, 100)
+    radii = []
+    for size in (8, 14):
+        w.set_font(w.get_font('sans', size))
+        assert dial._get_font(1.0).pointSizeF() == size
+        radii.append(dial._get_layout()[-1])
+    # there is room for the labels
+    assert radii[1] < radii[0]
+
+
+def test_dial_is_drawn(app):
+    w = Widgets.Dial(marks=[0, (50, 'half'), 200])
+    dial = w.get_widget()
+    assert [label for _, label in dial._marks] == ['0', 'half']
+    w.set_limits(0, 200, 1)
+    assert [frac for frac, _ in dial._marks] == [0.0, 0.25, 1.0]
+    dial.resize(120, 120)
+    images = [dial.grab().toImage()]
+    for pos in ('none', 'top', 'bottom'):
+        w.set_dial_value_pos(pos)
+        images.append(dial.grab().toImage())
+    w.set_marks(None)
+    images.append(dial.grab().toImage())
+    assert all(a != b for i, a in enumerate(images) for b in images[:i])
+    with pytest.raises(ValueError):
+        w.set_dial_value_pos('left')
 
 
 def test_radiobutton_group(app):
