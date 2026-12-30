@@ -178,10 +178,14 @@ def test_toolbar_menu_release(app):
     menu.add_name("One")
     label = w.box.get_children()[-1]
     top = _show(app, w)
-    surface = top.get_widget().get_surface()
+    main = top.get_widget().get_surface()
     off_x, off_y = top.get_widget().get_surface_transform()
+    # NOTE: with Wayland the title bar is a part of the window
+    title_ht = w.get_widget().compute_bounds(top.get_widget())[1].get_y()
 
-    def release(x, y, surface=surface):
+    def release(x, y, surface=main):
+        if surface is main:
+            y += title_ht
         # NOTE: PyGObject can't make an event, so stand in for it
         event = type('Event', (), dict(
             get_event_type=lambda self: Gdk.EventType.BUTTON_RELEASE,
@@ -1991,7 +1995,13 @@ def test_window_resize_after_contents(app, size, expected):
     try:
         # (_wait_size() isn't used, as it repeats the resize)
         _settle(0.8)
-        assert tuple(top.get_size()) == expected
+        wd, ht = top.get_size()
+        if is_gtk4 and size[1] < 0:
+            # NOTE: with Wayland the title bar is a part of the window, which
+            # opened with enough space for it and the contents
+            _, rect = vbox.get_widget().compute_bounds(top.get_widget())
+            ht -= int(rect.get_y())
+        assert (wd, ht) == expected
         assert tuple(vbox.get_widget().get_size_request()) == (-1, -1)
     finally:
         top.delete()
@@ -2279,6 +2289,72 @@ def test_tableview_column_editable_by_key(app):
     assert w._editable_cols == {0}
     with pytest.raises(ValueError):
         w.set_column_editable('c', True)
+    # the columns can also be set up as for a tree
+    w = Widgets.TableView()
+    w.setup_table([('A', 'a'), ('B', 'b')], 1, 'a')
+    w.set_column_editable('b', True)
+    assert w._editable_cols == {1}
+
+
+@needs_gtk4
+@pytest.mark.parametrize('kind', ['context', 'menubar'])
+def test_menu_tooltips(app, kind):
+    label = Widgets.Label("x")
+    vbox = Widgets.VBox()
+    if kind == 'menubar':
+        bar = Widgets.Menubar()
+        menu = bar.add_name("File")
+        vbox.add_widget(bar)
+    else:
+        menu = Widgets.Menu()
+    vbox.add_widget(label)
+    # NOTE: two items have the same name
+    menu.add_name("One").set_tooltip("first")
+    menu.add_name("Two", checkable=True)
+    menu.add_separator()
+    submenu = menu.add_menu("Sub")
+    submenu.add_name("A").set_tooltip("in submenu")
+    menu.add_name("One").set_tooltip("last")
+    top = _show(app, vbox)
+
+    def find(widget, name):
+        child = widget.get_first_child()
+        while child is not None:
+            if child.__gtype__.name == name:
+                yield child
+            yield from find(child, name)
+            child = child.get_next_sibling()
+
+    if kind == 'menubar':
+        popover = next(find(bar.get_widget(), 'GtkPopoverMenu'))
+    else:
+        popover = menu.get_widget()
+
+    def get_tooltips():
+        if kind == 'menubar':
+            popover.popup()
+        else:
+            menu.popup(label)
+        _settle()
+        res = [(button.get_property('text'), button.get_tooltip_text())
+               for button in find(popover, 'GtkModelButton')]
+        popover.popdown()
+        _settle()
+        return res
+
+    try:
+        assert get_tooltips() == [("One", "first"), ("Two", None),
+                                  ("Sub", None), ("A", "in submenu"),
+                                  ("One", "last")]
+        # changes show when it is opened again
+        menu.add_name("Three").set_tooltip("new")
+        menu.get_menu("Two").set_tooltip("second")
+        assert get_tooltips()[1] == ("Two", "second")
+        assert get_tooltips()[-1] == ("Three", "new")
+    finally:
+        if kind == 'context':
+            popover.unparent()
+        top.delete()
 
 
 @needs_gtk4

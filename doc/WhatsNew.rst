@@ -206,6 +206,7 @@ since 7.9.1 (unreleased)
     honored.
   * gtk3: ``TableView.set_column_editable()`` also takes the key of the
     column.
+  * gtk4: the tooltips of menu items are shown.
   * gtk4: the up and down keys recall earlier lines in a ``TextEntry``.
   * Added ``ScrollArea.scroll_to_pct()`` to all backends.  Like similar
     methods it takes a fraction from 0.0 to 1.0.

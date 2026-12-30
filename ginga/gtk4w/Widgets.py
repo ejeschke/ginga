@@ -3577,6 +3577,7 @@ class MenuAction(WidgetBase):
         self.iconsize = iconsize
         self.icon_only = icon_only
         self.state = None
+        self.tooltip = None
 
         action_id = "menu-" + str(uuid.uuid4())
         if checkable:
@@ -3603,8 +3604,9 @@ class MenuAction(WidgetBase):
         self.enable_callback('activated')
 
     def set_tooltip(self, text):
-        # TODO
-        pass
+        # NOTE: a Gio.MenuItem can't have one; the menu shows it when it
+        # is opened (see Menu._set_tooltips)
+        self.tooltip = text
 
     def _label(self):
         # an icon-only item still needs its text where no icon was
@@ -3669,7 +3671,10 @@ class Menu(ContainerBase):
         self.widget.set_autohide(True)
         self.widget.set_cascade_popdown(True)
         self.menus = Bunch.Bunch(caseless=True)
+        # the actions and submenus, in order
+        self._items = []
         self.add_separator()
+        self.widget.connect('map', self._set_tooltips)
 
         # is the button still down that opened the menu?
         self._drag = False
@@ -3678,6 +3683,36 @@ class Menu(ContainerBase):
         controller.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
         controller.connect('event', self._event_cb)
         self.widget.add_controller(controller)
+
+    def _set_tooltips(self, popover):
+        """Set the tooltips of the items.
+
+        Parameters
+        ----------
+        popover : `Gtk.PopoverMenu`
+            What shows this menu.  Gtk makes the buttons in it from the
+            model, which doesn't have the tooltips.
+        """
+        def find(widget, name):
+            # (not the buttons of the submenus, which are in the buttons)
+            child = widget.get_first_child()
+            while child is not None:
+                if child.__gtype__.name == name:
+                    yield child
+                else:
+                    yield from find(child, name)
+                child = child.get_next_sibling()
+
+        buttons = list(find(popover, 'GtkModelButton'))
+        if len(buttons) != len(self._items):
+            # better no tooltips than wrong ones
+            return
+        for button, item in zip(buttons, self._items):
+            if isinstance(item, Menu):
+                for submenu in find(button, 'GtkPopoverMenu'):
+                    item._set_tooltips(submenu)
+            else:
+                button.set_tooltip_text(item.tooltip)
 
     def _event_cb(self, controller, event):
         # NOTE: the event that is passed can be None (PyGObject)
@@ -3747,6 +3782,7 @@ class Menu(ContainerBase):
             raise ValueError("child widget needs to be a MenuAction object")
         if child.text is not None:
             self.menus[child.text] = child
+        self._items.append(child)
         self.section.append_item(child.get_widget())
         self.make_callback('widget-added', child)
 
@@ -3755,6 +3791,7 @@ class Menu(ContainerBase):
         child = MenuAction(text=name, checkable=checkable, iconpath=iconpath,
                            iconsize=iconsize, icon_only=icon_only)
         self.menus[name] = child
+        self._items.append(child)
         self.section.append_item(child.get_widget())
         #self.widget.set_menu_model(self.model)
         return child
@@ -3766,6 +3803,7 @@ class Menu(ContainerBase):
         item = Gio.MenuItem.new_submenu(label, child.model)
         if iconpath is not None:
             item.set_icon(_menu_icon(iconpath))
+        self._items.append(child)
         self.section.append_item(item)
         return child
 
@@ -3805,6 +3843,12 @@ class Menubar(ContainerBase):
             raise ValueError("child widget needs to be a Menu object")
         self.model.append_submenu(name, child.model)
         self.menus[name] = child
+        # what shows the menu is in the new item of the bar
+        popover = self.widget.get_last_child().get_first_child()
+        while popover is not None:
+            if isinstance(popover, Gtk.PopoverMenu):
+                popover.connect('map', child._set_tooltips)
+            popover = popover.get_next_sibling()
         #item.add_callback('activated', self._show_menu, name)
         self.make_callback('widget-added', child)
         return child

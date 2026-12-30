@@ -3013,8 +3013,9 @@ class TableView(TreeView):
 
     def set_column_editable(self, col, tf):
         """Make one column editable, named by index or by key."""
-        col_idx = col if isinstance(col, int) else [
-            c['key'] for c in self._user_columns].index(col)
+        # NOTE: there are no `_user_columns` after setup_table()
+        keys = [c['key'] for c in self._user_columns] or self.datakeys
+        col_idx = col if isinstance(col, int) else keys.index(col)
         if tf:
             self._editable_cols.add(col_idx)
         else:
