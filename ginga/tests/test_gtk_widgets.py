@@ -31,7 +31,7 @@ for _name in ([_choice] if _choice else ['gtk3', 'gtk4']):
 if Widgets is None:                                    # pragma: no cover
     pytest.skip("no gtk backend importable", allow_module_level=True)
 
-from gi.repository import Gdk, GLib, Gtk, Pango  # noqa: E402
+from gi.repository import Gdk, GLib, GObject, Gtk, Pango  # noqa: E402
 
 from ginga.util.paths import icondir  # noqa: E402
 
@@ -105,9 +105,112 @@ def test_scrollbar(app, calls, orientation):
     w.add_callback('activated', lambda w, val: calls.append(val))
     w.set_value(0.4)
     assert w.get_value() == pytest.approx(0.4)
-    assert calls == [pytest.approx(0.4)]
     w.set_value(1.0)
     assert w.get_value() == pytest.approx(1.0)
+    assert calls == []          # only the user makes the callback
+    w.get_widget().get_adjustment().set_value(30.0)
+    assert calls == [pytest.approx(0.3)]
+
+
+@pytest.mark.parametrize('orientation', ['horizontal', 'vertical'])
+def test_slider_dtype(app, calls, orientation):
+    w = Widgets.Slider(orientation=orientation, dtype=int)
+    w.add_callback('value-changed', lambda w, val: calls.append(val))
+    w.set_limits(0, 10, 1)
+    w.set_value(3)
+    assert type(w.get_value()) is int and w.get_value() == 3
+    assert calls == []
+
+    def user_sets(val):
+        w.get_widget().emit('change-value', Gtk.ScrollType.JUMP, val)
+
+    user_sets(6.7)
+    assert calls == [7] and type(calls[0]) is int
+    assert w.get_value() == 7
+
+    # the user can set every step of a slider for float
+    calls.clear()
+    w = Widgets.Slider(orientation=orientation, dtype=float)
+    w.add_callback('value-changed', lambda w, val: calls.append(val))
+    for incr, val in ((0.1, 0.3), (0.01, 0.24), (0.005, 0.245)):
+        w.set_limits(0.0, 1.0, incr)
+        user_sets(val)
+        assert w.get_value() == pytest.approx(val)
+        assert calls[-1] == pytest.approx(val)
+
+
+@needs_gtk4
+@pytest.mark.parametrize('style', ['normal', 'clickable'])
+def test_label_callbacks(app, calls, style):
+    menu = Widgets.Menu()
+    w = Widgets.Label("x", style=style, menu=menu)
+    for name in ('activated', 'released'):
+        w.add_callback(name, lambda w, name=name: calls.append(name))
+    menu.popup = lambda w: calls.append('menu')
+    button = [1]
+    clicks = [c for c in w.label.observe_controllers()
+              if isinstance(c, Gtk.GestureClick)]
+    assert len(clicks) == 1 and clicks[0].get_button() == 0
+    for name in ('pressed', 'released'):
+        signal_id = GObject.signal_lookup(name, Gtk.GestureClick)
+        assert GObject.signal_has_handler_pending(clicks[0], signal_id, 0,
+                                                  False)
+    # NOTE: PyGObject can't make a press, so stand in for the gesture
+    gesture = type('Gesture', (), dict(
+        get_current_button=lambda self: button[0],
+        set_state=lambda self, state: None))()
+    w._cb_redirect(gesture, 1, 0, 0)
+    assert calls == ['activated']
+    w._cb_redirect2(gesture, 1, 0, 0)
+    assert calls == ['activated', 'released']
+    calls.clear()
+    button[0] = 3
+    w._cb_redirect(gesture, 1, 0, 0)
+    w._cb_redirect2(gesture, 1, 0, 0)
+    assert calls == ['menu']            # (it was opened twice)
+
+
+@needs_gtk4
+def test_toolbar_menu_release(app):
+    w = Widgets.Toolbar()
+    menu = w.add_menu("Edit", mtype='menu')
+    menu.add_name("One")
+    label = w.box.get_children()[-1]
+    top = _show(app, w)
+    surface = top.get_widget().get_surface()
+    off_x, off_y = top.get_widget().get_surface_transform()
+
+    def release(x, y, surface=surface):
+        # NOTE: PyGObject can't make an event, so stand in for it
+        event = type('Event', (), dict(
+            get_event_type=lambda self: Gdk.EventType.BUTTON_RELEASE,
+            get_position=lambda self: (True, x + off_x, y + off_y),
+            get_surface=lambda self: surface))()
+        controller = type('Controller', (), dict(
+            get_current_event=lambda self: event))()
+        menu._event_cb(controller, None)
+        _settle(0.1)
+        return menu.is_visible()
+
+    try:
+        for _ in range(2):              # (complained about the parent)
+            label.make_callback('activated')
+            _settle()
+            assert menu.is_visible()
+            assert release(5, 5)        # a click leaves it open
+            assert release(150, 150)    # the drag has ended
+            menu.get_widget().popdown()
+        label.make_callback('activated')
+        _settle()
+        width = menu.get_widget().get_width()
+        assert release(width / 2, 15, menu.get_widget().get_surface())
+        menu.get_widget().popdown()
+        label.make_callback('activated')
+        _settle()
+        assert not release(190, 190)
+    finally:
+        menu.get_widget().unparent()
+        top.delete()
 
 
 def test_dial(app, calls):
@@ -401,6 +504,48 @@ def test_single_child_containers(app, name):
     assert not _is_inside(one, w)
     with pytest.raises(KeyError):
         w.remove(one)
+
+
+def test_tree_expansion_callbacks(app, calls):
+    w = Widgets.TreeView(selection='multiple')
+    w.setup_table([('Name', 'name')], 2, 'name')
+    tree = {name: {'x': dict(name='x')} for name in 'ab'}
+    w.set_tree(tree)
+    top = _show(app, w)
+    for name in ('expanded', 'collapsed'):
+        w.add_callback(name, lambda w, path, name=name:
+                       calls.append((name, path)))
+    try:
+        # only the user makes the callbacks
+        w.expand_all(True)
+        w.expand_all(False)
+        w.select_path(['a', 'x'])
+        assert w.get_expanded() == [['a']]
+        w.update_tree({**tree, 'c': tree['a']}, expand_new=True)
+        w.delete_tree({'c': {}})
+        w.set_tree(tree)
+        w.expand_all(True)
+        w.clear()
+        w.set_tree(tree)
+        _settle(0.1)
+        assert calls == []
+
+        def user_expands(tf):
+            # (as a click on the arrow does)
+            if is_gtk4:
+                w._tree_row_for(w._row_at(['b'])).set_expanded(tf)
+            else:
+                path = w.tv.get_model().get_path(w._path_to_item(['b']))
+                if tf:
+                    w.tv.expand_row(path, False)
+                else:
+                    w.tv.collapse_row(path)
+
+        user_expands(True)
+        user_expands(False)
+        assert calls == [('expanded', ['b']), ('collapsed', ['b'])]
+    finally:
+        top.delete()
 
 
 def test_expander_callbacks(top, calls):
@@ -1313,6 +1458,23 @@ def test_mdi_background(top):
     assert pixel == bytes.fromhex(MDI_BACKGROUND[1:])
 
 
+def test_treeview_select_in_collapsed(app, calls):
+    w = Widgets.TreeView(selection='multiple')
+    w.setup_table([('Name', 'name')], 3, 'name')
+    leaf = dict(x=dict(name='x'), y=dict(name='y'))
+    w.set_tree(dict(a=dict(b=leaf), c=dict(d=leaf)))
+    w.add_callback('selected', lambda w, sel: calls.append(sel))
+    w.select_path(['a', 'b', 'y'])
+    assert w.get_selected_paths() == [['a', 'b', 'y']]
+    # only what is needed is expanded
+    assert sorted(w.get_expanded()) == [['a'], ['a', 'b']]
+    w.select_path(['a', 'b', 'y'], state=False)
+    w.select_path(['c', 'd', 'x'], state=False)
+    assert w.get_selected_paths() == []
+    assert sorted(w.get_expanded()) == [['a'], ['a', 'b']]
+    assert calls == []
+
+
 @pytest.mark.parametrize('dragable', [False, True])
 def test_treeview_focus_selects_nothing(top, dragable):
     w = Widgets.TreeView(dragable=dragable)
@@ -1663,3 +1825,55 @@ def test_window_resize_keeps_min_size(app):
         assert tuple(vbox.get_widget().get_size_request()) == (400, 300)
     finally:
         top.delete()
+
+
+@pytest.mark.parametrize('orientation', ['horizontal', 'vertical'])
+def test_toolbar_separator(app, orientation):
+    """The separator is a thin line across the toolbar."""
+    top = app.make_window("test")
+    w = Widgets.Toolbar(orientation=orientation)
+    w.add_action("A")
+    w.add_separator()
+    w.add_action("B")
+    horizontal = (orientation == 'horizontal')
+    box = Widgets.VBox() if horizontal else Widgets.HBox()
+    box.add_widget(w)
+    top.set_widget(box)
+    top.show()
+    try:
+        _settle(0.5)
+        button, sep = [child.get_widget() for child in w.get_children()[:2]]
+        assert isinstance(sep, Gtk.Separator if is_gtk4
+                          else Gtk.SeparatorToolItem)
+        along, across = _get_size(sep)[::1 if horizontal else -1]
+        length = _get_size(button)[1 if horizontal else 0]
+        assert 0 < along < 20
+        assert across > length / 2
+    finally:
+        top.delete()
+
+
+@pytest.mark.skipif('gtk4' not in Widgets.__name__,
+                    reason="for the dialogs that are GTK 4's own")
+@pytest.mark.parametrize('name', ['ColorDialog', 'FileDialog'])
+def test_native_dialog_close(app, name):
+    """Made if the user dismisses the dialog, but not for hide()."""
+    from gi.repository import GLib, Gtk
+
+    class NativeDialog:
+        def __init__(self, code):
+            self.code = code
+
+        def finish(self, result):
+            raise GLib.Error.new_literal(Gtk.DialogError.quark(), "x",
+                                         self.code)
+        choose_rgba_finish = finish
+
+    dialog = getattr(Widgets, name)(title='x')
+    args = () if name == 'ColorDialog' else ('finish',)
+    calls = []
+    dialog.add_callback('close', lambda w: calls.append(w))
+    dialog._done_cb(NativeDialog(Gtk.DialogError.CANCELLED), None, *args)
+    assert calls == []
+    dialog._done_cb(NativeDialog(Gtk.DialogError.DISMISSED), None, *args)
+    assert calls == [dialog]

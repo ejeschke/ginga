@@ -138,8 +138,9 @@ class LoaderConfig(GingaPlugin.GlobalPlugin):
                 opener = loader.get_opener(name)
                 loader.add_opener(opener, [mimetype], priority=priority,
                                   note=opener.__doc__)
-        # update the UI table
+        # update the UI table, which clears the selection
         self.w.loader_tbl.set_tree(self.loader_dct)
+        self.select_cb(self.w.loader_tbl, {})
 
     def save_loaders_cb(self):
         path = os.path.join(ginga_home, 'loaders.yml')

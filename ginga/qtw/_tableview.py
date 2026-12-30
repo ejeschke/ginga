@@ -218,7 +218,7 @@ class TableView(WidgetBase):
         self._apply_selection_palette()
 
         for cbname in ('selected', 'activated', 'cell_selected', 'cell_edited',
-                       'cell_action', 'sorted', 'scrolled', 'changed',
+                       'cell_action', 'sorted', 'scrolled',
                        'copy', 'cut', 'paste'):
             self.enable_callback(cbname)
 
@@ -511,7 +511,16 @@ class TableView(WidgetBase):
         token = self._row_token(idx)
         for key in [k for k in self._cell_widgets if k[0] == token]:
             del self._cell_widgets[key]
-        tw.removeRow(idx)
+        # the rest of the selection, by its positions after the deletion
+        sel_model = tw.selectionModel()
+        kept = {(i.row() - (i.row() > idx), i.column())
+                for i in sel_model.selectedIndexes() if i.row() != idx}
+        with self._silent_selection():
+            tw.removeRow(idx)
+            # Qt may select the next row in place of the deleted one
+            for i in sel_model.selectedIndexes():
+                if (i.row(), i.column()) not in kept:
+                    sel_model.select(i, QtCore.QItemSelectionModel.Deselect)
         if self._show_row_numbers:
             self._renumber_rows()
 
@@ -590,7 +599,8 @@ class TableView(WidgetBase):
     def clear(self):
         self._cell_widgets.clear()
         self._overrides.clear()
-        self.widget.setRowCount(0)
+        with self._silent_selection():
+            self.widget.setRowCount(0)
 
     # ------------------------------------------------------------------
     # embedded widget cells
@@ -808,7 +818,16 @@ class TableView(WidgetBase):
             for it in items:
                 idx = self._resolve_to_row_index(it)
                 if idx is not None and 0 <= idx < tw.rowCount():
-                    tw.selectRow(idx)
+                    self._select_row(idx)
+
+    def _select_row(self, idx):
+        """Select a row, in addition to those already selected if the table
+        allows that (unlike Qt's own selectRow(), which replaces them)."""
+        sel_flags = QtCore.QItemSelectionModel
+        multiple = self._selection_mode_arg.startswith('multiple')
+        flags = (sel_flags.Select if multiple else sel_flags.ClearAndSelect)
+        self.widget.selectionModel().select(
+            self.widget.model().index(idx, 0), flags | sel_flags.Rows)
 
     def select_path(self, path, state=True):
         idx = self._resolve_to_row_index(path)
@@ -816,7 +835,7 @@ class TableView(WidgetBase):
             return
         with self._silent_selection():
             if state:
-                self.widget.selectRow(idx)
+                self._select_row(idx)
             else:
                 for c in range(self.widget.columnCount()):
                     item = self.widget.item(idx, c)
@@ -999,17 +1018,12 @@ class TableView(WidgetBase):
         """Sort on column `col`.
 
         Stays permissive: a column can be out of the header's reach and
-        still be sorted on from the application.  Fires 'sorted' when
-        this changes the active sort, as it did when Qt owned the
-        indicator.
+        still be sorted on from the application.  'sorted' is only made
+        for the user's sorts.
         """
-        changed = (self._sort_col, self._sort_ascending) != (col, ascending)
         self._sort_col = col
         self._sort_ascending = bool(ascending)
         self._apply_sort()
-        if changed and 0 <= col < len(self._user_columns):
-            self.make_callback('sorted', self._user_columns[col]['key'],
-                               self._sort_ascending)
 
     def scroll_to_path(self, path):
         idx = self._resolve_to_row_index(path)
@@ -1142,7 +1156,6 @@ class TableView(WidgetBase):
         item.value = new_value
         col_key = self._user_columns[c]['key']
         self.make_callback('cell_edited', [r], col_key, old_value, new_value)
-        self.make_callback('changed')
 
     def _apply_sort(self):
         """Put the rows back in sort order.
@@ -1251,9 +1264,10 @@ class TableView(WidgetBase):
         r, c = rc
         item = self.widget.item(r, c)
         old = self._item_value(item)
-        self.set_cell(r, c, '')
-        self.make_callback('cell_edited', [r],
-                           self._user_columns[c]['key'], old, '')
+        if old != '':
+            self.set_cell(r, c, '')
+            self.make_callback('cell_edited', [r],
+                               self._user_columns[c]['key'], old, '')
         return True
 
     def _editor_key(self, editor, event):
@@ -1368,6 +1382,8 @@ class TableView(WidgetBase):
             r = cell['path'][0]
             item = self.widget.item(r, c)
             old = self._item_value(item)
+            if old == '':
+                continue
             self.set_cell(r, c, '')
             self.make_callback('cell_edited', [r], cell['col_key'], old, '')
         self.make_callback('cut', tsv)
@@ -1398,6 +1414,8 @@ class TableView(WidgetBase):
                     continue
                 item = self.widget.item(r, c)
                 old = self._item_value(item)
+                if old == val:
+                    continue
                 self.set_cell(r, c, val)
                 self.make_callback('cell_edited', [r],
                                    self._user_columns[c]['key'], old, val)

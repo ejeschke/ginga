@@ -21,7 +21,7 @@ from ginga.util.paths import icondir as ginga_icon_dir
 from ginga.misc import Callback, Bunch, Settings, LineHistory
 from ginga.util.paths import icondir, app_icon_path
 from ginga.fonts import font_asst
-from ginga.gw.widget_helpers import DIALOG_FLAGS_ONTOP
+from ginga.gw.widget_helpers import DIALOG_FLAGS_ONTOP, slider_digits
 from ginga.gw import tab_dnd
 from ginga.gw.tab_dnd import TabDnDMixin
 from ginga.util.syncops import Shelf
@@ -932,7 +932,7 @@ class Slider(WidgetBase):
     def __init__(self, orientation='horizontal', dtype=int, track=False):
         super(Slider, self).__init__()
 
-        # NOTE: parameter dtype is ignored for now for gtk3
+        self.dtype = dtype
 
         if orientation == 'horizontal':
             w = GtkHelp.HScale()
@@ -945,17 +945,19 @@ class Slider(WidgetBase):
 
         w.set_draw_value(True)
         w.set_value_pos(Gtk.PositionType.BOTTOM)
+        # NOTE: what the user sets is rounded to this many decimals
+        w.set_digits(0 if dtype is int else 2)
         self.set_tracking(track)
         w.sconnect('value-changed', self._cb_redirect)
 
         self.enable_callback('value-changed')
 
     def _cb_redirect(self, range):
-        val = range.get_value()
-        self.make_callback('value-changed', val)
+        self.make_callback('value-changed', self.get_value())
 
     def get_value(self):
-        return self.widget.get_value()
+        val = self.widget.get_value()
+        return int(round(val)) if self.dtype is int else val
 
     def set_value(self, val):
         self.widget.set_value(val)
@@ -972,6 +974,8 @@ class Slider(WidgetBase):
         # NOTE: keeps the value, if it is within the limits
         value = min(max(self.widget.get_value(), minval), maxval)
         with self.widget.masked():
+            if self.dtype is not int:
+                self.widget.set_digits(slider_digits(incr_value))
             self.widget.get_adjustment().configure(value, minval, maxval,
                                                    incr_value, incr_value, 0)
 
@@ -1020,13 +1024,15 @@ class ScrollBar(WidgetBase):
         else:
             self.widget = Gtk.VScrollbar()
         self.widget.set_range(0.0, 100.0)
-        self.widget.connect('value-changed', self._cb_redirect)
+        self._changed_id = self.widget.connect('value-changed',
+                                               self._cb_redirect)
 
         self.enable_callback('activated')
 
     def set_value(self, value):
         flt_val = value * 100.0
-        self.widget.set_value(flt_val)
+        with self.widget.handler_block(self._changed_id):
+            self.widget.set_value(flt_val)
 
     def get_value(self):
         return self.widget.get_value() / 100.0
@@ -1338,6 +1344,7 @@ class TreeView(WidgetBase):
             treeselection.set_mode(Gtk.SelectionMode.MULTIPLE)
         self._selection_shelf = Shelf()
         self._selection_stocker = self._selection_shelf.get_stocker()
+        self._silent_expansion_depth = 0
 
         # Tracks the current sort direction per column index so
         # repeated clicks on the same header toggle ascending/
@@ -1345,7 +1352,7 @@ class TreeView(WidgetBase):
         self._sort_ascending = {}
 
         for cbname in ('selected', 'activated', 'drag-start',
-                       'collapsed', 'expanded', 'changed', 'sorted',
+                       'collapsed', 'expanded', 'sorted',
                        'cell_edited', 'cell_action'):
             self.enable_callback(cbname)
         self.__set_style()
@@ -1472,25 +1479,27 @@ class TreeView(WidgetBase):
         self._add_subtree(1, self.shadow, model, None, tree_dict,
                           expand_new=expand_new)
 
-        self.tv.set_model(model)
+        with self._selection_stocker:
+            self.tv.set_model(model)
 
         # rows added just now aren't in the leaf-key index yet
         self._index_row_keys()
 
         # User wants auto expand?
         if self.auto_expand:
-            self.tv.expand_all()
+            self.expand_all(True)
 
     def update_tree(self, tree_dict, expand_new=False):
         model = self.tv.get_model()
-        self._del_subtree(1, self.shadow, model, tree_dict)
-        self._add_subtree(1, self.shadow, model, None, tree_dict,
-                          expand_new=expand_new)
+        # NOTE: this can deselect items, which isn't the user's doing
+        with self._selection_stocker:
+            self._del_subtree(1, self.shadow, model, tree_dict)
+            self._add_subtree(1, self.shadow, model, None, tree_dict,
+                              expand_new=expand_new)
         # rows added just now aren't in the leaf-key index yet
         self._index_row_keys()
 
     def delete_tree(self, tree_dict, prune_empty=True):
-        self._invalidate_alt_index()
         """Delete the nodes named by `tree_dict` from the TreeView.
 
         `tree_dict` is a nested dict of keys mirroring the loaded tree.  A
@@ -1501,25 +1510,19 @@ class TreeView(WidgetBase):
         is True, a branch left childless by the deletion is removed as well,
         cascading upward.
 
-        Selection on surviving items is preserved.  If a selected item was
-        deleted (so the selection changed) the 'selected' callback fires;
-        if any items were deleted the 'changed' callback fires.
+        Selection on surviving items is preserved.
         """
+        self._invalidate_alt_index()
         before = [tuple(p) for p in self.get_selected_paths()]
         model = self.tv.get_model()
         treeselection = self.tv.get_selection()
         with self._selection_stocker:
-            deleted = self._delete_subtree(1, self.shadow, model, tree_dict,
-                                           prune_empty)
+            self._delete_subtree(1, self.shadow, model, tree_dict,
+                                 prune_empty)
             survivors = [p for p in before if self._path_in_shadow(p)]
             # restore selection on the surviving previously-selected items
             for p in survivors:
                 treeselection.select_iter(self._path_to_item(list(p)))
-
-        if deleted:
-            if len(survivors) < len(before):
-                self.make_callback('selected', self.get_selected())
-            self.make_callback('changed')
 
     def _delete_subtree(self, level, shadow, model, spec, prune_empty):
         """Remove the nodes named by `spec`; return the number removed."""
@@ -1641,8 +1644,9 @@ class TreeView(WidgetBase):
 
         # NOTE: for some reason, we need to do the expansion of rows at
         # the end
-        for path in expand_paths:
-            self.tv.expand_row(path, False)
+        with self._silent_expansion():
+            for path in expand_paths:
+                self.tv.expand_row(path, False)
 
     def _selection_cb(self, treeselection):
         # NOTE: hack to get around recursive handling of selection
@@ -1705,15 +1709,28 @@ class TreeView(WidgetBase):
             self._get_item(res_dict, item)
         return res_dict
 
+    @contextlib.contextmanager
+    def _silent_expansion(self):
+        """While in this context, expanding or collapsing items doesn't make
+        the 'expanded' and 'collapsed' callbacks.
+
+        This is for changes made by the program: only the user's make them.
+        """
+        self._silent_expansion_depth += 1
+        try:
+            yield
+        finally:
+            self._silent_expansion_depth -= 1
+
     def _row_collapsed_cb(self, treeview, item_iter, path):
         self._invalidate_alt_index()
-        path = self._get_path(item_iter)
-        self.make_callback('collapsed', path)
+        if self._silent_expansion_depth == 0:
+            self.make_callback('collapsed', self._get_path(item_iter))
 
     def _row_expanded_cb(self, treeview, item_iter, path):
         self._invalidate_alt_index()
-        path = self._get_path(item_iter)
-        self.make_callback('expanded', path)
+        if self._silent_expansion_depth == 0:
+            self.make_callback('expanded', self._get_path(item_iter))
 
     def get_expanded(self):
         """Returns a list of paths of all the expanded nodes."""
@@ -1740,10 +1757,11 @@ class TreeView(WidgetBase):
         return res_list
 
     def expand_all(self, tf):
-        if tf:
-            self.tv.expand_all()
-        else:
-            self.tv.collapse_all()
+        with self._silent_expansion():
+            if tf:
+                self.tv.expand_all()
+            else:
+                self.tv.collapse_all()
 
     def _get_path(self, item):
         if item is None:
@@ -1832,9 +1850,15 @@ class TreeView(WidgetBase):
     def select_paths(self, paths, state=True):
         with self._selection_stocker:
             treeselection = self.tv.get_selection()
+            model = self.tv.get_model()
             for path in paths:
                 item = self._path_to_item(path)
                 if state:
+                    parent = model.iter_parent(item)
+                    if parent is not None:
+                        # NOTE: Gtk can't select a row that isn't shown
+                        with self._silent_expansion():
+                            self.tv.expand_to_path(model.get_path(parent))
                     treeselection.select_iter(item)
                 else:
                     treeselection.unselect_iter(item)
@@ -2543,9 +2567,10 @@ class TreeView(WidgetBase):
         tr_row = model[item]
         dct = tr_row[0]
         old_value = dct.get(datakey, '')
+        if new_text == str(old_value):
+            return
         dct[datakey] = new_text
         _path = self._get_path(item)
-        self.make_callback('changed', _path, datakey, new_text)
         self.make_callback('cell_edited', _path, datakey, old_value,
                            new_text)
 
@@ -2558,7 +2583,6 @@ class TreeView(WidgetBase):
         tf = not old_value
         dct[datakey] = tf
         _path = self._get_path(item)
-        self.make_callback('changed', _path, datakey, tf)
         self.make_callback('cell_edited', _path, datakey, old_value, tf)
 
     def get_rgb_array(self):
@@ -2775,7 +2799,8 @@ class TableView(TreeView):
         # Set editable=True at the renderer level if any column is
         # editable; per-column gating happens in _post_setup_columns.
         self.editable = bool(self._editable_cols)
-        super().setup_table(col_specs, levels=1, leaf_key=leaf_key)
+        with self._selection_stocker:
+            super().setup_table(col_specs, levels=1, leaf_key=leaf_key)
         self._post_setup_columns()
         if rows is not None:
             self.set_rows(rows)
@@ -3004,7 +3029,8 @@ class TableView(TreeView):
         it = model.iter_nth_child(None, idx)
         d = model.get_value(it, 0)
         rid = id(d) if isinstance(d, dict) else None
-        model.remove(it)
+        with self._selection_stocker:
+            model.remove(it)
         if rid is not None:
             self._row_colors.pop(rid, None)
             for key in [k for k in self._cell_colors if k[0] == rid]:
@@ -3301,8 +3327,7 @@ class TableView(TreeView):
         self.make_callback('activated', row_dict, [indices[0]], col_key)
 
     def _edited_cb(self, cell, path, new_text, datakey, col):
-        # Override to emit the unified 'cell_edited' signature in
-        # addition to the legacy 'changed' callback.
+        # Override because a table names the row by its index.
         model = self.tv.get_model()
         it = model.get_iter(path)
         d = model.get_value(it, 0)
@@ -3310,6 +3335,8 @@ class TableView(TreeView):
             d = {}
             model.set_value(it, 0, d)
         old_value = d.get(datakey)
+        if new_text == ('' if old_value is None else str(old_value)):
+            return
         d[datakey] = new_text
         model.row_changed(model.get_path(it), it)
         try:
@@ -3319,7 +3346,6 @@ class TableView(TreeView):
         user_col = col - self._col_offset()
         col_key = (self._user_columns[user_col]['key']
                    if 0 <= user_col < len(self._user_columns) else datakey)
-        self.make_callback('changed', [idx], col_key, new_text)
         self.make_callback('cell_edited', [idx], col_key,
                            old_value, new_text)
 
@@ -3341,7 +3367,6 @@ class TableView(TreeView):
         user_col = col - self._col_offset()
         col_key = (self._user_columns[user_col]['key']
                    if 0 <= user_col < len(self._user_columns) else datakey)
-        self.make_callback('changed', [idx], col_key, new_value)
         self.make_callback('cell_edited', [idx], col_key,
                            old_value, new_value)
 
@@ -4130,6 +4155,8 @@ class TableView(TreeView):
                 continue
             r = c['path'][0]
             old = c['value']
+            if old == '':
+                continue
             self.set_cell(r, uc, '')
             self.make_callback('cell_edited', [r], col_key, old, '')
         self.make_callback('cut', tsv)
@@ -4161,6 +4188,8 @@ class TableView(TreeView):
                     continue
                 col_key = self._user_columns[c]['key']
                 old = self.get_row(r).get(col_key, '')
+                if old == val:
+                    continue
                 self.set_cell(r, c, val)
                 self.make_callback('cell_edited', [r], col_key, old, val)
         self.make_callback('paste', text)

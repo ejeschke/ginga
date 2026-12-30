@@ -776,3 +776,110 @@ def test_table_sort_by_column_ignores_the_lock(app):
     table.sort_by_column(0, True)
     app.processEvents()
     assert _table_order(table) == ['apple', 'banana', 'cherry']
+
+
+def test_check_column_fires_cell_edited(app):
+    """When the user toggles a check box, and not when the program does."""
+    from ginga.qtw.QtHelp import QtCore
+    tree = Widgets.TreeView()
+    assert not tree.has_callback('changed')
+    tree.setup_table([dict(label='Name', key='name'),
+                      dict(label='On', key='on', type='check')], 1, 'name')
+    calls = []
+    tree.add_callback('cell_edited', lambda w, *args: calls.append(args))
+    tree.set_tree({'a': dict(name='a', on=True), 'b': dict(name='b', on=False)})
+    tree.update_tree({'a': dict(name='a', on=False),
+                      'b': dict(name='b', on=False)})
+    assert calls == []
+
+    # Qt does this when the user clicks the check box
+    item = tree._path_to_item(['b'])
+    item.setCheckState(1, QtCore.Qt.Checked)
+    assert calls == [(['b'], 'on', False, True)]
+    item.setCheckState(1, QtCore.Qt.Unchecked)
+    assert calls[1:] == [(['b'], 'on', True, False)]
+
+
+def test_table_has_no_changed_callback(app):
+    assert not Widgets.TableView().has_callback('changed')
+
+
+def _fill_tree(mode='single'):
+    tree = Widgets.TreeView(sortable=True, selection=mode)
+    tree.setup_table([('A', 'a'), ('B', 'b')], 1, 'a')
+    data = {k: dict(a=k, b=k) for k in 'xyz'}
+    tree.set_tree(data)
+    return tree, data
+
+
+def _fill_table(mode='single', **kwargs):
+    table = Widgets.TableView(columns=[dict(label=k, key=k, editable=True)
+                                       for k in 'ab'],
+                              selection_mode=mode, sortable=True, **kwargs)
+    rows = [dict(a=k, b=k) for k in 'xyz']
+    table.set_rows(rows)
+    return table, rows
+
+
+@pytest.mark.parametrize('mode', ['single', 'multiple'])
+@pytest.mark.parametrize('change', [
+    lambda t, d: t.set_tree(d), lambda t, d: t.clear(),
+    lambda t, d: t.update_tree({'x': d['x']}),
+    lambda t, d: t.delete_tree({'y': {}})])
+def test_program_does_not_make_tree_selected(app, mode, change):
+    """Even if the change deselects something."""
+    tree, data = _fill_tree(mode)
+    calls = []
+    tree.add_callback('selected', lambda w, *args: calls.append(args))
+    tree.select_path(['y'])
+    assert list(tree.get_selected()) == ['y']
+    change(tree, data)
+    assert len(tree.get_selected()) == 0
+    assert calls == []
+
+
+@pytest.mark.parametrize('mode', ['single', 'multiple'])
+@pytest.mark.parametrize('change', [
+    lambda t, r: t.set_rows(r), lambda t, r: t.clear(),
+    lambda t, r: t.delete_row(1),
+    lambda t, r: t.set_columns([dict(label='a', key='a')])])
+def test_program_does_not_make_table_selected(app, mode, change):
+    table, rows = _fill_table(mode)
+    calls = []
+    table.add_callback('selected', lambda w, *args: calls.append(args))
+    table.select_path([1])
+    assert table.get_selected() == [rows[1]]
+    change(table, rows)
+    assert len(table.get_selected()) == 0
+    assert calls == []
+
+
+def test_delete_row_keeps_the_other_selection(app):
+    table, rows = _fill_table('multiple')
+    table.select_paths([[0], [2]])
+    table.delete_row(1)
+    assert table.get_selected() == [rows[0], rows[2]]
+
+
+def test_program_does_not_make_sorted(app):
+    tree, _data = _fill_tree()
+    calls = []
+    tree.add_callback('sorted', lambda w, *args: calls.append(args))
+    tree.sort_on_column(1)
+    for row_numbers in (False, True):
+        table, _rows = _fill_table(show_row_numbers=row_numbers)
+        table.add_callback('sorted', lambda w, *args: calls.append(args))
+        table.sort_by_column(0, False)
+        assert table.get_row(0)['a'] in 'xz'
+        table.sort_by_column(1, True)
+    assert calls == []
+
+
+def test_pasting_the_same_value_is_not_an_edit(app):
+    table, _rows = _fill_table('multiple-cell')
+    calls = []
+    table.add_callback('cell_edited', lambda w, *args: calls.append(args))
+    table.select_cells([dict(path=[0], col_key='a')])
+    QtGui.QApplication.clipboard().setText('x\tnew\n')
+    table.paste_selection()
+    assert calls == [([0], 'b', 'x', 'new')]

@@ -711,3 +711,108 @@ def test_viewer_has_no_size_until_shown(app, caplog):
     viewer.choose_renderer(viewer.possible_renderers[0])
     assert viewer.get_window_size() == (500, 500)
     assert not [r for r in caplog.records if r.levelno >= logging.WARNING]
+
+
+@pytest.mark.parametrize('mtype', ['tool', 'mbar', 'menu'])
+def test_toolbar_menu_types(app, mtype):
+    w = Widgets.Toolbar()
+    menu = w.add_menu("Edit", mtype=mtype)
+    assert isinstance(menu, Widgets.Menu)
+    # all but 'tool' open when pressed, so that an item can be dragged to
+    buttons = [c for c in w.get_children() if isinstance(c, Widgets.Button)]
+    assert len(buttons) == (1 if mtype == 'tool' else 0)
+
+
+def _user_does(app, widget, action, *args):
+    """Deliver a callback to `widget`, as the browser does."""
+    for handler, extra_args, _kwargs, _kind in list(
+            widget._registered_callbacks.get(action, [])):
+        handler(*args, *extra_args)
+
+
+def test_expander_callbacks(app, sent):
+    calls = []
+    w = Widgets.Expander("title", notoggle=True)
+    assert _calls(sent, 'set_collapsed') == [[True]]    # starts closed
+    for name in ('opened', 'closed'):
+        w.add_callback(name, lambda w, name=name: calls.append(name))
+    _user_does(app, w, 'toggled', True)                 # no change
+    for collapsed in (False, True):
+        _user_does(app, w, 'toggled', collapsed)
+    assert calls == ['opened', 'closed']
+
+
+def test_image_callbacks(app, monkeypatch):
+    calls = []
+    menu = Widgets.Menu()
+    monkeypatch.setattr(menu, 'popup', lambda *args: calls.append(args))
+    w = Widgets.Image(style='clickable', menu=menu)
+    w.add_callback('activated', lambda w: calls.append('activated'))
+    _user_does(app, w, 'click', dict(x=1, y=2))
+    _user_does(app, w, 'contextmenu',
+               dict(x=1, y=2, viewport_x=30, viewport_y=40))
+    assert calls == ['activated', (30, 40)]
+
+
+def test_color_dialog(app, sent):
+    calls = []
+    w = Widgets.ColorDialog(title="color", initial_color='red')
+    assert w.get_color() == (1.0, 0.0, 0.0)
+    assert w.get_color(format='hex') == '#ff0000'
+    assert _calls(sent, 'set_color')[-1] == ['#ff0000']
+    for name in ('pick', 'activated'):
+        w.add_callback(name, lambda w, color, name=name:
+                       calls.append((name, color)))
+    _user_does(app, w, 'pick', '#00ff00')
+    assert w.get_color(format='hex') == '#ff0000'       # not accepted yet
+    _user_does(app, w, 'activated', '#0000ff')
+    assert calls == [('pick', (0.0, 1.0, 0.0, 1.0)),
+                     ('activated', (0.0, 0.0, 1.0, 1.0))]
+    assert w.get_color(format='hex') == '#0000ff'
+    with pytest.raises(ValueError):
+        w.get_color(format='x')
+
+
+@pytest.mark.parametrize('name', ['get_expanded', 'get_collapsed'])
+def test_treeview_expansion_is_paths(app, monkeypatch, name):
+    w = Widgets.TreeView()
+    paths = [['a'], ['a', 'b']]
+    monkeypatch.setattr(w, '_call', lambda method, *args:
+                        paths if method == name else None)
+    assert getattr(w, name)() == paths
+
+
+def test_treeview_get_children_defaults_to_all(app, sent):
+    """As with the other toolkits."""
+    tree = Widgets.TreeView()
+    del sent[:]
+    tree.get_children()
+    msg = [m for m in sent if m.get('method') == 'get_subtree'][-1]
+    assert 'all' in str(msg['args'])
+
+
+@pytest.mark.parametrize('make, add', [
+    (lambda: Widgets.HBox(), lambda w, c: w.add_widget(c)),
+    (lambda: Widgets.VBox(), lambda w, c: w.insert_widget(0, c)),
+    (lambda: Widgets.Frame('x'), lambda w, c: w.set_widget(c)),
+    (lambda: Widgets.GridBox(), lambda w, c: w.add_widget(c, 0, 0)),
+    (lambda: Widgets.StackWidget(), lambda w, c: w.add_widget(c, title='x')),
+    (lambda: Widgets.MDIWidget(), lambda w, c: w.add_widget(c, title='x')),
+    (lambda: Widgets.TabWidget(), lambda w, c: w.add_widget(c, title='x'))])
+def test_widget_added(app, sent, make, add):
+    """Made once by any container, as with the other toolkits."""
+    w, child = make(), Widgets.Label('x')
+    calls = []
+    w.add_callback('widget-added', lambda w, c: calls.append(c))
+    add(w, child)
+    assert calls == [child]
+
+
+def test_file_dialog_close(app, sent):
+    dialog = Widgets.FileDialog(title='x')
+    calls = []
+    dialog.add_callback('close', lambda w: calls.append(w))
+    _user_does(app, dialog._dialog, 'close')
+    assert calls == [dialog]
+    # the browser's own can't report it, but it can be registered for
+    Widgets.BrowserFileDialog(title='x').add_callback('close', print)

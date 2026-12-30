@@ -25,6 +25,7 @@ except ImportError:
 from ginga.misc.Callback import Callbacks
 from ginga.gw import tab_dnd
 from ginga.gw.tab_dnd import TabDnDMixin
+from ginga import colors
 from ginga.misc import Bunch, Settings
 from ginga.web.pgw import PgHelp
 from ginga.util import treehelper
@@ -194,7 +195,8 @@ class ContainerWidgetMixin(WidgetMixin):
     def __init__(self):
         WidgetMixin.__init__(self)
 
-        self._enable_callback('widget-removed')
+        for name in ('widget-added', 'widget-removed'):
+            self._enable_callback(name)
         # Python-side list of child *wrappers*.  The JS side only knows the
         # JS widgets, so its get_children() returns JsProxy objects with no
         # get_widget()/extdata; ginga (e.g. Desktop.get_configuration)
@@ -204,7 +206,9 @@ class ContainerWidgetMixin(WidgetMixin):
 
     def add_widget(self, child, *args, **kwargs):
         self.add_ref(child)
-        return super().add_widget(child, *args, **kwargs)
+        res = super().add_widget(child, *args, **kwargs)
+        self._make_callback('widget-added', child)
+        return res
 
     def add_ref(self, ref):
         self.children.append(ref)
@@ -240,7 +244,9 @@ class SingleChildMixin(ContainerWidgetMixin):
 
     def set_widget(self, child, *args, **kwargs):
         self.children = [child]
-        return super().set_widget(child, *args, **kwargs)
+        res = super().set_widget(child, *args, **kwargs)
+        self._make_callback('widget-added', child)
+        return res
 
 
 class BoxMixin(ContainerWidgetMixin):
@@ -252,6 +258,7 @@ class BoxMixin(ContainerWidgetMixin):
             idx = len(self.children)
         self.children.insert(idx, child)
         super().insert_widget(idx, child, stretch)
+        self._make_callback('widget-added', child)
 
 
 # for compatibility
@@ -857,14 +864,33 @@ class RadioButton(WidgetMixin, PGW.RadioButton):
 
 
 class Image(WidgetMixin, PGW.Image):
-    def __init__(self, *args, native_image=None, **kwargs):
+    def __init__(self, native_image=None, style='normal', menu=None,
+                 **kwargs):
         WidgetMixin.__init__(self)
-        PGW.Image.__init__(self, *get_args(args), **kwargs)
+        # As with a Label, only an interactive image gets pointer events
+        interactive = kwargs.pop('interactive', (style == 'clickable' or
+                                                 menu is not None))
+        PGW.Image.__init__(self, *get_args(()), interactive=interactive,
+                           **kwargs)
+
+        self._enable_callback('activated')
+        self.menu = menu
+        if interactive:
+            self.on('click', self._cb_redirect_activated)
+        if menu is not None:
+            self.on('contextmenu', self._cb_context_menu)
 
         if native_image is not None:
             self.set_image(native_image)
 
-    def load_file(self, path):
+    def _cb_redirect_activated(self, *args):
+        self._make_callback('activated')
+
+    def _cb_context_menu(self, event):
+        self.menu.popup(event['viewport_x'], event['viewport_y'])
+
+    def load_file(self, path, format=None):
+        # NOTE: `format` is accepted for parity; the browser finds it out
         # Build a ``data:`` URI from the file's bytes and hand it to the
         # browser <img>.  SVG is kept scalable; raster formats keep their
         # native resolution.  (There is no ``to_data_uri`` method -- this
@@ -1003,8 +1029,6 @@ class TreeView(WidgetMixin, PGW.TreeView):
         self._enable_callback('selected')
         self.on('activated', self._cb_redirect_activated)
         self._enable_callback('activated')
-        self.on('changed', self._cb_redirect_changed)
-        self._enable_callback('changed')
         # Cell-level callbacks.  These were previously left unwired, so
         # ``add_callback`` fell through to the raw pgwidgets registration;
         # redirecting them here puts them on the same footing as the rest
@@ -1023,11 +1047,6 @@ class TreeView(WidgetMixin, PGW.TreeView):
         for name in ('copy', 'cut', 'paste'):
             self.on(name, self._cb_redirect_clipboard, name)
             self._enable_callback(name)
-
-    def _cb_redirect_changed(self, *args):
-        # the JS TreeView fires 'changed' (no args) after a structural
-        # change such as delete_tree()
-        self._make_callback('changed')
 
     def _cb_redirect_collapsed(self, node_vals, path):
         self._make_callback('collapsed', path)
@@ -1181,9 +1200,9 @@ class TreeView(WidgetMixin, PGW.TreeView):
     def delete_tree(self, tree_dict, prune_empty=True):
         """Delete the nodes named by `tree_dict` from the TreeView.
 
-        See the qt/gtk backends for the semantics.  The deletion, prune,
-        selection preservation and 'selected'/'changed' callbacks are all
-        performed by the pgwidgets JS TreeView.
+        See the qt/gtk backends for the semantics.  The deletion, prune
+        and selection preservation are all performed by the pgwidgets JS
+        TreeView.
         """
         super().delete_tree(_treedata_to_plain(tree_dict), prune_empty)
 
@@ -1197,14 +1216,16 @@ class TreeView(WidgetMixin, PGW.TreeView):
         # TODO?
         super().select_path(path, onoff)
 
-    def get_children(self, status='expanded'):
+    def get_children(self, status='all'):
         return _treedata_to_bunch(super().get_subtree(status=status))
 
     def get_expanded(self):
-        return _treedata_to_bunch(super().get_subtree(status='expanded'))
+        """Returns a list of paths of all the expanded nodes."""
+        return super().get_expanded()
 
     def get_collapsed(self):
-        return _treedata_to_bunch(super().get_subtree(status='collapsed'))
+        """Returns a list of paths of all the collapsed nodes."""
+        return super().get_collapsed()
 
     def get_selected(self):
         return _treedata_to_bunch(super().get_subtree(status='selected'))
@@ -1834,6 +1855,21 @@ class Expander(SingleChildMixin, PGW.Expander):
         PGW.Expander.__init__(self, *get_args(args),
                               collapsible=not notoggle, **kwargs)
 
+        self._is_open = False
+        for name in ('opened', 'closed'):
+            self._enable_callback(name)
+        self.on('toggled', self._cb_redirect)
+
+        if notoggle:
+            # start closed, like the other backends
+            self.expand(False)
+
+    def _cb_redirect(self, collapsed):
+        is_open = not collapsed
+        if is_open != self._is_open:
+            self._is_open = is_open
+            self._make_callback('opened' if is_open else 'closed')
+
     def expand(self, tf):
         self.set_collapsed(not tf)
 
@@ -1873,7 +1909,6 @@ class TabWidget(TabDnDMixin, ContainerWidgetMixin, PGW.TabWidget):
         self._init_tab_dnd(tabpos=tabpos, reorderable=reorderable,
                            movable=movable, detachable=detachable,
                            group=group)
-        self._enable_callback('widget-added')
 
         # remapping 'page_switch'
         self.on('page-switch', self._cb_redirect)
@@ -2098,7 +2133,7 @@ class Toolbar(ContainerWidgetMixin, PGW.ToolBar):
     def add_menu(self, text, menu=None, mtype='tool'):
         if menu is None:
             menu = Menu()
-        if mtype == 'mbar':
+        if mtype != 'tool':
             child = self.add_action(text, menu=menu)
         else:
             child = Button(text)
@@ -2259,9 +2294,39 @@ class Dialog(ContainerWidgetMixin, PGW.Dialog):
 
 
 class ColorDialog(ContainerWidgetMixin, PGW.ColorDialog):
-    def __init__(self, *args, parent=None, **kwargs):
+    """A color selection dialog."""
+    # NOTE: `parent` is accepted for parity, as for Dialog
+    def __init__(self, title='', initial_color='blue', parent=None,
+                 modal=False, **kwargs):
         ContainerWidgetMixin.__init__(self)
-        PGW.ColorDialog.__init__(self, *get_args(args), **kwargs)
+        PGW.ColorDialog.__init__(self, *get_args(()), title=title,
+                                 modal=modal, **kwargs)
+
+        self.set_color(initial_color)
+
+        # pgwidgets passes the color as a hex string
+        for name in ('activated', 'pick'):
+            self._enable_callback(name)
+        self.on('activated', self._cb_redirect)
+        self.on('pick', self._cb_changed)
+
+    def _cb_redirect(self, hex_color):
+        self._chosen_color = colors.resolve_color(hex_color) + (1.0,)
+        self._make_callback('activated', self._chosen_color)
+
+    def _cb_changed(self, hex_color):
+        self._make_callback('pick', colors.resolve_color(hex_color) + (1.0,))
+
+    def get_color(self, format='tuple'):
+        if format == 'tuple':
+            return self._chosen_color
+        if format == 'hex':
+            return colors.get_hex(self._chosen_color[:3])
+        raise ValueError(f"bad format type: '{format}'; should be 'tuple' or 'hex'")
+
+    def set_color(self, color):
+        self._chosen_color = tuple(colors.resolve_color(color))
+        super().set_color(colors.get_hex(self._chosen_color))
 
 
 class FileDialog(ContainerWidgetMixin, FileBrowser):
@@ -2272,6 +2337,10 @@ class FileDialog(ContainerWidgetMixin, FileBrowser):
         # the list chooses the one being shown, as the qt/gtk backends do
         # (pgwidgets-python >= 0.5.1)
         FileBrowser.__init__(self, *get_args(args), title=title, mode=mode)
+
+        # the browser is a dialog of its own, which reports this
+        self._enable_callback('close')
+        self._dialog.on('close', lambda *args: self._make_callback('close'))
 
     def _close_and_fire(self, result):
         # The pgwidgets FileBrowser fires 'activated' with a single path
@@ -2298,6 +2367,8 @@ class BrowserFileDialog(ContainerWidgetMixin, PGW.FileDialog):
         ContainerWidgetMixin.__init__(self)
         PGW.FileDialog.__init__(self, *get_args(args), mode=mode,
                                 accept=accept)
+        # NOTE: accepted, but the browser's picker doesn't report it
+        self._enable_callback('close')
 
     def popup(self, *args):
         self.show()

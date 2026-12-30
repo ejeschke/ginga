@@ -36,13 +36,18 @@ class Shelf:
 
 
 class Stocker:
+    """A context manager that blocks a shelf.  These can be nested: the
+    shelf stays blocked until the end of the outermost one."""
     def __init__(self, shelf):
         self.shelf = shelf
+        self._was_blocked = []
 
     def __enter__(self):
+        self._was_blocked.append(self.shelf.is_blocked())
         self.shelf.block()
         return self
 
     def __exit__(self, exc_type, exc_val, exc_tb):
-        self.shelf.unblock()
+        if not self._was_blocked.pop():
+            self.shelf.unblock()
         return False

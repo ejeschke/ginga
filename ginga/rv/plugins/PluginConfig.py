@@ -224,7 +224,9 @@ class PluginConfig(GingaPlugin.GlobalPlugin):
             self.plugin_dct[name]['start'] = str(start)
             self.plugin_dct[name]['hidden'] = str(hidden)
 
+        # update the UI table, which clears the selection
         self.w.plugin_tbl.set_tree(self.plugin_dct)
+        self.select_cb(self.w.plugin_tbl, {})
 
     def save_plugins_cb(self):
         path = os.path.join(ginga_home, 'plugins.yml')

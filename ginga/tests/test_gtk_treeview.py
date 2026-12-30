@@ -1075,6 +1075,100 @@ def test_paste_lands_from_the_anchor_cell(app):
 
 
 @needs_gtk4
+@pytest.mark.parametrize('text', ['one\ttwo\n', 'one\ttwo\r\n',
+                                  'one\ttwo\r\n\r\n'])
+def test_paste_ignores_line_endings(app, text):
+    """The newline at the end of text copied from a spreadsheet is not
+    another row, and a carriage return is not part of a value."""
+    table = _table(app)
+    _shown(table)
+    below = dict(table.get_row(1))
+    table.select_cells([dict(path=[0], col_key='a')])
+    table.paste_selection(text)
+
+    assert table.get_row(0)['a'] == 'one'
+    assert table.get_row(0)['b'] == 'two'
+    assert dict(table.get_row(1)) == below
+
+
+@needs_gtk4
+@pytest.mark.parametrize('mode', ['single', 'multiple-cell'])
+def test_table_activated_names_row_and_column(app, mode):
+    """As with the tables of the other toolkits."""
+    table = Widgets.TableView(selection_mode=mode, show_row_numbers=True)
+    table.set_columns([dict(label=c, key=c, type='string') for c in 'ab'])
+    table.set_rows([dict(a='a%d' % i, b='b%d' % i) for i in range(3)])
+    _shown(table)
+    calls = []
+    table.add_callback('activated', lambda w, *args: calls.append(args))
+
+    label = [widget for (_id, col), (row, widget)
+             in table._cell_labels.items()
+             if col == 1 and row.values['a'] == 'a2'][0]
+    # just inside the edge of the cell, beside the label
+    ok, rect = label.get_parent().compute_bounds(table.cv)
+    assert ok
+    y = rect.origin.y + rect.size.height / 2
+    table._cv_pressed_cb(None, 2, rect.origin.x + 1, y)
+    table.cv.emit('activate', 2)
+    assert calls == [(dict(a='a2', b='b2'), [2], 'b')]
+
+    # a row that wasn't clicked: the column isn't known
+    calls.clear()
+    table.cv.emit('activate', 0)
+    assert calls == [(dict(a='a0', b='b0'), [0], None)]
+
+
+@needs_gtk4
+def test_column_editable_can_change_after_filling(app):
+    """The cells already shown follow, and are still tracked."""
+    table = _table(app)
+    table.set_editable(True)
+    _shown(table)
+
+    def cells(col_idx):
+        return [widget for (_id, col), (row, widget)
+                in table._cell_labels.items() if col == col_idx]
+
+    n_rows = table.get_row_count()
+    assert all(isinstance(w, Gtk.EditableLabel) for w in cells(0) + cells(1))
+    table.set_column_editable(0, False)
+    _settle(100)
+    assert len(cells(0)) == len(cells(1)) == n_rows
+    assert not any(isinstance(w, Gtk.EditableLabel) for w in cells(0))
+    assert all(isinstance(w, Gtk.EditableLabel) for w in cells(1))
+    table.set_column_editable(0, True)
+    _settle(100)
+    assert len(cells(0)) == n_rows
+    assert all(isinstance(w, Gtk.EditableLabel) for w in cells(0))
+
+
+@needs_gtk4
+def test_tree_cell_cursor(app):
+    """The keyboard's cell cursor works in a tree, as in a table."""
+    from gi.repository import Gdk
+    tree = Widgets.TreeView()
+    tree.setup_table([dict(label='Name', key='name'),
+                      dict(label='Note', key='note', editable=True)],
+                     1, 'name')
+    tree.set_tree({'a': dict(name='a', note='x'),
+                   'b': dict(name='b', note='y')})
+    _shown(tree)
+    none = Gdk.ModifierType(0)
+    assert tree._cv_key_pressed_cb(None, Gdk.KEY_Down, 0, none)
+    assert tree._cv_key_pressed_cb(None, Gdk.KEY_Right, 0, none)
+    assert tree._cursor == (1, 1)
+    assert tree._cv_key_pressed_cb(None, Gdk.KEY_Return, 0, none)
+    assert tree._editable_at(1, 1).get_property('editing')
+
+
+def test_no_changed_callback(app):
+    """'cell_edited' reports the user's edits."""
+    assert not Widgets.TreeView().has_callback('changed')
+    assert not Widgets.TableView().has_callback('changed')
+
+
+@needs_gtk4
 def test_clipboard_keys_end_to_end(app, request):
     xlib = pytest.importorskip('Xlib')
     from Xlib import display as xdisplay, X
@@ -1478,3 +1572,122 @@ def test_tableview_takes_numpy_rows(app):
     assert rows == [[1.5, 2.5], [3.5, 4.5]]
     with pytest.raises(Widgets.WidgetError):
         table.set_rows(['ab'])
+
+
+def _fill_tree(mode='single'):
+    tree = Widgets.TreeView(sortable=True, selection=mode)
+    tree.setup_table([('A', 'a'), ('B', 'b')], 1, 'a')
+    data = {k: dict(a=k, b=k) for k in 'xyz'}
+    tree.set_tree(data)
+    return tree, data
+
+
+def _fill_table(mode='single', **kwargs):
+    table = Widgets.TableView(columns=[dict(label=k, key=k, editable=True)
+                                       for k in 'ab'],
+                              selection_mode=mode, sortable=True, **kwargs)
+    rows = [dict(a=k, b=k) for k in 'xyz']
+    table.set_rows(rows)
+    return table, rows
+
+
+@pytest.mark.parametrize('mode', ['single', 'multiple'])
+@pytest.mark.parametrize('change', [
+    lambda t, d: t.set_tree(d), lambda t, d: t.clear(),
+    lambda t, d: t.update_tree({'x': d['x']}),
+    lambda t, d: t.delete_tree({'y': {}})])
+def test_program_does_not_make_tree_selected(app, mode, change):
+    """Even if the change deselects something."""
+    tree, data = _fill_tree(mode)
+    calls = []
+    tree.add_callback('selected', lambda w, *args: calls.append(args))
+    tree.select_path(['y'])
+    assert list(tree.get_selected()) == ['y']
+    change(tree, data)
+    assert len(tree.get_selected()) == 0
+    assert calls == []
+
+
+@pytest.mark.parametrize('mode', ['single', 'multiple'])
+@pytest.mark.parametrize('change', [
+    lambda t, r: t.set_rows(r), lambda t, r: t.clear(),
+    lambda t, r: t.delete_row(1),
+    lambda t, r: t.set_columns([dict(label='a', key='a')])])
+def test_program_does_not_make_table_selected(app, mode, change):
+    table, rows = _fill_table(mode)
+    calls = []
+    table.add_callback('selected', lambda w, *args: calls.append(args))
+    table.select_path([1])
+    assert table.get_selected() == [rows[1]]
+    change(table, rows)
+    assert len(table.get_selected()) == 0
+    assert calls == []
+
+
+def test_delete_row_keeps_the_other_selection(app):
+    table, rows = _fill_table('multiple')
+    table.select_paths([[0], [2]])
+    table.delete_row(1)
+    assert table.get_selected() == [rows[0], rows[2]]
+
+
+def test_program_does_not_make_sorted(app):
+    tree, _data = _fill_tree()
+    calls = []
+    tree.add_callback('sorted', lambda w, *args: calls.append(args))
+    tree.sort_on_column(1)
+    for row_numbers in (False, True):
+        table, _rows = _fill_table(show_row_numbers=row_numbers)
+        table.add_callback('sorted', lambda w, *args: calls.append(args))
+        table.sort_by_column(0, False)
+        assert table.get_row(0)['a'] in 'xz'
+        table.sort_by_column(1, True)
+    assert calls == []
+
+
+@pytest.mark.parametrize('row_numbers', [False, True])
+def test_user_sort_names_the_column(app, row_numbers):
+    table, _rows = _fill_table(show_row_numbers=row_numbers)
+    calls = []
+    table.add_callback('sorted', lambda w, *args: calls.append(args))
+    # what a click on each header does
+    for idx in (0, 1):
+        n = idx + int(row_numbers)
+        if is_gtk4:
+            table.cv.sort_by_column(table.cv.get_columns().get_item(n),
+                                    Gtk.SortType.ASCENDING)
+        else:
+            table.tv.get_column(n).clicked()
+    assert calls == [('a', True), ('b', True)]
+
+
+def test_edit_without_a_change_is_not_reported(app):
+    if is_gtk4:
+        pytest.skip("see test_paste_lands_from_the_anchor_cell")
+    table, _rows = _fill_table()
+    calls = []
+    table.add_callback('cell_edited', lambda w, *args: calls.append(args))
+    table._edited_cb(None, '0', 'x', 'a', 0)
+    assert calls == []
+    table._edited_cb(None, '0', 'new', 'a', 0)
+    assert calls == [([0], 'a', 'x', 'new')]
+
+
+@needs_gtk4
+def test_opening_an_editor_is_not_an_edit(app):
+    """Even if the value isn't a string."""
+    table = Widgets.TableView(columns=[dict(label='N', key='n', type='int',
+                                            editable=True)])
+    table.set_rows([dict(n=5)])
+    _shown(table)
+    calls = []
+    table.add_callback('cell_edited', lambda w, *args: calls.append(args))
+    editor = [widget for (_r, widget) in table._cell_labels.values()][0]
+    editor.start_editing()
+    editor.stop_editing(True)
+    assert calls == []
+    assert table.get_row(0)['n'] == 5
+    editor.start_editing()
+    editor.set_text('6')
+    editor.stop_editing(True)
+    assert calls == [([0], 'n', 5, '6')]

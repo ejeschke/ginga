@@ -271,6 +271,8 @@ class Contents(GingaPlugin.GlobalPlugin):
     def recreate_toc(self):
         self.logger.debug("Recreating table of contents...")
         self.treeview.set_tree(self.name_dict)
+        # nothing is selected now
+        self.select_cb(self.treeview, {})
 
         # re-highlight as necessary
         if self.highlight_tracks_keyboard_focus:

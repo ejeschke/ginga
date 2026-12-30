@@ -14,7 +14,8 @@ except Exception:                            # pragma: no cover
     pytest.skip("no usable qt binding", allow_module_level=True)
 
 from ginga.qtw import Widgets  # noqa: E402
-from ginga.qtw.QtHelp import QtGui  # noqa: E402
+from ginga.qtw.QtHelp import QtCore, QtGui  # noqa: E402
+from qtpy.QtTest import QTest  # noqa: E402
 
 COLUMNS = [("Name", 'name'), ("Num", 'num', 'int'), ("Mag", 'mag', 'float'),
            ("Ok", 'ok', 'bool')]
@@ -261,10 +262,69 @@ def test_scrollarea_scroll_to_pct(app):
 
 @pytest.mark.parametrize('orientation', ['horizontal', 'vertical'])
 def test_scrollbar_range(app, orientation):
+    calls = []
     w = Widgets.ScrollBar(orientation=orientation)
+    w.add_callback('activated', lambda w, val: calls.append(val))
     for value in (0.0, 0.4, 1.0):
         w.set_value(value)
         assert w.get_value() == value
+    assert calls == []          # only the user makes the callback
+    w.get_widget().triggerAction(QtGui.QScrollBar.SliderToMinimum)
+    assert calls == [0.0]
+
+
+@pytest.mark.parametrize('style', ['normal', 'clickable'])
+def test_label_callbacks(app, style):
+    calls = []
+    w = Widgets.Label("x", style=style)
+    for name in ('activated', 'released'):
+        w.add_callback(name, lambda w, name=name: calls.append(name))
+    lbl = w.get_widget()
+    QTest.mousePress(lbl, QtCore.Qt.LeftButton)
+    assert calls == ['activated']
+    QTest.mouseRelease(lbl, QtCore.Qt.LeftButton)
+    assert calls == ['activated', 'released']
+    QTest.mouseClick(lbl, QtCore.Qt.RightButton)
+    assert calls == ['activated', 'released']
+
+
+def test_toolbar_menu_release(app):
+    w = Widgets.Toolbar()
+    menu = w.add_menu("Edit", mtype='menu')
+    sub = menu.add_menu("More")
+    for m in (menu, sub):
+        m.add_name("One")
+    label = [c for c in w.get_children()
+             if isinstance(c, Widgets.Label)][0]
+    lbl, menu_w, sub_w = [c.get_widget() for c in (label, menu, sub)]
+    w.get_widget().show()
+
+    def release_at(point):
+        """Open the menu, release the button and see if it stays open."""
+        res = []
+
+        def release():
+            # (the menu gets all of the events while it is open)
+            sub_w.popup(menu_w.geometry().topRight())
+            QTest.mouseRelease(menu_w, QtCore.Qt.LeftButton,
+                               pos=menu_w.mapFromGlobal(point()))
+            res.append(menu_w.isVisible())
+            sub_w.close()
+            menu_w.close()
+
+        QtCore.QTimer.singleShot(0, release)
+        label.make_callback('activated')
+        return res
+
+    def center(widget):
+        return lambda: widget.mapToGlobal(widget.rect().center())
+
+    try:
+        assert release_at(center(lbl)) == [True]    # a click
+        assert release_at(center(sub_w)) == [True]
+        assert release_at(lambda: QtCore.QPoint(700, 500)) == [False]
+    finally:
+        w.get_widget().close()
 
 
 @pytest.mark.parametrize('cls', ['SpinBox', 'Slider', 'Dial'])

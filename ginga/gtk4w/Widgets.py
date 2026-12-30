@@ -24,7 +24,7 @@ from ginga.util.paths import icondir as ginga_icon_dir
 from ginga.misc import Callback, Bunch, Settings, LineHistory
 from ginga.util.paths import icondir, app_icon_path
 from ginga.fonts import font_asst
-from ginga.gw.widget_helpers import DIALOG_FLAGS_ONTOP
+from ginga.gw.widget_helpers import DIALOG_FLAGS_ONTOP, slider_digits
 from ginga.gw import tab_dnd
 from ginga.gw.tab_dnd import TabDnDMixin
 from ginga.locale.localize import translate_caption, _tr
@@ -35,6 +35,7 @@ from gi.repository import GdkPixbuf
 from gi.repository import GLib
 from gi.repository import Gio
 from gi.repository import GObject
+from gi.repository import Graphene
 from gi.repository import Pango
 
 __all__ = ['WidgetError', 'Widget', 'WidgetBase', 'TextEntry', 'TextEntrySet',
@@ -554,14 +555,18 @@ class Label(WidgetBase):
         self.label = label
         self.menu = menu
 
-        if style == 'clickable':
-            gesture = Gtk.GestureClick.new()
-            gesture.connect("pressed", self._cb_redirect)
-            # all buttons
-            gesture.set_button(0)
-            label.add_controller(gesture)
-            self.enable_callback('activated')
+        self._clickable = (style == 'clickable')
 
+        gesture = Gtk.GestureClick.new()
+        gesture.connect("pressed", self._cb_redirect)
+        gesture.connect("released", self._cb_redirect2)
+        # all buttons
+        gesture.set_button(0)
+        label.add_controller(gesture)
+        for name in ['activated', 'released']:
+            self.enable_callback(name)
+
+        if style == 'clickable':
             fr = Gtk.Frame()
             fr.set_child(label)
             self.frame = fr
@@ -569,18 +574,13 @@ class Label(WidgetBase):
         else:
             self.widget = label
 
-        if style == 'clickable' or menu is not None:
-            gesture = Gtk.GestureClick.new()
-            gesture.connect("released", self._cb_redirect)
-            # all buttons
-            gesture.set_button(3)
-            label.add_controller(gesture)
-            self.enable_callback('released')
-
     def _cb_redirect(self, event, n_clicks, x, y):
         event_button = event.get_current_button()
         if event_button == 1:
-            event.set_state(Gtk.EventSequenceState.CLAIMED)
+            # NOTE: a normal label leaves the press to the widgets that
+            # contain it, too
+            if self._clickable:
+                event.set_state(Gtk.EventSequenceState.CLAIMED)
             self.make_callback('activated')
             return True
 
@@ -593,13 +593,10 @@ class Label(WidgetBase):
         return False
 
     def _cb_redirect2(self, event, n_clicks, x, y):
-        event_button = event.get_current_button()
-        if event_button == 1:
-            event.set_state(Gtk.EventSequenceState.CLAIMED)
+        if event.get_current_button() == 1:
             self.make_callback('released')
             return True
 
-        event.set_state(Gtk.EventSequenceState.DENIED)
         return False
 
     def get_text(self):
@@ -1038,7 +1035,7 @@ class Slider(WidgetBase):
     def __init__(self, orientation='horizontal', dtype=int, track=False):
         super(Slider, self).__init__()
 
-        # NOTE: parameter dtype is ignored for now for gtk4
+        self.dtype = dtype
 
         if orientation == 'horizontal':
             w = GtkHelp.Scale(orientation=Gtk.Orientation.HORIZONTAL)
@@ -1051,17 +1048,19 @@ class Slider(WidgetBase):
 
         w.set_draw_value(True)
         w.set_value_pos(Gtk.PositionType.BOTTOM)
+        # NOTE: what the user sets is rounded to this many decimals
+        w.set_digits(0 if dtype is int else 2)
         self.set_tracking(track)
         w.sconnect('value-changed', self._cb_redirect)
 
         self.enable_callback('value-changed')
 
     def _cb_redirect(self, range):
-        val = range.get_value()
-        self.make_callback('value-changed', val)
+        self.make_callback('value-changed', self.get_value())
 
     def get_value(self):
-        return self.widget.get_value()
+        val = self.widget.get_value()
+        return int(round(val)) if self.dtype is int else val
 
     def set_value(self, val):
         self.widget.set_value(val)
@@ -1078,6 +1077,8 @@ class Slider(WidgetBase):
         # NOTE: keeps the value, if it is within the limits
         value = min(max(self.widget.get_value(), minval), maxval)
         with self.widget.masked():
+            if self.dtype is not int:
+                self.widget.set_digits(slider_digits(incr_value))
             self.widget.get_adjustment().configure(value, minval, maxval,
                                                    incr_value, incr_value, 0)
 
@@ -1131,13 +1132,15 @@ class ScrollBar(WidgetBase):
                                          step_increment=1.0,
                                          page_increment=10.0, page_size=0.0)
         self.widget.set_adjustment(self.adjustment)
-        self.adjustment.connect('value-changed', self._cb_redirect)
+        self._changed_id = self.adjustment.connect('value-changed',
+                                                   self._cb_redirect)
 
         self.enable_callback('activated')
 
     def set_value(self, value):
         flt_val = value * 100.0
-        self.adjustment.set_value(flt_val)
+        with self.adjustment.handler_block(self._changed_id):
+            self.adjustment.set_value(flt_val)
 
     def get_value(self):
         return self.adjustment.get_value() / 100.0
@@ -1440,7 +1443,7 @@ class TreeView(_columnview.ColumnViewTreeMixin, WidgetBase):
         self._alt_row_colors = use_alt_row_color
 
         for cbname in ('selected', 'activated', 'drag-start', 'collapsed',
-                       'expanded', 'changed', 'sorted', 'cell_edited',
+                       'expanded', 'sorted', 'cell_edited',
                        'cell_action', 'cell_selected', 'scrolled',
                        'copy', 'cut', 'paste'):
             self.enable_callback(cbname)
@@ -1462,11 +1465,11 @@ class TreeView(_columnview.ColumnViewTreeMixin, WidgetBase):
         subtree; a non-empty one is descended into.  With `prune_empty`
         a branch left childless goes as well.
         """
-        removed = self._delete_spec(self.store, tree_dict or {},
-                                    prune_empty)
+        with self._silent_expansion():
+            removed = self._delete_spec(self.store, tree_dict or {},
+                                        prune_empty)
         if removed > 0:
             self._refresh_bound_cells()
-            self.make_callback('changed')
         return removed
 
     def _delete_spec(self, store, spec, prune_empty):
@@ -1868,6 +1871,12 @@ class TableView(TreeView):
         # gtk3 and pg tables do (a tree reports a path instead)
         return dict(row.values)
 
+    def _activated_args(self, row, col_idx):
+        # a table reports the row by its values and index, and the column
+        # (None if it isn't known), as the qt, gtk3 and pg tables do
+        col_key = None if col_idx is None else self.datakeys[col_idx]
+        return dict(row.values), self._path_for_row(row), col_key
+
     def _index_of(self, row):
         for i, candidate in enumerate(self.store):
             if candidate is row:
@@ -2029,13 +2038,7 @@ class TableView(TreeView):
 
     def sort_by_column(self, col, ascending=True):
         idx = col if isinstance(col, int) else self.datakeys.index(col)
-        idx += self._col_offset()
-        columns = self.cv.get_columns()
-        if 0 <= idx < len(columns):
-            self.cv.sort_by_column(
-                columns[idx],
-                Gtk.SortType.ASCENDING if ascending
-                else Gtk.SortType.DESCENDING)
+        self._sort_view(idx, ascending)
 
     def set_scroll_position(self, h_pct, v_pct):
         sw = self.widget
@@ -3258,6 +3261,7 @@ class Toolbar(ContainerBase):
     def __init__(self, orientation='horizontal'):
         super(Toolbar, self).__init__()
 
+        self.orientation = orientation
         self.box = Box(orientation=orientation)
         #w.set_style(Gtk.ToolbarStyle.ICONS)
         # NOTE: this lets the toolbar be smaller than its contents
@@ -3305,20 +3309,27 @@ class Toolbar(ContainerBase):
         else:
             child = Label(text, style='clickable', menu=menu)
             self.add_widget(child)
-            child.add_callback('released', lambda w: menu.hide())
 
-        child.add_callback('activated', lambda w: menu.popup(child))
+        child.add_callback('activated',
+                           lambda w: menu.popup(child, drag=(mtype != 'tool')))
         return menu
 
     def _remove(self, childw, delete=False):
         self.box._remove(childw, delete=delete)
 
     def add_separator(self):
-        #sep_w = Gtk.SeparatorToolItem()
-        #sep = wrap(sep_w)
-        #self.widget.insert(sep_w, -1)
-        #self.add_ref(sep)
-        self.box.add_widget(Label(" | "), stretch=0)
+        # NOTE: no Gtk.SeparatorToolItem in Gtk4.  This is a line across the
+        # toolbar, that doesn't quite reach its edges
+        horizontal = (self.orientation == 'horizontal')
+        sep = VSeparator() if horizontal else HSeparator()
+        along, across = 4, 5
+        mx, my = (along, across) if horizontal else (across, along)
+        sep_w = sep.get_widget()
+        sep_w.set_margin_start(mx)
+        sep_w.set_margin_end(mx)
+        sep_w.set_margin_top(my)
+        sep_w.set_margin_bottom(my)
+        self.box.add_widget(sep, stretch=0)
 
     def add_spacer(self):
         self.box.add_widget(Label(""), stretch=1)
@@ -3444,6 +3455,77 @@ class Menu(ContainerBase):
         self.menus = Bunch.Bunch(caseless=True)
         self.add_separator()
 
+        # is the button still down that opened the menu?
+        self._drag = False
+        # NOTE: while it is open, the menu gets all of the events
+        controller = Gtk.EventControllerLegacy()
+        controller.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        controller.connect('event', self._event_cb)
+        self.widget.add_controller(controller)
+
+    def _event_cb(self, controller, event):
+        # NOTE: the event that is passed can be None (PyGObject)
+        event = controller.get_current_event()
+        if (self._drag and event is not None and
+                event.get_event_type() == Gdk.EventType.BUTTON_RELEASE):
+            # Gtk chooses the item if the button is released on one, but
+            # doesn't close the menu if it is released elsewhere
+            self._drag = False
+            _, x, y = event.get_position()
+            if not self._is_over(event.get_surface(), x, y):
+                self.widget.popdown()
+        return False
+
+    def _is_over(self, surface, x, y):
+        """Is a point over the menu, or the widget that it belongs to?
+
+        Parameters
+        ----------
+        surface : `Gdk.Surface`
+            The surface that the coordinates are relative to
+
+        x, y : float
+            The coordinates
+
+        Returns
+        -------
+        tf : bool
+            `True` if the point is over the menu, one of its submenus or
+            the widget that it was opened for
+        """
+        def origin(surface):
+            # get the position within the window
+            x = y = 0
+            while isinstance(surface, Gdk.Popup):
+                x += surface.get_position_x()
+                y += surface.get_position_y()
+                surface = surface.get_parent()
+            return x, y
+
+        def contains(widget):
+            native = widget.get_native()
+            if not widget.get_mapped() or native is None:
+                return False
+            org_x, org_y = origin(native.get_surface())
+            off_x, off_y = native.get_surface_transform()
+            res, pt = native.compute_point(
+                widget, Graphene.Point().init(x - org_x - off_x,
+                                              y - org_y - off_y))
+            return res and widget.contains(pt.x, pt.y)
+
+        def popovers(widget):
+            if isinstance(widget, Gtk.Popover):
+                yield widget
+            child = widget.get_first_child()
+            while child is not None:
+                yield from popovers(child)
+                child = child.get_next_sibling()
+
+        org_x, org_y = origin(surface)
+        x, y = x + org_x, y + org_y
+        return (contains(self.widget.get_parent()) or
+                any(contains(w) for w in popovers(self.widget)))
+
     def add_widget(self, child):
         if not isinstance(child, MenuAction):
             raise ValueError("child widget needs to be a MenuAction object")
@@ -3480,9 +3562,16 @@ class Menu(ContainerBase):
                                         section=self.section)
         self.model.append_item(item)
 
-    def popup(self, widget=None):
+    def popup(self, widget=None, drag=False):
+        # NOTE: `drag` is for a menu that is opened by a press, so that an
+        # item can be chosen by dragging to it
+        self._drag = drag
         if widget is not None:
-            self.widget.set_parent(widget.get_widget())
+            parent_w = widget.get_widget()
+            if self.widget.get_parent() is not parent_w:
+                if self.widget.get_parent() is not None:
+                    self.widget.unparent()
+                self.widget.set_parent(parent_w)
         if self.widget.get_sensitive():
             self.widget.popup()
 
@@ -4076,6 +4165,12 @@ def _get_parent_window(parent):
     return windows[0] if len(windows) > 0 else None
 
 
+def _dismissed_by_user(err):
+    """Whether one of GTK's own dialogs ended with this error because the
+    user closed or canceled it, and not our hide()."""
+    return err.matches(Gtk.DialogError.quark(), Gtk.DialogError.DISMISSED)
+
+
 class ColorDialog(Callback.Callbacks):
     """A color selection dialog.
 
@@ -4097,7 +4192,7 @@ class ColorDialog(Callback.Callbacks):
 
         # NOTE: GTK's dialog reports only the color chosen, so 'pick'
         # is never called
-        for name in ['activated', 'pick']:
+        for name in ['activated', 'pick', 'close']:
             self.enable_callback(name)
 
     def get_widget(self):
@@ -4139,8 +4234,9 @@ class ColorDialog(Callback.Callbacks):
         try:
             gc = dialog.choose_rgba_finish(result)
 
-        except GLib.Error:
-            # cancelled or dismissed
+        except GLib.Error as err:
+            if _dismissed_by_user(err):
+                self.make_callback('close')
             return
 
         if gc is None:
@@ -4166,7 +4262,8 @@ class FileDialog(Callback.Callbacks):
         self.mode = 'file'
         self._cancellable = None
 
-        self.enable_callback('activated')
+        for name in ['activated', 'close']:
+            self.enable_callback(name)
 
     def get_widget(self):
         # there is no widget: GTK makes the window when it is shown
@@ -4266,8 +4363,9 @@ class FileDialog(Callback.Callbacks):
         try:
             res = getattr(dialog, finish)(result)
 
-        except GLib.Error:
-            # cancelled or dismissed
+        except GLib.Error as err:
+            if _dismissed_by_user(err):
+                self.make_callback('close')
             return
 
         if res is None:

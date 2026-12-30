@@ -242,6 +242,8 @@ class TVMask(LocalPlugin):
                 pass
 
         self.treeview.clear()  # Clear table too
+        # ... and what is shown for the rows that were selected
+        self.hl_table2canvas(self.treeview, {})
         self.fitsimage.redraw()  # Force immediate redraw
 
     def forget_masks(self):

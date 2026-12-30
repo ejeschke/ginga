@@ -34,6 +34,8 @@ since 7.9.1 (unreleased)
     honors ``status``; and the 'opened' and 'closed' callbacks of
     ``Expander`` are no longer the wrong way around.  Also,
     ``Application.get_screen_size()`` gives the real size.
+    The separator of a ``Toolbar`` is a line, instead of a "|", also if
+    the toolbar is vertical.
   * gtk3: ``Dialog.add_button()`` is implemented, and takes the value of
     the button, as in the other backends; and closing a ``Dialog`` makes
     the 'close' callback only once.
@@ -92,7 +94,53 @@ since 7.9.1 (unreleased)
   * pg: a ``TopLevel`` can be maximized or fill the web page, so the "f",
     "F" and "m" keys of the reference viewer work.  (This needs a newer
     pgwidgets-js than 0.5.3.)
+  * pg: an ``Expander`` makes the 'opened' and 'closed' callbacks, and with
+    ``notoggle`` it starts closed, and can be opened (this needs a newer
+    pgwidgets-js than 0.5.3).  ``Image`` takes the ``style`` and ``menu``
+    parameters, and makes the 'activated' callback.  ``ColorDialog`` takes
+    ``initial_color``, its ``get_color()`` takes ``format``, and its
+    callbacks pass the color as a tuple.  ``get_expanded()`` and
+    ``get_collapsed()`` of ``TreeView`` return a list of paths.
   * qt: a ``ScrollBar`` can get to 1.0, instead of 0.99.
+  * gtk3, gtk4 and qt: ``ScrollBar.set_value()`` no longer makes the
+    callback; only the user's changes do, as with the other widgets.
+  * gtk4 and qt: a ``Label`` makes the 'released' callback; with gtk4 a
+    normal label also makes 'activated', and a right click on a clickable
+    label opens its menu once, instead of twice.
+  * gtk4 and qt: the menu of ``Toolbar.add_menu()`` closes if it is opened
+    by pressing the mouse button (any ``mtype`` but 'tool') and the button
+    is released off the menu and its label.  With pg, 'menu' works like
+    'mbar', so an item can be chosen with one drag.
+  * gtk3 and gtk4: a ``Slider`` for ``int`` gives ``int`` values, and shows
+    no decimals; one for ``float`` can be moved in steps smaller than 0.1.
+  * gtk3: ``TreeView.select_path()`` and ``select_paths()`` can select an
+    item within a collapsed one, by expanding it.
+  * gtk3 and gtk4: the 'expanded' and 'collapsed' callbacks of ``TreeView``
+    are only made for the user's changes, and no longer for those made by
+    the program (e.g. by ``expand_all()`` or ``set_tree()``).
+  * ``TreeView`` and ``TableView`` no longer have a 'changed' callback,
+    which was different in each toolkit; use 'cell_edited', which is made
+    for each cell that the user changes, with the path, the column and the
+    old and new values.  qt: it is also made for a column of type 'check'.
+  * gtk4: pasting text that ends with a newline into a ``TableView`` no
+    longer clears a cell in the row below, and Windows line endings are
+    handled; its 'activated' callback passes the row, path and column, as
+    with the other toolkits; and ``set_column_editable()`` and
+    ``set_editable()`` also work after the table (or tree) is shown.
+    Moving through the cells of a ``TreeView`` with the keyboard no longer
+    raises an exception.
+  * ``TreeView`` and ``TableView``: the 'selected' callback is only made for
+    the user's changes, and no longer if the program deselects something
+    (e.g. with ``set_tree()``, ``update_tree()`` or ``delete_row()``); the
+    same goes for 'sorted', which gtk4 also made with the wrong column if
+    the table shows row numbers.  'cell_edited' is no longer made if the
+    value is still the same.
+  * qt: ``TableView.select_paths()`` selects all of the rows, and not just
+    the last one, and ``delete_row()`` doesn't select another row.
+  * pg: all containers make the 'widget-added' callback, ``FileDialog`` has
+    'close', and ``TreeView.get_children()`` returns all of the items by
+    default, like the others.  gtk4: ``ColorDialog`` and ``FileDialog`` have
+    'close'.
   * ``set_limits()`` of ``SpinBox``, ``Slider`` and ``Dial`` keeps the
     value if it is within the new limits, or else takes the nearest limit,
     without making the callback.  With gtk3 and gtk4 it went to the

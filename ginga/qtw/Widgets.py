@@ -27,6 +27,8 @@ _TREE_KEY_ROLE = 0x0100 + 1     # Qt.UserRole + 1
 # Columns a row actually supplied, as opposed to the blanks an
 # interior row is padded with.  Only supplied cells are editable.
 _TREE_SUPPLIED_ROLE = 0x0100 + 2
+# The state of a check box, as last set by the program or reported by us
+_TREE_CHECK_ROLE = 0x0100 + 3
 from ginga.misc import Callback, Bunch, Settings, LineHistory
 from ginga.util.paths import icondir, app_icon_path
 from ginga.fonts import font_asst
@@ -739,8 +741,8 @@ class Label(WidgetBase):
             self.make_callback('activated')
 
     def _cb_redirect2(self, event):
-        buttons = event.buttons()
-        if buttons & QtCore.Qt.LeftButton:
+        # NOTE: buttons() has only those that are still down
+        if event.button() == QtCore.Qt.LeftButton:
             self.make_callback('released')
 
     def get_text(self):
@@ -1186,7 +1188,11 @@ class ScrollBar(WidgetBase):
 
     def set_value(self, value):
         int_val = int(round(value * 100.0))
-        self.widget.setValue(int_val)
+        self.widget.blockSignals(True)
+        try:
+            self.widget.setValue(int_val)
+        finally:
+            self.widget.blockSignals(False)
 
     def get_value(self):
         return self.widget.value() / 100.0
@@ -1673,7 +1679,7 @@ class TreeView(WidgetBase):
             tv.startDrag = self._start_drag
 
         for cbname in ('selected', 'activated', 'drag-start', 'expanded',
-                       'collapsed', 'changed', 'sorted', 'cell_edited',
+                       'collapsed', 'sorted', 'cell_edited',
                        'cell_action'):
             self.enable_callback(cbname)
 
@@ -1758,9 +1764,14 @@ class TreeView(WidgetBase):
 
     def update_tree(self, tree_dict, expand_new=False):
         """Update the TreeView according to the changes in `tree_dict`"""
-        self._del_subtree(1, self.shadow, self.widget, tree_dict)
-        self._add_subtree(1, self.shadow, self.widget, tree_dict,
-                          expand_new=expand_new)
+        # NOTE: this can deselect items, which isn't the user's doing
+        blocked = self.widget.blockSignals(True)
+        try:
+            self._del_subtree(1, self.shadow, self.widget, tree_dict)
+            self._add_subtree(1, self.shadow, self.widget, tree_dict,
+                              expand_new=expand_new)
+        finally:
+            self.widget.blockSignals(blocked)
 
         # new items land at the end; put them in sort order
         self._apply_sort()
@@ -1783,17 +1794,14 @@ class TreeView(WidgetBase):
         is True, a branch left childless by the deletion is removed as well,
         cascading upward.
 
-        Selection on surviving items is preserved.  If a selected item was
-        deleted (so the selection changed) the 'selected' callback fires;
-        if any items were deleted the 'changed' callback fires.
+        Selection on surviving items is preserved.
         """
         before = [tuple(p) for p in self.get_selected_paths()]
         tv = self.widget
         tv.blockSignals(True)
         tv.setUpdatesEnabled(False)
         try:
-            deleted = self._delete_subtree(1, self.shadow, tv, tree_dict,
-                                           prune_empty)
+            self._delete_subtree(1, self.shadow, tv, tree_dict, prune_empty)
             survivors = [p for p in before if self._path_in_shadow(p)]
             # restore selection on the surviving previously-selected items
             for p in survivors:
@@ -1801,11 +1809,6 @@ class TreeView(WidgetBase):
         finally:
             tv.setUpdatesEnabled(True)
             tv.blockSignals(False)
-
-        if deleted:
-            if len(survivors) < len(before):
-                self.make_callback('selected', self.get_selected())
-            self.make_callback('changed')
 
     def _delete_subtree(self, level, shadow, parent_item, spec, prune_empty):
         """Remove the nodes named by `spec`; return the number removed."""
@@ -1904,9 +1907,7 @@ class TreeView(WidgetBase):
                         if _key in node:
                             item.setIcon(i, value)
                     elif datatype == 'check':
-                        state = (QtCore.Qt.Checked if value
-                                 else QtCore.Qt.Unchecked)
-                        item.setCheckState(i, state)
+                        self._set_check_state(item, i, value)
                     elif datatype == 'widget':
                         if _key in node:
                             self.widget.setItemWidget(item, i,
@@ -2121,9 +2122,7 @@ class TreeView(WidgetBase):
                     item.setIcon(i, value)
             elif datatype == 'check':
                 if datakey in values:
-                    state = (QtCore.Qt.Checked if value
-                             else QtCore.Qt.Unchecked)
-                    item.setCheckState(i, state)
+                    self._set_check_state(item, i, value)
             elif datatype == 'widget':
                 if datakey in values:
                     self.widget.setItemWidget(item, i, value.get_widget())
@@ -2201,18 +2200,32 @@ class TreeView(WidgetBase):
         self.make_callback('collapsed', path)
 
     def _item_changed_cb(self, item, col):
-        path = self._get_path(item)
-        key = self.datakeys[col]
-        datatype = self.datatypes[col]
-        if datatype == 'check':
-            val = (item.checkState(col) == QtCore.Qt.Checked)
-        elif datatype == 'widget':
-            # should return the wrapped widget here
-            val = None
-        else:
-            val = item.text(col)
-        # TODO: change shadow bunch?
-        self.make_callback('changed', path, key, val)
+        """Report a check box that the user toggled.
+
+        Qt makes this signal for any change to an item, so compare with
+        the state that we know of.  (Edited text and the widgets in cells
+        are reported by _TreeItemDelegate and _cell_widget_changed.)
+        """
+        if not (0 <= col < len(self.datatypes) and
+                self.datatypes[col] == 'check'):
+            return
+        old_value = item.data(col, _TREE_CHECK_ROLE)
+        new_value = (item.checkState(col) == QtCore.Qt.Checked)
+        if old_value is None or new_value == old_value:
+            return
+        self._set_check_state(item, col, new_value)
+        self._fire_cell_edited(item, col, old_value, new_value)
+
+    def _set_check_state(self, item, col, value):
+        """Set a check box, and remember its state, without a callback."""
+        value = bool(value)
+        blocked = self.widget.blockSignals(True)
+        try:
+            item.setData(col, _TREE_CHECK_ROLE, value)
+            item.setCheckState(col, QtCore.Qt.Checked if value
+                               else QtCore.Qt.Unchecked)
+        finally:
+            self.widget.blockSignals(blocked)
 
     def _cb_redirect(self, item):
         res_dict = {}
@@ -2338,7 +2351,11 @@ class TreeView(WidgetBase):
             self.widget.blockSignals(False)
 
     def clear(self):
-        self.widget.clear()
+        blocked = self.widget.blockSignals(True)
+        try:
+            self.widget.clear()
+        finally:
+            self.widget.blockSignals(blocked)
         self.shadow = {}
         # the rows those overrides referred to are gone; the column and
         # table layers aren't row-specific, so they survive (matching
@@ -2661,18 +2678,12 @@ class TreeView(WidgetBase):
         """Sort on column `i`, ascending.
 
         Stays permissive: a column can be out of the header's reach and
-        still be sorted on from the application.  Fires 'sorted' when
-        this changes the active sort, as it did when Qt owned the
-        indicator.
+        still be sorted on from the application.  'sorted' is only made
+        for the user's sorts.
         """
-        changed = (self._sort_col, self._sort_ascending) != (i, True)
         self._sort_col = i
         self._sort_ascending = True
         self._apply_sort()
-        if changed:
-            col_key = (self.datakeys[i]
-                       if 0 <= i < len(self.datakeys) else None)
-            self.make_callback('sorted', col_key, True)
 
     def set_column_width(self, i, width):
         self.widget.setColumnWidth(i, width)
@@ -3868,6 +3879,47 @@ class ToolbarAction(WidgetBase):
         return self.widget.isChecked()
 
 
+class _MenuDrag(QtCore.QObject):
+    """Closes a menu, that was opened by pressing the mouse button on a
+    label, if the button is released off the menu and the label.
+
+    (Qt chooses the item if it is released on one, but doesn't always
+    close the menu otherwise.)  Install this as an event filter of the
+    application while the menu is open.
+
+    Parameters
+    ----------
+    menu_w : `QMenu`
+        The menu
+
+    label_w : `QWidget`
+        The widget that was pressed
+    """
+    def __init__(self, menu_w, label_w):
+        super().__init__()
+
+        self.menu_w = menu_w
+        self.label_w = label_w
+        self.pressed = True
+
+    def eventFilter(self, obj, event):
+        if (self.pressed and isinstance(obj, QtGui.QWidget) and
+                event.type() == QtCore.QEvent.MouseButtonRelease):
+            # only the first release ends the drag
+            self.pressed = False
+            if hasattr(event, 'globalPosition'):
+                pos = event.globalPosition().toPoint()
+            else:
+                pos = event.globalPos()
+            widgets = [self.label_w, self.menu_w]
+            widgets.extend(self.menu_w.findChildren(QtGui.QMenu))
+            if not any(w.isVisible() and
+                       w.rect().contains(w.mapFromGlobal(pos))
+                       for w in widgets):
+                self.menu_w.close()
+        return False
+
+
 class Toolbar(ContainerBase):
     def __init__(self, orientation='horizontal'):
         super(Toolbar, self).__init__()
@@ -3923,10 +3975,21 @@ class Toolbar(ContainerBase):
         else:
             child = Label(text, style='clickable', menu=menu)
             self.add_widget(child)
-            child.add_callback('released', lambda w: menu.hide())
+            child.add_callback('activated', self._popup_menu_cb, menu)
+            return menu
 
         child.add_callback('activated', lambda w: menu.popup())
         return menu
+
+    def _popup_menu_cb(self, child, menu):
+        # NOTE: popup() returns when the menu is closed
+        drag = _MenuDrag(menu.get_widget(), child.get_widget())
+        app = QtGui.QApplication.instance()
+        app.installEventFilter(drag)
+        try:
+            menu.popup()
+        finally:
+            app.removeEventFilter(drag)
 
     def add_separator(self):
         self.widget.addSeparator()

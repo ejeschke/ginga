@@ -181,6 +181,7 @@ class SaveImage(GlobalPlugin):
         mod_only = self.w.modified_only.get_state()
         treedict = Bunch.caselessDict()
         self.treeview.clear()
+        self.toggle_save_cb(self.treeview, {})
         self.w.status.set_text('')
 
         channel = self.channel

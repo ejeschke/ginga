@@ -324,6 +324,8 @@ class ColumnViewTreeMixin:
         # depth counter: while non-zero we are changing the selection
         # ourselves, and that is not the user selecting something
         self._silent_selection_depth = 0
+        self._silent_expansion_depth = 0
+        self._silent_sort = False
         # generated colour classes: (fg, bg, bold) -> class name
         self._color_classes = {}
         self._color_rules = {}
@@ -376,6 +378,13 @@ class ColumnViewTreeMixin:
         keys.connect('key-pressed', self._cv_key_pressed_cb)
         self.cv.add_controller(keys)
         self.cv.connect('activate', self._cv_activate_cb)
+        # the cell of the last mouse press, as (row, col_idx)
+        self._pressed_cell = (None, None)
+        press = Gtk.GestureClick.new()
+        press.set_button(1)
+        press.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        press.connect('pressed', self._cv_pressed_cb)
+        self.cv.add_controller(press)
         self.cv.get_sorter().connect('changed',
                                      self._cv_sorter_changed_cb)
         self.selection_model.connect('selection-changed',
@@ -430,13 +439,8 @@ class ColumnViewTreeMixin:
             self.cv.remove_column(column)
 
         for i, spec in enumerate(specs):
-            factory = Gtk.SignalListItemFactory()
-            # the first column carries the expander, so the hierarchy
-            # is visible there
-            factory.connect('setup', self._cv_setup_cb, i, i == 0)
-            factory.connect('bind', self._cv_bind_cb, i, i == 0)
-            factory.connect('unbind', self._cv_unbind_cb, i)
-            column = Gtk.ColumnViewColumn.new(spec['label'], factory)
+            column = Gtk.ColumnViewColumn.new(spec['label'],
+                                              self._make_cell_factory(i))
             column.set_resizable(True)
             column.set_expand(spec.get('colwidth') is None)
             # A ColumnViewColumn with no sorter is not clickable, so a
@@ -445,6 +449,22 @@ class ColumnViewTreeMixin:
             if treehelper.column_is_sortable(spec, self.sortable):
                 column.set_sorter(self._make_column_sorter(i))
             self.cv.append_column(column)
+
+    def _col_offset(self):
+        """How many columns come before the first data column (a table
+        can show row numbers there)."""
+        return 0
+
+    def _make_cell_factory(self, col_idx):
+        """The factory for the cells of a column."""
+        factory = Gtk.SignalListItemFactory()
+        # the first column carries the expander, so the hierarchy
+        # is visible there
+        is_tree_column = (col_idx == 0)
+        factory.connect('setup', self._cv_setup_cb, col_idx, is_tree_column)
+        factory.connect('bind', self._cv_bind_cb, col_idx, is_tree_column)
+        factory.connect('unbind', self._cv_unbind_cb, col_idx)
+        return factory
 
     def _widget_kind(self, col_idx):
         spec = self.col_specs[col_idx]
@@ -564,7 +584,9 @@ class ColumnViewTreeMixin:
 
     def clear(self):
         if getattr(self, 'store', None) is not None:
-            self.store.remove_all()
+            # NOTE: Gtk collapses the rows that it removes
+            with self._silent_expansion():
+                self.store.remove_all()
         self._cell_labels = {}
 
     def set_tree(self, tree_dict):
@@ -581,7 +603,8 @@ class ColumnViewTreeMixin:
         self._refresh_bound_cells()
 
     def update_tree(self, tree_dict, expand_new=False):
-        prune_tree(self.store, tree_dict, self.levels)
+        with self._silent_expansion():
+            prune_tree(self.store, tree_dict, self.levels)
         added = merge_tree(self.store, tree_dict, self.levels)
         if expand_new or self.auto_expand:
             for row in added:
@@ -604,7 +627,8 @@ class ColumnViewTreeMixin:
     def _set_expanded(self, row, tf):
         tree_row = self._tree_row_for(row)
         if tree_row is not None:
-            tree_row.set_expanded(tf)
+            with self._silent_expansion():
+                tree_row.set_expanded(tf)
 
     def expand_all(self, tf):
         # expanding reveals more rows, which may themselves expand, so
@@ -615,7 +639,8 @@ class ColumnViewTreeMixin:
             for i in range(seen):
                 tree_row = self.selection_model.get_item(i)
                 if tree_row is not None and tree_row.is_expandable():
-                    tree_row.set_expanded(tf)
+                    with self._silent_expansion():
+                        tree_row.set_expanded(tf)
             if not tf:
                 break
 
@@ -699,9 +724,45 @@ class ColumnViewTreeMixin:
         tree_row = self.selection_model.get_item(position)
         if tree_row is None:
             return
+        row = tree_row.get_item()
+        pressed_row, col_idx = self._pressed_cell
+        if pressed_row is not row:
+            # not by a double click
+            col_idx = None
+        self.make_callback('activated', *self._activated_args(row, col_idx))
+
+    def _activated_args(self, row, col_idx):
+        """What the 'activated' callback passes for a row.
+
+        A tree passes the row within its parents; a table also passes the
+        path and the column (see the TableView override).
+        """
         res_dict = {}
-        insert_into(res_dict, tree_row.get_item())
-        self.make_callback('activated', res_dict)
+        insert_into(res_dict, row)
+        return (res_dict,)
+
+    def _cv_pressed_cb(self, gesture, n_press, x, y):
+        """Note the cell under a mouse press, for 'activated', which GTK
+        only gives the row of."""
+        self._pressed_cell = self._cell_at_point(x, y)
+
+    def _cell_at_point(self, x, y):
+        """The ``(row, col_idx)`` at a point in view coordinates, also in
+        the margins around the contents of a cell, or ``(None, None)``."""
+        picked = self.cv.pick(x, y, Gtk.PickFlags.DEFAULT)
+        cells = {}
+        for (_row_id, col_idx), (row, widget) in self._cell_labels.items():
+            while widget is not None and widget is not self.cv:
+                parent = widget.get_parent()
+                if parent is None or parent.get_css_name() == 'row':
+                    break
+                widget = parent
+            cells[widget] = (row, col_idx)
+        while picked is not None and picked is not self.cv:
+            if picked in cells:
+                return cells[picked]
+            picked = picked.get_parent()
+        return (None, None)
 
     def _cv_selection_cb(self, model, position, n_items):
         if self._silent_selection_depth > 0:
@@ -953,9 +1014,7 @@ class ColumnViewTreeMixin:
             chain.append(parent)
             parent = parent.parent
         for ancestor in reversed(chain):
-            tree_row = self._tree_row_for(ancestor)
-            if tree_row is not None:
-                tree_row.set_expanded(True)
+            self._set_expanded(ancestor, True)
 
     def select_row_at(self, position):
         """Select the row at a display position, as a click on it
@@ -984,7 +1043,8 @@ class ColumnViewTreeMixin:
         row = self._row_at(path)
         if row is None:
             return
-        self._expand_ancestors(row)
+        if state:
+            self._expand_ancestors(row)
         pos = self._position_of_row(row)
         if pos is None:
             return
@@ -1051,6 +1111,19 @@ class ColumnViewTreeMixin:
                                               include_leaves=False)
                 if (id(row) in rows) == expanded]
 
+    @contextlib.contextmanager
+    def _silent_expansion(self):
+        """While in this context, expanding or collapsing items doesn't make
+        the 'expanded' and 'collapsed' callbacks.
+
+        This is for changes made by the program: only the user's make them.
+        """
+        self._silent_expansion_depth += 1
+        try:
+            yield
+        finally:
+            self._silent_expansion_depth -= 1
+
     def _watch_expansion(self, tree_row):
         """Report expand/collapse the way the other backends do."""
         if tree_row in self._expansion_handlers:
@@ -1069,7 +1142,7 @@ class ColumnViewTreeMixin:
 
     def _cv_expanded_cb(self, tree_row, _pspec):
         row = tree_row.get_item()
-        if row is None:
+        if row is None or self._silent_expansion_depth > 0:
             return
         name = 'expanded' if tree_row.get_expanded() else 'collapsed'
         self.make_callback(name, self._path_for_row(row))
@@ -1106,19 +1179,35 @@ class ColumnViewTreeMixin:
         return Gtk.CustomSorter.new(compare)
 
     def sort_on_column(self, i):
-        columns = self.cv.get_columns()
-        if 0 <= i < len(columns):
-            self.cv.sort_by_column(columns[i], Gtk.SortType.ASCENDING)
+        self._sort_view(i, True)
+
+    def _sort_view(self, col_idx, ascending):
+        """Sort on a data column, without the callback, which is only made
+        for the user's sorts."""
+        if not 0 <= col_idx < len(self.datakeys):
+            return
+        column = self.cv.get_columns().get_item(col_idx + self._col_offset())
+        self._silent_sort = True
+        try:
+            self.cv.sort_by_column(column, Gtk.SortType.ASCENDING if ascending
+                                   else Gtk.SortType.DESCENDING)
+        finally:
+            self._silent_sort = False
 
     def _cv_sorter_changed_cb(self, sorter, _change):
         """Report a sort the way the other backends do: by column key
         and direction."""
+        if self._silent_sort:
+            return
         column = sorter.get_primary_sort_column()
         if column is None:
             return
         try:
-            idx = list(self.cv.get_columns()).index(column)
+            idx = (list(self.cv.get_columns()).index(column) -
+                   self._col_offset())
         except ValueError:
+            return
+        if not 0 <= idx < len(self.datakeys):
             return
         ascending = (sorter.get_primary_sort_order() ==
                      Gtk.SortType.ASCENDING)
@@ -1430,6 +1519,13 @@ class ColumnViewTreeMixin:
             return
         if widget.get_property('editing'):
             return          # editing has just started
+        row = self._cell_row_for(widget)
+        if row is not None:
+            old_value = row.get(self.datakeys[col_idx], '')
+            old_text = '' if old_value is None else str(old_value)
+            if widget.get_text() == old_text:
+                # nothing was changed (the value may not be a string)
+                return
         self._report_edit(widget, col_idx, widget.get_text())
 
     def _cell_action_arg(self, row):
@@ -1450,18 +1546,33 @@ class ColumnViewTreeMixin:
     def set_column_editable(self, col, tf):
         idx = col if isinstance(col, int) else self.datakeys.index(col)
         if tf:
-            self._col_editable.add(idx)
+            self._update_editable(self._col_editable | {idx})
         else:
-            self._col_editable.discard(idx)
+            self._update_editable(self._col_editable - {idx})
 
     def set_editable(self, tf):
         if tf:
-            self._col_editable = set(
+            self._update_editable(set(
                 i for i, spec in enumerate(self.col_specs)
                 if spec.get('widget') not in _CELL_WIDGETS and
-                spec['type'] not in ('icon', 'check'))
+                spec['type'] not in ('icon', 'check')))
         else:
-            self._col_editable = set()
+            self._update_editable(set())
+
+    def _update_editable(self, col_idxs):
+        """Make these the editable columns.
+
+        Whether a cell can be edited is decided when its widget is made,
+        so the cells of the columns that change need to be made again.
+        """
+        changed = self._col_editable ^ col_idxs
+        self._col_editable = col_idxs
+        columns = self.cv.get_columns()
+        for col_idx in changed:
+            position = col_idx + self._col_offset()
+            if position < columns.get_n_items():
+                columns.get_item(position).set_factory(
+                    self._make_cell_factory(col_idx))
 
     # -- cell-level selection ------------------------------------------
     #
@@ -1746,7 +1857,12 @@ class ColumnViewTreeMixin:
         except ValueError:
             return
 
-        for dr, line in enumerate(text.split('\n')):
+        # Text copied from other programs usually ends with a newline, and
+        # may have Windows line endings
+        lines = text.replace('\r\n', '\n').replace('\r', '\n').split('\n')
+        while lines and lines[-1] == '':
+            lines.pop()
+        for dr, line in enumerate(lines):
             if r0 + dr >= len(rows):
                 break
             row = rows[r0 + dr]
