@@ -330,6 +330,9 @@ Changes
   map) goes down as well as up if it isn't exactly vertical; and the keys of
   the camera mode do nothing, instead of logging an error, if the renderer
   has no camera.
+- Vulkan renderer: translucent fills, images and text no longer make the
+  window itself translucent there.  With Wayland, this could give wrong
+  colors and flickering.
 - There is a new chapter in the developer's manual on the wrapped widgets
   (``ginga.gw.Widgets``) and ``build_info()``: see :ref:`ch-dev-widgets`.
 

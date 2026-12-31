@@ -681,3 +681,25 @@ def test_shape_z_in_camera_mode_3d(viewer, kind):
         assert moved == 0
     else:
         assert moved > 50
+
+
+@pytest.mark.parametrize('alpha', [0.0, 0.5, 1.0])
+def test_rendering_is_opaque(viewer, alpha):
+    """Translucent graphics are blended with what is beneath them, but don't
+    make the rendered window itself translucent (with Wayland, what is behind
+    the window could then show through)."""
+    from ginga.RGBImage import RGBImage
+
+    _render(viewer, np.full((30, 40), 500.0, dtype=np.float32))
+    canvas = viewer.get_canvas()
+    dc = canvas.get_draw_classes()
+    rgba = np.full((10, 10, 4), 255, np.uint8)
+    rgba[..., 3] = int(alpha * 255)
+    canvas.add(dc.Rectangle(5, 5, 20, 20, color='white', alpha=alpha,
+                            fill=True, fillcolor='seagreen', fillalpha=alpha))
+    canvas.add(dc.Image(22, 5, RGBImage(data_np=rgba)))
+    canvas.add(dc.Text(5, 22, "text", color='white', alpha=alpha))
+    viewer.redraw_now(whence=0)
+    arr = viewer.renderer.get_surface_as_array('RGBA')
+    canvas.delete_all_objects()
+    assert np.all(arr[..., 3] == 255)

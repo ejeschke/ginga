@@ -79,7 +79,7 @@ def _textured_quad_pipeline(ctx, vmod, fmod, layout, render_pass, width,
         dstColorBlendFactor=vk.VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,
         colorBlendOp=vk.VK_BLEND_OP_ADD,
         srcAlphaBlendFactor=vk.VK_BLEND_FACTOR_ONE,
-        dstAlphaBlendFactor=vk.VK_BLEND_FACTOR_ZERO,
+        dstAlphaBlendFactor=vk.VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,
         alphaBlendOp=vk.VK_BLEND_OP_ADD)
     ci = vk.VkGraphicsPipelineCreateInfo(
         sType=_s('GRAPHICS_PIPELINE_CREATE_INFO'), stageCount=2,
@@ -198,7 +198,7 @@ class ShapePipeline:
             dstColorBlendFactor=vk.VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,
             colorBlendOp=vk.VK_BLEND_OP_ADD,
             srcAlphaBlendFactor=vk.VK_BLEND_FACTOR_ONE,
-            dstAlphaBlendFactor=vk.VK_BLEND_FACTOR_ZERO,
+            dstAlphaBlendFactor=vk.VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,
             alphaBlendOp=vk.VK_BLEND_OP_ADD)
         ci = vk.VkGraphicsPipelineCreateInfo(
             sType=_s('GRAPHICS_PIPELINE_CREATE_INFO'), stageCount=2,
