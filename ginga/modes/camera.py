@@ -66,7 +66,7 @@ class CameraMode(Mode):
     def get_camera(self, viewer):
         renderer = viewer.renderer
         if not hasattr(renderer, 'camera'):
-            return None, None
+            return None
         return renderer.camera
 
     #####  KEYBOARD ACTION CALLBACKS #####

@@ -243,13 +243,10 @@ class Plot2DMode(Mode):
         """Interactively zoom the image by a pan gesture.
         (the back end must support gestures)
         """
-        print("pa zoom")
         if not self.canzoom:
             return False
         event.accept()
-        print(event, dir(event))
         event = self._pa_synth_scroll_event(event)
-        print(event)
         if event.state == 'move':
             #self._sc_zoom(viewer, event, msg=msg, origin=None)
             pass

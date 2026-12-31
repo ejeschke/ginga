@@ -326,6 +326,10 @@ Changes
 - qt: the 'scene' render type of the image viewer is deprecated: it logs a
   warning and gives a 'widget' type viewer, which is as fast and shows the
   image exactly.
+- Modes: a pan gesture that is used like scrolling (e.g. to change the color
+  map) goes down as well as up if it isn't exactly vertical; and the keys of
+  the camera mode do nothing, instead of logging an error, if the renderer
+  has no camera.
 - There is a new chapter in the developer's manual on the wrapped widgets
   (``ginga.gw.Widgets``) and ``build_info()``: see :ref:`ch-dev-widgets`.
 

@@ -114,13 +114,10 @@ class Mode:
 
         dx, dy = float(event.delta_x), float(event.delta_y)
         amount = math.sqrt(dx ** 2.0 + dy ** 2.0)
-        if dx == 0.0:
-            if dy > 0:
-                direction = 0.0
-            else:
-                direction = 180.0
-        else:
-            direction = math.atan(dy / dx)
+        # in degrees, as with the scroll events of the viewer widgets: 0 is
+        # up and 180 is down
+        direction = math.degrees(math.atan2(dy, dx)) - 90.0
+        direction = math.fmod(direction + 360.0, 360.0)
 
         self.logger.debug("scroll amount=%f direction=%f" % (
             amount, direction))
