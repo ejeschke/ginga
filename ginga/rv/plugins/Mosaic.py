@@ -156,6 +156,7 @@ class Mosaic(GingaPlugin.LocalPlugin):
         self.preprocess = lambda x: x
 
         self.fv.add_callback('remove-image', self._remove_image_cb)
+        self.fv.add_callback('rename-channel', self._rename_channel_cb)
 
         self.gui_up = False
 
@@ -731,6 +732,12 @@ class Mosaic(GingaPlugin.LocalPlugin):
         # new mosaic
         self.ev_intr.set()
         self.fv.nongui_do(self._forget_mosaic, img_mosaic)
+
+    def _rename_channel_cb(self, fv, channel, old_chname):
+        """Called when a channel is renamed."""
+        # NOTE: channel names are not case sensitive
+        if self.mosaic_chname.lower() == old_chname.lower():
+            self.mosaic_chname = channel.name
 
     def _forget_mosaic(self, img_mosaic):
         self.fv.assert_nongui_thread()

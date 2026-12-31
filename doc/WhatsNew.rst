@@ -48,8 +48,9 @@ Breaking changes to the viewer callbacks
   'leave'.  E.g. ``scroll_cb(viewer, direction, amount, data_x, data_y)`` is
   now ``scroll_cb(viewer, event)``, with ``event.direction`` etc., and
   ``focus_cb(viewer, has_focus)`` has ``event.focus``.  The high-level
-  callbacks (e.g. 'cursor-down') and those of canvases haven't changed; most
-  programs should use them: see :ref:`ch-dev-events`.
+  callbacks (e.g. 'cursor-down') haven't changed; most programs should use
+  them: see :ref:`ch-dev-events`.  A canvas has both kinds: e.g. 'key-press'
+  of a canvas also passes an event now.
 - There is a new callback, 'resize', which passes the size of the viewer's
   widget; 'map' does, too.
 

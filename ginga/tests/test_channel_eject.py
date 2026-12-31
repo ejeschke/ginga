@@ -159,6 +159,23 @@ def test_mosaic_removed():
     assert plugin.img_mosaic is None
 
 
+def test_mosaic_channel_renamed():
+    """The Mosaic plugin follows its channel when it is renamed (but not
+    another channel)."""
+    from ginga.rv.plugins.Mosaic import Mosaic
+
+    plugin = Mosaic.__new__(Mosaic)
+    plugin.mosaic_chname = 'Mosaic'
+
+    plugin._rename_channel_cb(None, mock.Mock(name='B'), 'Image')
+    assert plugin.mosaic_chname == 'Mosaic'
+
+    channel = mock.Mock()
+    channel.name = 'Science'
+    plugin._rename_channel_cb(None, channel, 'Mosaic')
+    assert plugin.mosaic_chname == 'Science'
+
+
 def test_datasrc_memory_limit():
     ejected = []
     sizes = dict(a=40, b=30, c=50, d=200)
