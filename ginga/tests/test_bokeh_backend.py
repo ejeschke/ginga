@@ -145,8 +145,8 @@ def test_tap_is_at_the_cursor():
     viewer = _viewer()
     _centered(viewer)
     got = []
-    viewer.add_callback('button-press',
-                        lambda v, btn, x, y: got.append((x, y)))
+    viewer.add_callback('button-press', lambda v, event:
+                        got.append((event.data_x, event.data_y)))
     _send(viewer, events.Tap, 10, 20)
     np.testing.assert_allclose(got[-1], (199.5 - 140, 199.5 + 80))
 
@@ -178,7 +178,7 @@ def test_wheel_is_at_the_cursor():
     viewer = _viewer()
     _centered(viewer)
     got = []
-    viewer.add_callback('scroll',
-                        lambda v, direction, amt, x, y: got.append((x, y)))
+    viewer.add_callback('scroll', lambda v, event:
+                        got.append((event.data_x, event.data_y)))
     _send(viewer, events.MouseWheel, 10, 20, delta=1)
     np.testing.assert_allclose(got[-1], (199.5 - 140, 199.5 + 80))

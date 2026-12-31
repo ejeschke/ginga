@@ -242,14 +242,16 @@ class ImageViewGtk(ImageView.ImageViewBase):
                 return True
 
         self.logger.debug(f"allocation is {width}x{height}")
-        self.configure_window(width, height)
-        return True
+        g_event = events.ResizeEvent(width=width, height=height,
+                                     viewer=self)
+        return self.make_callback('resize', g_event)
 
     def configure_glarea_cb(self, widget, width, height):
         # NOTE: this callback is only for the GLArea (OpenGL) widget
         self.logger.debug("allocation is %dx%d" % (width, height))
-        self.configure_window(width, height)
-        return True
+        g_event = events.ResizeEvent(width=width, height=height,
+                                     viewer=self)
+        return self.make_callback('resize', g_event)
 
     def make_context_current(self):
         ctx = self.imgwin.get_context()
@@ -435,6 +437,8 @@ class GtkEventMixin:
             'page_down': 'page_down',
         }
 
+        self._modifiers = frozenset([])
+
         # Define cursors
         cursor_names = cursor_info.get_cursor_names()
         def_px_size = self.settings.get('default_cursor_length', 16)
@@ -466,12 +470,18 @@ class GtkEventMixin:
         return self._keytbl
 
     def map_event(self, widget):
+        wd, ht = widget.get_width(), widget.get_height()
+
         self.switch_cursor('pick')
 
-        return self.make_callback('map')
+        g_event = events.MapEvent(state='mapped', width=wd, height=ht,
+                                  viewer=self)
+        return self.make_callback('map', g_event)
 
-    def focus_event(self, controller, widget, hasFocus):
-        return self.make_callback('focus', hasFocus)
+    def focus_event(self, controller, widget, has_focus):
+        g_event = events.FocusEvent(state='focus', mode=None,
+                                    focus=has_focus, viewer=self)
+        return self.make_callback('focus', g_event)
 
     def enter_notify_event(self, controller, x, y, widget):
         self.last_win_x, self.last_win_y = x, y
@@ -481,23 +491,41 @@ class GtkEventMixin:
         enter_focus = self.t_.get('enter_focus', False)
         if enter_focus:
             widget.grab_focus()
-        return self.make_callback('enter')
+        g_event = events.EnterLeaveEvent(state='enter', mode=None,
+                                         data_x=self.last_data_x,
+                                         data_y=self.last_data_y,
+                                         viewer=self)
+        return self.make_callback('enter', g_event)
 
     def leave_notify_event(self, controller, widget):
         self.logger.debug("leaving widget...")
-        return self.make_callback('leave')
+        g_event = events.EnterLeaveEvent(state='leave', mode=None,
+                                         data_x=self.last_data_x,
+                                         data_y=self.last_data_y,
+                                         viewer=self)
+        return self.make_callback('leave', g_event)
 
     def key_press_event(self, controller, keyval, keycode, state, widget):
         keyname = Gdk.keyval_name(keyval)
         keyname = self.transkey(keyname)
         self.logger.debug("key press event, key=%s" % (keyname))
-        return self.make_ui_callback_viewer(self, 'key-press', keyname)
+        g_event = events.KeyEvent(key=keyname, state='down', mode=None,
+                                  modifiers=self._modifiers,
+                                  data_x=self.last_data_x,
+                                  data_y=self.last_data_y,
+                                  viewer=self)
+        return self.make_ui_callback_viewer(self, 'key-press', g_event)
 
     def key_release_event(self, controller, keyval, keycode, state, widget):
         keyname = Gdk.keyval_name(keyval)
         keyname = self.transkey(keyname)
         self.logger.debug("key release event, key=%s" % (keyname))
-        return self.make_ui_callback_viewer(self, 'key-release', keyname)
+        g_event = events.KeyEvent(key=keyname, state='up', mode=None,
+                                  modifiers=self._modifiers,
+                                  data_x=self.last_data_x,
+                                  data_y=self.last_data_y,
+                                  viewer=self)
+        return self.make_ui_callback_viewer(self, 'key-release', g_event)
 
     def button_press_event(self, gesture, whatsit, x, y, widget):
         self.last_win_x, self.last_win_y = x, y
@@ -511,8 +539,11 @@ class GtkEventMixin:
 
         # NOTE: no setting EventSequenceState.CLAIMED otherwise we don't get
         # the button release event
-        return self.make_ui_callback_viewer(self, 'button-press', button,
-                                            data_x, data_y)
+        g_event = events.PointEvent(button=button, state='down', mode=None,
+                                    modifiers=self._modifiers,
+                                    data_x=data_x, data_y=data_y,
+                                    viewer=self)
+        return self.make_ui_callback_viewer(self, 'button-press', g_event)
 
     def button_release_event(self, gesture, whatsit, x, y, widget):
         self.last_win_x, self.last_win_y = x, y
@@ -526,8 +557,11 @@ class GtkEventMixin:
         data_x, data_y = self.check_cursor_location()
 
         gesture.set_state(Gtk.EventSequenceState.CLAIMED)
-        return self.make_ui_callback_viewer(self, 'button-release', button,
-                                            data_x, data_y)
+        g_event = events.PointEvent(button=button, state='up', mode=None,
+                                    modifiers=self._modifiers,
+                                    data_x=data_x, data_y=data_y,
+                                    viewer=self)
+        return self.make_ui_callback_viewer(self, 'button-release', g_event)
 
     def motion_notify_event(self, motion, x, y, widget):
         button = 0
@@ -544,8 +578,11 @@ class GtkEventMixin:
 
         data_x, data_y = self.check_cursor_location()
 
-        return self.make_ui_callback_viewer(self, 'motion', button,
-                                            data_x, data_y)
+        g_event = events.PointEvent(button=button, state='move', mode=None,
+                                    modifiers=self._modifiers,
+                                    data_x=data_x, data_y=data_y,
+                                    viewer=self)
+        return self.make_ui_callback_viewer(self, 'motion', g_event)
 
     def scroll_event(self, controller, dx, dy, widget):
         # pointer location should have been recorded by motion_notify_event
@@ -560,9 +597,7 @@ class GtkEventMixin:
             # synthesize a pan gesture, as the Qt backend does
             if dx == 0.0 and dy == 0.0:
                 return True
-            self.make_ui_callback_viewer(self, 'pan', 'start', 0, 0)
-            self.make_ui_callback_viewer(self, 'pan', 'move', dx, dy)
-            return self.make_ui_callback_viewer(self, 'pan', 'stop', 0, 0)
+            return self._synth_pan(dx, dy, data_x, data_y)
 
         # mouse wheel: deltas are in clicks (fractions of one for a
         # high resolution wheel), and a click is 15 degrees of rotation
@@ -574,8 +609,39 @@ class GtkEventMixin:
         self.logger.debug("scroll deg=%f direction=%f" % (
             num_degrees, direction))
 
-        return self.make_ui_callback_viewer(self, 'scroll', direction,
-                                            num_degrees, data_x, data_y)
+        return self._scroll_event(direction, num_degrees, data_x, data_y)
+
+    # Low-level gesture events (see ginga.events)
+
+    def _scroll_event(self, direction, amount, data_x, data_y):
+        g_event = events.ScrollEvent(button=0, state='scroll', mode=None,
+                                     modifiers=self._modifiers,
+                                     direction=direction, amount=amount,
+                                     data_x=data_x, data_y=data_y,
+                                     viewer=self)
+        return self.make_ui_callback_viewer(self, 'scroll', g_event)
+
+    def _synth_pan(self, dx, dy, data_x, data_y):
+        """Send a touchpad scroll as a pan gesture (start, move, stop)."""
+        res = False
+        for state, _dx, _dy in (('start', 0, 0), ('move', dx, dy),
+                                ('stop', 0, 0)):
+            g_event = events.PanEvent(button=0, state=state, mode=None,
+                                      modifiers=self._modifiers,
+                                      delta_x=_dx, delta_y=_dy,
+                                      data_x=data_x, data_y=data_y,
+                                      viewer=self)
+            res = self.make_ui_callback_viewer(self, 'pan', g_event)
+        return res
+
+    def _pinch_event(self, state, rot_deg, scale):
+        g_event = events.PinchEvent(button=0, state=state, mode=None,
+                                    modifiers=self._modifiers,
+                                    rot_deg=rot_deg, scale=scale,
+                                    data_x=self.last_data_x,
+                                    data_y=self.last_data_y,
+                                    viewer=self)
+        return self.make_ui_callback_viewer(self, 'pinch', g_event)
 
     # GTK reports a touchpad pinch as separate zoom and rotate gestures,
     # each with its value measured from the start of the pinch.  Ginga's
@@ -585,13 +651,13 @@ class GtkEventMixin:
     def gs_pinch_begin(self, gesture, sequence):
         if self._pinch is None:
             self._pinch = dict(scale=1.0, rot=0.0)
-            self.make_ui_callback_viewer(self, 'pinch', 'start', 0.0, 1.0)
+            self._pinch_event('start', 0.0, 1.0)
 
     def gs_pinch_end(self, gesture, sequence):
         if self._pinch is not None:
             rot = self._pinch['rot']
             self._pinch = None
-            self.make_ui_callback_viewer(self, 'pinch', 'stop', rot, 1.0)
+            self._pinch_event('stop', rot, 1.0)
 
     def gs_pinch_scale(self, gesture, scale):
         if self._pinch is None or scale <= 0.0:
@@ -599,8 +665,7 @@ class GtkEventMixin:
         factor = scale / self._pinch['scale']
         self._pinch['scale'] = scale
         self.logger.debug("pinch scale=%f" % (factor))
-        self.make_ui_callback_viewer(self, 'pinch', 'move',
-                                     self._pinch['rot'], factor)
+        self._pinch_event('move', self._pinch['rot'], factor)
 
     def gs_pinch_rotate(self, gesture, angle, angle_delta):
         if self._pinch is None:
@@ -610,7 +675,7 @@ class GtkEventMixin:
         rot = math.degrees(math.remainder(angle, 2.0 * math.pi))
         self._pinch['rot'] = rot
         self.logger.debug("pinch rot=%f" % (rot))
-        self.make_ui_callback_viewer(self, 'pinch', 'move', rot, 1.0)
+        self._pinch_event('move', rot, 1.0)
 
     def on_dnd_drop(self, drop_target, value, x, y):
         # common elements for a drop

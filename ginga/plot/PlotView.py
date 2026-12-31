@@ -10,7 +10,7 @@ from io import BytesIO
 
 import numpy as np
 
-from ginga import Mixins, colors
+from ginga import Mixins, colors, events
 from ginga.util.viewer import ViewerBase, scroll_pct, scroll_center
 from ginga.misc import Bunch, Settings
 from ginga.plot.Plotable import Plotable
@@ -140,7 +140,7 @@ class PlotViewBase(ViewerBase):
         # For callbacks
         for name in ['image-set', 'image-unset',
                      'limits-set', 'range-set', 'redraw',
-                     'configure']:
+                     'configure', 'map', 'resize']:
             self.enable_callback(name)
 
         if figure is None:
@@ -173,6 +173,8 @@ class PlotViewBase(ViewerBase):
         # holds onscreen text object
         self._ost = None
 
+        self.add_callback('map', self.map_cb)
+        self.add_callback('resize', self.resize_cb)
         self.add_callback('configure', self.configure_cb)
         self.plot_w = PlotWidget(self)
 
@@ -380,17 +382,34 @@ class PlotViewBase(ViewerBase):
 
         self.redraw()
 
+    def map_cb(self, viewer, event):
+        """Called when the viewer widget is mapped to a window."""
+        if event.width > 0 and event.height > 0:
+            # (or else the size isn't known yet)
+            self.set_window_size(event.width, event.height)
+            self.redraw(whence=0)
+
+    def resize_cb(self, viewer, event):
+        """Called while the viewer widget is being resized."""
+        if event.width > 0 and event.height > 0:
+            # we schedule a resize in the near future, if the resize is
+            # ongoing we can avoid extra work
+            self.reschedule_resize(event.width, event.height)
+
     def canvas_map_cb(self, canvas_w, event):
         # *** only called by pg widgets when the canvas is mapped ***
+        # NOTE: `event` is the dict that the widget gets from the browser
         wd, ht = event['width'], event['height']
         self.logger.debug(f"window mapped to {wd}x{ht}")
-        self.set_window_size(wd, ht)
-        self.redraw(whence=0)
+        g_event = events.MapEvent(state='mapped', width=wd, height=ht,
+                                  viewer=self)
+        self.make_callback('map', g_event)
 
     def canvas_resize_cb(self, canvas_w, event):
         # *** only called by pg widgets when the canvas is resized ***
-        wd_px, ht_px = event['width'], event['height']
-        self.reschedule_resize(wd_px, ht_px)
+        g_event = events.ResizeEvent(width=event['width'],
+                                     height=event['height'], viewer=self)
+        self.make_callback('resize', g_event)
 
     def delayed_resize(self):
         """Called when the timer for a delayed resize expires."""

@@ -4,9 +4,11 @@ What's New
 
 since 7.9.1 (unreleased)
 ========================
-.. note:: There are breaking changes to the wrapped widgets in this version,
-          so the next release will be a major version upgrade.  Programs that
-          use ``ginga.gw.Widgets`` should be checked for the changes below.
+.. note:: There are breaking changes to the wrapped widgets, and to the
+          low-level callbacks of the viewers, in this version, so the next
+          release will be a major version upgrade.  Programs that use
+          ``ginga.gw.Widgets`` or these callbacks should be checked for the
+          changes below.
 
 Breaking changes to the widgets
 -------------------------------
@@ -34,6 +36,20 @@ Breaking changes to the widgets
 - pg: the callbacks of ``ColorDialog`` pass the color as a tuple, and a
   ``Dial`` is for ``float`` unless set otherwise.
 - pg: pgwidgets-js and pgwidgets-python 0.6.0 or later are required.
+
+Breaking changes to the viewer callbacks
+----------------------------------------
+- The low-level callbacks of the image and plot viewers now pass an event
+  object (see ``ginga.events``), instead of separate arguments, in all of the
+  backends: 'key-press', 'key-release', 'button-press', 'button-release',
+  'motion', 'scroll', 'pinch', 'pan', 'swipe', 'map', 'focus', 'enter' and
+  'leave'.  E.g. ``scroll_cb(viewer, direction, amount, data_x, data_y)`` is
+  now ``scroll_cb(viewer, event)``, with ``event.direction`` etc., and
+  ``focus_cb(viewer, has_focus)`` has ``event.focus``.  The high-level
+  callbacks (e.g. 'cursor-down') and those of canvases haven't changed; most
+  programs should use them: see :ref:`ch-dev-events`.
+- There is a new callback, 'resize', which passes the size of the viewer's
+  widget; 'map' does, too.
 
 Changes
 -------

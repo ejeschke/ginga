@@ -360,7 +360,8 @@ class Imexam(GingaPlugin.LocalPlugin):
 
         return True
 
-    def key_press_cb(self, canvas, keyname):
+    def key_press_cb(self, canvas, event):
+        keyname = event.key
 
         # some keys that we explicitly can't handle from imexamine
         if keyname == '2':

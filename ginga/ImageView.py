@@ -332,9 +332,13 @@ class ImageViewBase(ViewerBase):
         self.img_bg = (r, g, b)
 
         # For callbacks
-        for name in ('transform', 'image-set', 'image-unset', 'configure',
-                     'redraw', 'limits-set', 'cursor-changed', 'pixel-info'):
+        for name in ('map', 'resize', 'transform', 'image-set', 'image-unset',
+                     'configure', 'redraw', 'limits-set', 'cursor-changed',
+                     'pixel-info'):
             self.enable_callback(name)
+
+        self.add_callback('map', self.map_cb)
+        self.add_callback('resize', self.resize_cb)
         self.add_callback('pixel-info', self.pixel_info_cb)
 
         # private canvas for drawing
@@ -403,6 +407,7 @@ class ImageViewBase(ViewerBase):
         self.logger.debug("widget resized to %dx%d" % (width, height))
 
         self.renderer.resize((width, height))
+        self.redraw(whence=0)
 
         self._do_pending_fit()
         self._check_fit_on_resize(width, height)
@@ -483,6 +488,23 @@ class ImageViewBase(ViewerBase):
         """See :meth:`set_window_size`."""
         self._imgwin_set = True
         self.set_window_size(width, height)
+
+    def configure_window(self, width, height):
+        """Called when the size of the viewer widget is known, or changes.
+        Subclasses can override this to do more (e.g. to allocate a backing
+        store)."""
+        self.configure(width, height)
+
+    def map_cb(self, viewer, event):
+        """Called when the viewer widget is mapped to a window."""
+        if event.width > 0 and event.height > 0:
+            # (or else the size isn't known yet)
+            self.configure_window(event.width, event.height)
+
+    def resize_cb(self, viewer, event):
+        """Called while the viewer widget is being resized."""
+        if event.width > 0 and event.height > 0:
+            self.configure_window(event.width, event.height)
 
     def configure_surface(self, width, height):
         """See :meth:`configure`."""

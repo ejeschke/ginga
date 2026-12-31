@@ -31,13 +31,16 @@ Low-level (widget) events
 Each back end's viewer widget turns the toolkit's events into callbacks
 on the viewer: ``key-press``, ``key-release``, ``button-press``,
 ``button-release``, ``motion``, ``scroll``, ``pinch``, ``pan``, ``map``,
-``focus``, ``enter``, ``leave`` and ``drag-drop``.  For example:
+``resize``, ``focus``, ``enter``, ``leave`` and ``drag-drop``.  Each one is passed
+an event object for the toolkit's event (see :py:mod:`ginga.events`), with
+the physical details of the event, e.g.:
 
 .. code-block:: python
 
     viewer.add_callback('scroll', scroll_cb)
 
-    def scroll_cb(viewer, direction, amount, data_x, data_y):
+    def scroll_cb(viewer, event):
+        # event.direction, event.amount, event.data_x, event.data_y
         ...
 
 These callbacks have some drawbacks for other code:
@@ -47,17 +50,18 @@ These callbacks have some drawbacks for other code:
   code that uses them ignores any customization of the bindings, and acts
   on an event that the bindings may also act on (e.g. zooming as well as
   doing what your code does).
-* Their arguments are specific to each kind of event, and are part of the
-  interface between Ginga and its back ends: they can change (for
-  example, to pass a single event object), which breaks the code that
-  uses them.
+* What they pass is part of the interface between Ginga and its back
+  ends, and can change with it, which breaks the code that uses them
+  (in Ginga 7.9 and earlier, for example, they were passed the details of the
+  event as separate arguments, such as ``scroll_cb(viewer, direction,
+  amount, data_x, data_y)``, rather than an event object).
 * They are made for every event, whatever mode the viewer is in and
   whatever other code has already handled the event.
 
 Use them only if you are writing a viewer widget for a new widget set
 (see :ref:`ch-programming-internals`) or changing the bindings.  The
-``map``, ``focus``, ``enter``, ``leave`` and ``drag-drop`` callbacks have
-no high-level counterparts, and can be used as they are.
+``map``, ``resize``, ``focus``, ``enter``, ``leave`` and ``drag-drop``
+callbacks have no high-level counterparts, and can be used as they are.
 
 =========================
 High-level (bound) events
@@ -224,8 +228,8 @@ Summary
   callbacks of its canvas, or the high-level callbacks of a viewer that is
   its own.
 * To respond to one drawn object, use the object's ``pick-*`` callbacks.
-* To know when a viewer is mapped, focused, entered or left, or when a
-  file is dropped on it, use the low-level ``map``, ``focus``, ``enter``,
-  ``leave`` and ``drag-drop`` callbacks.
+* To know when a viewer is mapped, resized, focused, entered or left, or
+  when a file is dropped on it, use the low-level ``map``, ``resize``,
+  ``focus``, ``enter``, ``leave`` and ``drag-drop`` callbacks.
 * Use the other low-level callbacks only to connect a viewer to a new
   widget set, or in the bindings themselves.

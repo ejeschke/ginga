@@ -27,6 +27,7 @@ from ginga.qtw import Widgets  # noqa: E402
 from ginga.qtw.QtHelp import QtGui  # noqa: E402
 from ginga.qtw.ImageViewQt import CanvasView  # noqa: E402
 from ginga.canvas.types.layer import DrawingCanvas  # noqa: E402
+from ginga import events  # noqa: E402
 
 logger = logging.getLogger('test_ui_event_handled')
 logger.addHandler(logging.NullHandler())
@@ -70,9 +71,15 @@ def handler(viewer, name, how):
 
 
 def click(viewer):
+    """Click the left button in `viewer`, as its widget does (with the
+    low-level event objects); returns what the bindings report to it."""
     bm = viewer.get_bindmap()
-    res = bm.window_button_press(viewer, 0x1, 10., 10.)
-    bm.window_button_release(viewer, 0x1, 10., 10.)
+    res = bm.window_button_press(viewer, events.PointEvent(
+        button=0x1, state='down', modifiers=frozenset(), data_x=10.,
+        data_y=10., viewer=viewer))
+    bm.window_button_release(viewer, events.PointEvent(
+        button=0x1, state='up', modifiers=frozenset(), data_x=10.,
+        data_y=10., viewer=viewer))
     return res
 
 
@@ -124,7 +131,9 @@ def test_handled_stops_the_modeless_binding(viewer, how):
     viewer.add_callback('zoom-scroll', handler(viewer, 'zoom-scroll',
                                                'ignore'))
     bm = viewer.get_bindmap()
-    res = bm.window_scroll(viewer, 0., 1., 10., 10.)
+    res = bm.window_scroll(viewer, events.ScrollEvent(
+        button=0, state='scroll', modifiers=frozenset(), direction=0.,
+        amount=1., data_x=10., data_y=10., viewer=viewer))
     if how == 'ignore':
         assert viewer.calls == ['scroll-none', 'zoom-scroll'], \
             "a scroll not handled is made for the modeless binding: %s" % (

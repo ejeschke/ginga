@@ -585,7 +585,8 @@ class IRAF(GingaPlugin.GlobalPlugin):
         self.set_mode('Ginga', chname)
         self.logger.info("FINISHING")
 
-    def window_key_press(self, canvas, keyname):
+    def window_key_press(self, canvas, event):
+        keyname = event.key
         if not self.imexam_active:
             return False
         self.logger.info("key pressed: %s" % (keyname))
@@ -634,7 +635,8 @@ class IRAF(GingaPlugin.GlobalPlugin):
         self.keyevent.set()
         return True
 
-    def window_key_release(self, canvas, keyname):
+    def window_key_release(self, canvas, event):
+        keyname = event.key
         if not self.imexam_active:
             return False
         self.logger.info("key released: %s" % (keyname))

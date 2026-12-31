@@ -7,6 +7,8 @@ connection attached.
 """
 
 import logging
+import subprocess
+import sys
 
 import pytest
 
@@ -708,6 +710,47 @@ def test_toplevel_window_state(app, sent):
     top.unmaximize()
     assert _calls(sent, 'set_window_state') == [
         ['fullscreen'], ['normal'], ['maximized'], ['normal']]
+
+
+def test_plot_viewer():
+    """A plot viewer can be made with pg, follows the size that the browser
+    reports, and passes event objects to its callbacks, as an image viewer
+    does (what the widget gets from the browser are dicts)."""
+    pytest.importorskip('matplotlib')
+    # NOTE: in a process of its own, because the plot viewer needs a
+    # toolkit to be chosen, which is for the whole process
+    code = """
+import logging
+import ginga.toolkit
+ginga.toolkit.use('pg')
+from ginga.web.pgw import Widgets
+from ginga.gw import Plot
+from ginga.plot.PlotView import CanvasView
+
+logger = logging.getLogger('test')
+app = Widgets.Application(logger=logger)
+viewer = CanvasView(logger=logger)
+widget = Plot.PlotWidget(viewer)
+seen = []
+for name in ('map', 'resize'):
+    viewer.add_callback(name, lambda viewer, event: seen.append(
+        (type(event).__name__, event.width, event.height)))
+# hidden in the browser
+size = viewer.get_window_size()
+viewer.canvas_map_cb(widget, dict(width=0, height=0))
+assert viewer.get_window_size() == size
+assert seen == [('MapEvent', 0, 0)]
+seen.clear()
+viewer.canvas_map_cb(widget, dict(width=400, height=300))
+assert viewer.get_window_size() == (400, 300)
+viewer.canvas_resize_cb(widget, dict(width=500, height=200))
+viewer.delayed_resize()
+assert viewer.get_window_size() == (500, 200)
+assert seen == [('MapEvent', 400, 300), ('ResizeEvent', 500, 200)]
+"""
+    res = subprocess.run([sys.executable, '-c', code], capture_output=True,
+                         text=True, timeout=60)
+    assert res.returncode == 0, res.stderr
 
 
 def test_viewer_has_no_size_until_shown(app, caplog):
