@@ -1113,3 +1113,158 @@ def test_dial_marks(app, sent):
     w.set_limits(0, 10, 1)
     w.set_marks(marks[:2])
     assert _calls(sent, 'set_limits')[1:] == [[0, 10, 1]]
+
+
+@pytest.mark.parametrize('kind', ['image', 'plot'])
+def test_viewer_browser_events(kind):
+    """The cursors of a viewer can be used before it has a widget, and the
+    events from the browser get to its low-level callbacks."""
+    if kind == 'plot':
+        pytest.importorskip('matplotlib')
+    # NOTE: in a process of its own (see test_plot_viewer())
+    code = f"kind = {kind!r}" + """
+import logging
+import ginga.toolkit
+ginga.toolkit.use('pg')
+from ginga.cursors import cursor_info
+from ginga.gw import Plot, Viewers
+from ginga.plot.PlotView import CanvasView as PlotCanvasView
+from ginga.web.pgw import Widgets
+
+logger = logging.getLogger('test')
+app = Widgets.Application(logger=logger)
+names = [cursor_info.get_cursor_info(name).name
+         for name in cursor_info.get_cursor_names()]
+if kind == 'image':
+    viewer = Viewers.CanvasView(logger=logger)
+    # as the Pan plugin does
+    viewer.define_cursor('pick', viewer.get_cursor('pan'))
+    viewer.switch_cursor('zoom')
+    widget = Viewers.GingaViewerWidget(viewer)
+else:
+    viewer = PlotCanvasView(logger=logger)
+    widget = Plot.PlotWidget(viewer)
+assert set(names) <= set(viewer.cursor)
+for name in names:
+    viewer.switch_cursor(name)
+if kind == 'image':
+    assert viewer.get_cursor('pick') == viewer.get_cursor('pan')
+
+viewer.configure_window(400, 300)
+viewer.set_enter_focus(True)
+focused = []
+viewer.get_widget().set_focus = lambda: focused.append(True)
+seen = []
+def record(name):
+    def cb(viewer, event):
+        seen.append((name, type(event).__name__, getattr(event, 'key', None)))
+    viewer.add_callback(name, cb)
+for name in ('enter', 'leave', 'focus', 'key-press', 'key-release',
+             'button-press', 'button-release', 'motion', 'scroll'):
+    record(name)
+
+pos = dict(x=100, y=100, button_trigger=1)
+viewer.enter_notify_event({})
+viewer.focus_event({}, True)
+for key, code in (('a', 'KeyA'), ('1', 'Digit1'), ('Escape', 'Escape'),
+                  ('Shift', 'ShiftLeft')):
+    viewer.key_down_event(dict(key=key, keycode=code))
+    viewer.key_up_event(dict(key=key, keycode=code))
+viewer.button_press_event(pos)
+viewer.motion_notify_event(pos)
+viewer.button_release_event(pos)
+viewer.leave_notify_event({})
+print(seen)
+# (plot viewers have a setting of their own for this)
+assert focused == ([True] if kind == 'image' else [])
+expected = [('enter', 'EnterLeaveEvent', None), ('focus', 'FocusEvent', None)]
+for key in ('a', '1', 'escape', 'shift_l'):
+    expected += [('key-press', 'KeyEvent', key),
+                 ('key-release', 'KeyEvent', key)]
+expected += [('button-press', 'PointEvent', None),
+             ('motion', 'PointEvent', None),
+             ('button-release', 'PointEvent', None),
+             ('leave', 'EnterLeaveEvent', None)]
+assert seen == expected
+"""
+    res = subprocess.run([sys.executable, '-c', code], capture_output=True,
+                         text=True, timeout=60)
+    assert res.returncode == 0, res.stderr + res.stdout
+
+
+def test_tree_queries_without_browser(app):
+    """What is selected or expanded is asked of the browser: before one is
+    connected the answers are empty, as with the other toolkits, not None
+    (the Contents plugin asks as it starts)."""
+    tree = Widgets.TreeView(selection='multiple')
+    tree.setup_table([('Name', 'name')], 2, 'name')
+    tree.set_tree({'a': {'b': dict(name='b')}})
+    assert len(tree.get_selected()) == 0
+    assert tree.get_selected_paths() == []
+    assert tree.get_selected_cells() == []
+    assert tree.get_expanded() == []
+    assert tree.get_collapsed() == []
+
+
+def test_tree_selected_paths(app, monkeypatch):
+    """The browser gives records of the paths and values of the selected
+    items; we return just the paths, as with the other toolkits."""
+    tree = Widgets.TreeView(selection='multiple')
+    monkeypatch.setattr(tree, '_call', lambda method, *args: [
+        dict(path=['a'], values={}), dict(path=['a', 'b'],
+                                          values=dict(name='b'))])
+    assert tree.get_selected_paths() == [['a'], ['a', 'b']]
+
+
+def test_viewer_event_order_and_reconnect():
+    """An event that arrives while another is handled waits its turn, and a
+    browser that connects gets the cursors and the current one."""
+    # NOTE: in a process of its own (see test_plot_viewer())
+    code = """
+import logging
+import ginga.toolkit
+ginga.toolkit.use('pg')
+from ginga.cursors import cursor_info
+from ginga.gw import Viewers
+from ginga.web.pgw import Widgets
+
+app = Widgets.Application(logger=logging.getLogger('test'))
+viewer = Viewers.CanvasView(logger=logging.getLogger('test'))
+widget = Viewers.GingaViewerWidget(viewer)
+viewer.configure_window(400, 300)
+canvas_w = viewer.get_widget()
+session = canvas_w.session
+def browser(action, event):
+    session._dispatch_callback(canvas_w._wid, action, event)
+
+# the press handler processes pending events, among them the release
+seen = []
+def press(viewer, event):
+    app.process_events(timeout=0)
+    seen.append('press')
+    raise ValueError("an error doesn't lose the events that wait")
+viewer.add_callback('button-press', press)
+viewer.add_callback('button-release', lambda v, e: seen.append('release'))
+pos = dict(x=100, y=100, button_trigger=1)
+for i in range(2):
+    browser('pointer-down', pos)
+    browser('pointer-up', pos)
+    app.process_events(timeout=0)
+assert seen == ['press', 'release'] * 2, seen
+
+calls = []
+canvas_w.add_cursor = lambda name, *args: calls.append(name)
+canvas_w.set_cursor = lambda name: calls.append(('set', name))
+names = [cursor_info.get_cursor_info(name).name
+         for name in cursor_info.get_cursor_names()]
+viewer.define_cursor('pick', viewer.get_cursor('pan'))
+for cname in ('pick', 'zoom'):
+    viewer.switch_cursor(cname)
+    calls.clear()
+    browser('map', dict(width=400, height=300))
+    app.process_events(timeout=0)
+    assert calls == names + [('set', viewer.get_cursor(cname))], calls
+"""
+    res = subprocess.run([sys.executable, '-c', code], capture_output=True,
+                         text=True, timeout=60)
+    assert res.returncode == 0, res.stderr + res.stdout

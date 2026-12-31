@@ -8,6 +8,7 @@
 import math
 import threading
 import base64
+from collections import deque
 
 from ginga import ImageView, Mixins, Bindings, events
 from ginga.canvas import render
@@ -221,10 +222,14 @@ class ImageViewPg(ImageView.ImageViewBase):
 
 class PgEventMixin:
 
-    # cursor asked for before there is a widget (see switch_cursor()).
-    # NOTE: not set in the constructor, because a plot viewer calls
-    # set_widget() before that
+    # whether the cursors are built, and the one asked for before that (see
+    # switch_cursor()).  NOTE: not set in the constructor, because a plot
+    # viewer calls set_widget() before that
+    _cursors_built = False
     _pending_cursor = None
+    _current_cursor = 'pick'
+    # events from the browser waiting to be handled (see _handle_input())
+    _input_queue = None
 
     def __init__(self):
         self._button = 0
@@ -286,6 +291,10 @@ class PgEventMixin:
 
         self._modifiers = frozenset([])
 
+        # define the cursor names now, as programs can ask for them before
+        # the cursors are built, in set_widget()
+        self._define_cursor_names()
+
         for name in ['motion', 'button-press', 'button-release',
                      'key-press', 'key-release', 'drag-drop',
                      'scroll', 'map', 'focus', 'enter', 'leave',
@@ -296,39 +305,31 @@ class PgEventMixin:
         super().set_widget(canvas_w)
 
         # event binding setup
-        canvas_w.add_callback('pointer-down',
-                              lambda w, e: self.button_press_event(e))
-        canvas_w.add_callback('pointer-move',
-                              lambda w, e: self.motion_notify_event(e))
-        canvas_w.add_callback('pointer-up',
-                              lambda w, e: self.button_release_event(e))
-        canvas_w.add_callback('scroll',
-                              lambda w, e: self.scroll_event(e))
-        canvas_w.add_callback('pinch',
-                              lambda w, e: self.pinch_event(e))
-        canvas_w.add_callback('focus-in',
-                              lambda w, e: self.focus_event(e, True))
-        canvas_w.add_callback('focus-out',
-                              lambda w, e: self.focus_event(e, False))
-        canvas_w.add_callback('key-down',
-                              lambda w, e: self.key_down_event(e))
-        canvas_w.add_callback('key-up',
-                              lambda w, e: self.key_up_event(e))
-        canvas_w.add_callback('enter',
-                              lambda w, e: self.enter_notify_event(e))
-        canvas_w.add_callback('leave',
-                              lambda w, e: self.leave_notify_event(e))
-        canvas_w.add_callback('drop-progress',
-                              lambda w, e: self.drop_progress_event(e))
-        canvas_w.add_callback('drop-end',
-                              lambda w, e: self.drop_event(e))
+        for name, method in (('pointer-down', self.button_press_event),
+                             ('pointer-move', self.motion_notify_event),
+                             ('pointer-up', self.button_release_event),
+                             ('scroll', self.scroll_event),
+                             ('pinch', self.pinch_event),
+                             ('focus-in',
+                              lambda e: self.focus_event(e, True)),
+                             ('focus-out',
+                              lambda e: self.focus_event(e, False)),
+                             ('key-down', self.key_down_event),
+                             ('key-up', self.key_up_event),
+                             ('enter', self.enter_notify_event),
+                             ('leave', self.leave_notify_event),
+                             ('drop-progress', self.drop_progress_event),
+                             ('drop-end', self.drop_event)):
+            canvas_w.add_callback(name, lambda w, e, method=method:
+                                  self._handle_input(method, e))
 
         # Define cursors
-        cursor_names = cursor_info.get_cursor_names()
-        for curname in cursor_names:
-            curinfo = cursor_info.get_cursor_info(curname)
-            self.build_cursor(canvas_w, curinfo)
-            self.define_cursor(curinfo.name, curinfo.name)
+        self._build_cursors(canvas_w)
+        self._define_cursor_names()
+        self._cursors_built = True
+        # NOTE: a browser that connects (again) is told which cursor to use,
+        # but not about the ones we built
+        canvas_w.add_callback('map', lambda w, e: self._restore_cursor(w))
 
         # a mode may have asked for its cursor before we had a widget
         cname = self._pending_cursor or 'pick'
@@ -342,6 +343,59 @@ class PgEventMixin:
                                   viewer=self)
         return self.make_callback('map', g_event)
 
+    def _handle_input(self, method, event):
+        """Handle an event from the browser, after those before it.
+
+        A callback can process pending events (e.g. the reference viewer
+        does, when a click changes the channel).  An event that arrives
+        that way waits for the current one to be finished: otherwise the
+        release of a quick click would be handled before its press.
+
+        Parameters
+        ----------
+        method : function
+            Called with the event, to handle it
+
+        event : dict
+            The event from the browser
+        """
+        if self._input_queue is not None:
+            self._input_queue.append((method, event))
+            return True
+
+        self._input_queue = deque()
+        try:
+            res = method(event)
+            while len(self._input_queue) > 0:
+                method, event = self._input_queue.popleft()
+                try:
+                    method(event)
+                except Exception as e:
+                    self.logger.error("Error handling event: {}".format(e),
+                                      exc_info=True)
+            return res
+        finally:
+            self._input_queue = None
+
+    def _build_cursors(self, canvas_w):
+        """Build the standard cursors on the canvas widget."""
+        for curname in cursor_info.get_cursor_names():
+            self.build_cursor(canvas_w, cursor_info.get_cursor_info(curname))
+
+    def _restore_cursor(self, canvas_w):
+        """Build the cursors in a browser that shows the canvas widget, and
+        switch to the current one."""
+        self._build_cursors(canvas_w)
+        self.switch_cursor(self._current_cursor)
+
+    def _define_cursor_names(self):
+        """Define the standard cursors that aren't defined yet, under the
+        names that `build_cursor()` gives them on the canvas widget."""
+        for curname in cursor_info.get_cursor_names():
+            name = cursor_info.get_cursor_info(curname).name
+            if name not in self.cursor:
+                self.define_cursor(name, name)
+
     def switch_cursor(self, cname):
         """Switch the viewer's cursor to the one defined under a name.
 
@@ -350,9 +404,10 @@ class PgEventMixin:
         by a mode started while setting up the viewer) is remembered and
         set when the widget is.
         """
-        if cname not in self.cursor:
+        if not self._cursors_built:
             self._pending_cursor = cname
             return
+        self._current_cursor = cname
         super().switch_cursor(cname)
 
     def build_cursor(self, canvas_w, curinfo):
@@ -399,9 +454,9 @@ class PgEventMixin:
 
     def enter_notify_event(self, event):
         self.logger.debug("entering widget...")
-        ## enter_focus = self.t_.get('enter_focus', False)
-        ## if enter_focus:
-        ##     self.pgcanvas.set_focus()
+        enter_focus = self.t_.get('enter_focus', False)
+        if enter_focus:
+            self.get_widget().set_focus()
         g_event = events.EnterLeaveEvent(state='enter', mode=None,
                                          data_x=self.last_data_x,
                                          data_y=self.last_data_y,
@@ -441,17 +496,13 @@ class PgEventMixin:
         keyname = self.transkey(event['key'], keycode)
         self.logger.debug("keyname=%s" % (keyname))
 
-        if keyname in self._browser_problem_keys:
-            # JS doesn't report key press callbacks for certain keys
-            # so we synthesize one here for those
-            self.logger.debug("making key-press cb, key=%s" % (keyname))
-            g_event = events.KeyEvent(key=keyname, state='down', mode=None,
-                                      modifiers=self._modifiers,
-                                      data_x=self.last_data_x,
-                                      data_y=self.last_data_y,
-                                      viewer=self)
-            return self.make_ui_callback_viewer(self, 'key-press', g_event)
-        return False
+        self.logger.debug("making key-press cb, key=%s" % (keyname))
+        g_event = events.KeyEvent(key=keyname, state='down', mode=None,
+                                  modifiers=self._modifiers,
+                                  data_x=self.last_data_x,
+                                  data_y=self.last_data_y,
+                                  viewer=self)
+        return self.make_ui_callback_viewer(self, 'key-press', g_event)
 
     def key_up_event(self, event):
         keycode = event['keycode']

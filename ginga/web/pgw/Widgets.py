@@ -1303,19 +1303,32 @@ class TreeView(WidgetMixin, PGW.TreeView):
     def get_children(self, status='all'):
         return _treedata_to_bunch(super().get_subtree(status=status))
 
+    # NOTE: the browser is asked for these, so they are None (not known)
+    # when none is connected yet: nothing is selected or expanded then
+
     def get_expanded(self):
         """Returns a list of paths of all the expanded nodes."""
-        return super().get_expanded()
+        return super().get_expanded() or []
 
     def get_collapsed(self):
         """Returns a list of paths of all the collapsed nodes."""
-        return super().get_collapsed()
+        return super().get_collapsed() or []
 
     def get_selected(self):
-        return _treedata_to_bunch(super().get_subtree(status='selected'))
+        """Get a dict of selected items."""
+        return _treedata_to_bunch(super().get_subtree(status='selected') or {})
 
     def get_selected_paths(self):
-        return super().get_selected()
+        """Get a list of selected paths.
+        NOTE: this returns both leaves and branches (leaf paths are
+        longer)
+        """
+        # (these are records of the path and the values of the item)
+        return [entry['path'] for entry in super().get_selected() or []]
+
+    def get_selected_cells(self):
+        """Get a list of selected cells."""
+        return super().get_selected_cells() or []
 
     # NOTE: these five only restate the portable signature -- `state`
     # defaults to True, as it does in the qtw TreeView, so that

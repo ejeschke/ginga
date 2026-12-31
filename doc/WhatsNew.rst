@@ -35,6 +35,8 @@ Breaking changes to the widgets
   ``TableView`` returns the values it was given, and not their text.
 - pg: the callbacks of ``ColorDialog`` pass the color as a tuple, and a
   ``Dial`` is for ``float`` unless set otherwise.
+- pg: ``get_selected_paths()`` of ``TreeView`` returns just the paths, as
+  with the other toolkits.
 - pg: pgwidgets-js and pgwidgets-python 0.6.0 or later are required.
 
 Breaking changes to the viewer callbacks
@@ -71,6 +73,9 @@ Changes
 - Images drawn on a canvas with ``flipy=True`` now show the right rows when
   the top or bottom is outside of the window (as above, OpenGL and Vulkan
   renderers were not affected).
+- pg: viewers have the right cursor after a browser connects again; the
+  press and release of a quick click are handled in order; and the
+  ``Contents`` plugin starts without an error.
 - Fixes to the wrapped widgets (``ginga.gw.Widgets``), which now work more
   alike in the different toolkits:
 
