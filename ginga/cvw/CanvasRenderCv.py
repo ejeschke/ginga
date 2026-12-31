@@ -13,6 +13,7 @@ from ginga.canvas import render
 # force registration of all canvas types
 import ginga.canvas.types.all  # noqa
 from ginga import trcalc
+from ginga.pilw import PilHelp
 
 
 class RenderContext(render.RenderContextBase):
@@ -20,9 +21,9 @@ class RenderContext(render.RenderContextBase):
     def __init__(self, renderer, viewer, surface):
         render.RenderContextBase.__init__(self, renderer, viewer)
 
-        # special scaling for Cv text drawing to normalize it relative
-        # to other backends
-        self._font_scale_factor = 1.33
+        # special scaling for the text to normalize it relative to other
+        # backends (the same as for the Pillow renderer)
+        self._font_scale_factor = 1.75
 
         # TODO: encapsulate this drawable
         self.ctx = CvHelp.CvContext(surface)
@@ -43,8 +44,7 @@ class RenderContext(render.RenderContextBase):
     def get_font(self, fontname, **kwargs):
         font = super().get_font(fontname, **kwargs)
 
-        font.render.scale = int(round(font.fontsize * self._font_scale_factor))
-        font.render.font = CvHelp.get_font(font.fontname, font.fontsize)
+        font.render.font = PilHelp.get_font(font.fontname, font.fontsize)
         return font
 
     def text_extents(self, text, font=None):
@@ -54,11 +54,12 @@ class RenderContext(render.RenderContextBase):
     def text_metrics(self, text, font=None):
         if font is None:
             font = self.font
-        _font, _scale = font.render.font, font.render.scale
-        # getTextSize() measures only the part above the baseline; the
-        # second return value is the descent below it
-        (wd_px, ht_px), baseline = _font.getTextSize(text, _scale, -1)
-        return wd_px, ht_px, baseline
+        return PilHelp.text_metrics(text, font)
+
+    def text_ink_bbox(self, text, font=None):
+        if font is None:
+            font = self.font
+        return PilHelp.text_ink_bbox(text, font)
 
     ##### DRAWING OPERATIONS #####
 
@@ -68,8 +69,8 @@ class RenderContext(render.RenderContextBase):
 
     def draw_text(self, cx, cy, text, rot_deg=0.0, font=None, fill=None,
                   line=None):
-        self.ctx.text((cx, cy), text, font, line,
-                      self.get_text_paint(fill, line))
+        self.ctx.text((cx, cy), text, font, self.get_text_paint(fill, line),
+                      rot_deg=rot_deg)
 
     def draw_polygon(self, cpoints, line=None, fill=None):
         cpoints = trcalc.strip_z(cpoints)

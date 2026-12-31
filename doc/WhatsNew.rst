@@ -333,6 +333,10 @@ Changes
 - Vulkan renderer: translucent fills, images and text no longer make the
   window itself translucent there.  With Wayland, this could give wrong
   colors and flickering.
+- OpenCV renderer: the alpha of lines, fills and text is now honored, and
+  text can be rotated.  Text is drawn with Pillow, so it no longer needs the
+  FreeType module of OpenCV, which many of its packages lack; with OpenCV 5
+  nothing was drawn if there was text on the canvas.
 - There is a new chapter in the developer's manual on the wrapped widgets
   (``ginga.gw.Widgets``) and ``build_info()``: see :ref:`ch-dev-widgets`.
 
