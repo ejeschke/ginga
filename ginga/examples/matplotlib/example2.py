@@ -166,7 +166,7 @@ class FitsViewer(QtGui.QMainWindow):
         index = self.wdrawtype.currentIndex()
         kind = self.drawtypes[index]
         index = self.wdrawcolor.currentIndex()
-        fill = (self.wfill.checkState() != 0)
+        fill = self.wfill.isChecked()
         alpha = self.walpha.value()
 
         params = {'color': self.drawcolors[index],

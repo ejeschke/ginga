@@ -100,7 +100,8 @@ class FitsViewer:
         self.wdrawcolor = wdrawcolor
 
         self.vfill = Tkinter.IntVar()
-        wfill = Tkinter.Checkbutton(hbox, text="Fill", variable=self.vfill)
+        wfill = Tkinter.Checkbutton(hbox, text="Fill", variable=self.vfill,
+                                    command=lambda: self.set_drawparams(None))
         self.wfill = wfill
 
         walpha = Tkinter.Entry(hbox, width=12)
