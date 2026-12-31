@@ -219,6 +219,11 @@ class ImageViewPg(ImageView.ImageViewBase):
 
 class PgEventMixin:
 
+    # cursor asked for before there is a widget (see switch_cursor()).
+    # NOTE: not set in the constructor, because a plot viewer calls
+    # set_widget() before that
+    _pending_cursor = None
+
     def __init__(self):
         self._button = 0
 
@@ -277,13 +282,6 @@ class PgEventMixin:
             "NumpadMultiply": 'numpad_*',
         }
 
-        # define cursor names to web names now--they will be reset
-        # in set_widget()
-        cursor_names = cursor_info.get_cursor_names()
-        for curname in cursor_names:
-            curinfo = cursor_info.get_cursor_info(curname)
-            self.define_cursor(curinfo.name, curinfo.web)
-
         for name in ['motion', 'button-press', 'button-release',
                      'key-press', 'key-release', 'drag-drop',
                      'scroll', 'map', 'focus', 'enter', 'leave',
@@ -328,7 +326,23 @@ class PgEventMixin:
             self.build_cursor(canvas_w, curinfo)
             self.define_cursor(curinfo.name, curinfo.name)
 
-        canvas_w.set_cursor('pick')
+        # a mode may have asked for its cursor before we had a widget
+        cname = self._pending_cursor or 'pick'
+        self._pending_cursor = None
+        self.switch_cursor(cname)
+
+    def switch_cursor(self, cname):
+        """Switch the viewer's cursor to the one defined under a name.
+
+        The cursors are built on the canvas widget in set_widget(), since
+        it isn't known before then.  A cursor asked for before that (e.g.
+        by a mode started while setting up the viewer) is remembered and
+        set when the widget is.
+        """
+        if cname not in self.cursor:
+            self._pending_cursor = cname
+            return
+        super().switch_cursor(cname)
 
     def build_cursor(self, canvas_w, curinfo):
         size_px = 16
