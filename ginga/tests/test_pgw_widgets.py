@@ -1127,8 +1127,7 @@ import logging
 import ginga.toolkit
 ginga.toolkit.use('pg')
 from ginga.cursors import cursor_info
-from ginga.gw import Plot, Viewers
-from ginga.plot.PlotView import CanvasView as PlotCanvasView
+from ginga.gw import Viewers
 from ginga.web.pgw import Widgets
 
 logger = logging.getLogger('test')
@@ -1142,6 +1141,9 @@ if kind == 'image':
     viewer.switch_cursor('zoom')
     widget = Viewers.GingaViewerWidget(viewer)
 else:
+    # (these need matplotlib)
+    from ginga.gw import Plot
+    from ginga.plot.PlotView import CanvasView as PlotCanvasView
     viewer = PlotCanvasView(logger=logger)
     widget = Plot.PlotWidget(viewer)
 assert set(names) <= set(viewer.cursor)
